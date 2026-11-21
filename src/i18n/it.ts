@@ -323,6 +323,7 @@ export const it: Translation = {
     appStoreCredit: 'App Store è un marchio di Apple Inc., registrato negli Stati Uniti e in altri paesi.',
     googlePlayBadgeAlt: 'Disponibile su Google Play',
     googlePlayCredit: 'Google Play e il logo di Google Play sono marchi di Google LLC.',
+    rulesPageLink: (game: string) => `Regole della ${game}`,
     // Briscola start screen
     briscolaSubtitle: 'Il classico gioco di carte italiano a prese',
     playDescBriscola: 'Gioca contro la CPU o un’IA.',

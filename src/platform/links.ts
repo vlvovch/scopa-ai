@@ -23,6 +23,16 @@ export const PUBLIC_ORIGINS: Record<GameId, string> = {
 /** Custom URL scheme registered by the iOS app (Info.plist CFBundleURLSchemes). */
 export const APP_URL_SCHEME = 'playscopa';
 
+/**
+ * The static rules page of each game, per interface language (public/, see
+ * docs/architecture.md, Rules pages). Site paths: the files ship to both
+ * sites and name playscopa.net as their address.
+ */
+export const RULES_PAGES: Record<GameId, Record<'en' | 'it', string>> = {
+  scopa: { en: '/scopa-rules.html', it: '/regole-scopa.html' },
+  briscola: { en: '/briscola-rules.html', it: '/regole-briscola.html' },
+};
+
 /** The website behind this build (VITE_SITE_URL, else the build-time game's
  *  domain): where the privacy policy and the "main site" links point. */
 export const MAIN_SITE_URL: string = import.meta.env.VITE_SITE_URL || PUBLIC_ORIGINS[DEFAULT_GAME];

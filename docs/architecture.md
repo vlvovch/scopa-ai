@@ -338,8 +338,17 @@ files written by hand; no build step touches them (added 2026-11-11).
   silently. A broken link answers 200 with the app on these sites, so it has to
   be checked against the files.
 
-The app does not link to these pages yet; they are reachable through the sitemap
-and from each other.
+The start screens' footers link to the rules page of the game on screen, in the
+interface language (`src/components/UI/RulesPageLink.tsx`, paths in `RULES_PAGES`
+of `src/platform/links.ts`; the test checks they name existing pages). Website
+only: inside the packaged app the page would replace the game, and the itch.io
+builds run from a subpath.
+
+The page title search engines show comes from `VITE_PAGE_TITLE` in each
+`.env.<game>` ("Scopa Online: … | Scopa AI"), separate from the app's short name
+`VITE_APP_NAME`, which stays the home-screen label and `og:site_name`.
+`src/App.tsx` keeps that title while the page's own game is on screen, since
+search engines read the title after the app has run.
 
 ### Static cache version guard
 

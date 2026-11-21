@@ -19,8 +19,10 @@
  * Used by vite.config.ts (otherGamePage) and unit-tested.
  */
 export interface GameHead {
-  /** The game's name as the page title, e.g. "Briscola AI". */
+  /** The game's name, e.g. "Briscola AI" (og:site_name, image alt text). */
   name: string;
+  /** The page title search engines show, e.g. "Briscola Online: … | Briscola AI" (<title>, og:title, twitter:title). */
+  title: string;
   description: string;
   themeColor: string;
   /** Canonical address of the page, e.g. https://playscopa.net/briscola. */
@@ -38,17 +40,17 @@ const escapeHtml = (text: string) =>
 function replacements(head: GameHead): Array<[before: string, value: string]> {
   const image = `${new URL(head.url).origin}${head.icons}/pwa-512.png`;
   return [
-    ['<title>', head.name],
+    ['<title>', head.title],
     ['<meta name="description" content="', head.description],
     ['<meta name="theme-color" content="', head.themeColor],
     ['<link rel="canonical" href="', head.url],
     ['<meta property="og:site_name" content="', head.name],
-    ['<meta property="og:title" content="', head.name],
+    ['<meta property="og:title" content="', head.title],
     ['<meta property="og:description" content="', head.description],
     ['<meta property="og:url" content="', head.url],
     ['<meta property="og:image" content="', image],
     ['<meta property="og:image:alt" content="', head.name],
-    ['<meta name="twitter:title" content="', head.name],
+    ['<meta name="twitter:title" content="', head.title],
     ['<meta name="twitter:description" content="', head.description],
     ['<meta name="twitter:image" content="', image],
     ['<link rel="icon" type="image/png" sizes="512x512" href="', `${head.icons}/pwa-512.png`],

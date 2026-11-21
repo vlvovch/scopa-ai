@@ -130,15 +130,19 @@ function App() {
   }, []);
   const onInviteHandled = useCallback(() => setPendingInvite(null), []);
 
-  // The tab / window title names the game on screen; the deployment's own
-  // name (e.g. "Scopa AI") is used for its default game. It comes from the
-  // build, not from the document: the page the server sends for the other
-  // game's path (/briscola, scripts/build/gamePageHead.ts) starts out with
-  // that game's title.
-  const baseTitle = useMemo(() => import.meta.env.VITE_APP_NAME || `${GAME_NAMES[DEFAULT_GAME]} AI`, []);
+  // The page the server sent is written for one game: index.html for the
+  // build's game, briscola/index.html for the other one on the main site
+  // (scripts/build/gamePageHead.ts). Its title is the one search engines
+  // show ("Scopa Online: … | Scopa AI"), and they read the title after the
+  // app has run, so it stays while that game is on screen. After a switch
+  // the tab names the game on screen instead.
+  const pageHead = useMemo(() => {
+    const title = document.title;
+    return { title, game: title === import.meta.env.VITE_PAGE_TITLE ? DEFAULT_GAME : otherGame(DEFAULT_GAME) };
+  }, []);
   useEffect(() => {
-    document.title = game === DEFAULT_GAME ? baseTitle : `${GAME_NAMES[game]} AI`;
-  }, [game, baseTitle]);
+    document.title = game === pageHead.game ? pageHead.title : `${GAME_NAMES[game]} AI`;
+  }, [game, pageHead]);
 
   const onSwitchGame = GAME_SWITCH_ENABLED ? switchGame : undefined;
   const CurrentGame = game === DEFAULT_GAME ? DefaultGameApp : LazyOtherGame;

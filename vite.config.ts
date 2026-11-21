@@ -174,9 +174,9 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
       if (skip || game !== 'scopa') return
       if (!siteUrl) throw new Error('otherGamePage: VITE_SITE_URL is not set')
       const env = loadEnv(other, process.cwd(), 'VITE_')
-      const { VITE_APP_NAME: name, VITE_APP_DESCRIPTION: description, VITE_THEME_COLOR: themeColor, VITE_ICON_PATH: iconPath } = env
-      if (!name || !description || !themeColor || !iconPath) {
-        throw new Error(`otherGamePage: .env.${other} must set VITE_APP_NAME, VITE_APP_DESCRIPTION, VITE_THEME_COLOR and VITE_ICON_PATH`)
+      const { VITE_APP_NAME: name, VITE_PAGE_TITLE: title, VITE_APP_DESCRIPTION: description, VITE_THEME_COLOR: themeColor, VITE_ICON_PATH: iconPath } = env
+      if (!name || !title || !description || !themeColor || !iconPath) {
+        throw new Error(`otherGamePage: .env.${other} must set VITE_APP_NAME, VITE_PAGE_TITLE, VITE_APP_DESCRIPTION, VITE_THEME_COLOR and VITE_ICON_PATH`)
       }
       // The other game's icons are served from public/variants/<game> on this site.
       const icons = `/variants/${other}`
@@ -185,6 +185,7 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
       }
       const page = withGameHead(readFileSync(path.join(outDir, 'index.html'), 'utf8'), {
         name,
+        title,
         description,
         themeColor,
         url: `${siteUrl}/${other}`,

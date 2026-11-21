@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { APP_STORE_URL, GOOGLE_PLAY_URL, PUBLIC_ORIGINS } from '../../src/platform/links';
+import { APP_STORE_URL, GOOGLE_PLAY_URL, PUBLIC_ORIGINS, RULES_PAGES } from '../../src/platform/links';
 import type { GameId } from '../../src/games/gameSelection';
 import { en } from '../../src/i18n/en';
 import { it as italian } from '../../src/i18n/it';
@@ -207,6 +207,15 @@ describe('rules pages as a set', () => {
     const twin = PAGES.find((candidate) => candidate.file === page.twin);
     expect(twin).toMatchObject({ lang: 'en', twin: page.file, game: page.game, icons: page.icons });
     expect(skeleton(read(page.twin))).toEqual(skeleton(read(page.file)));
+  });
+
+  it("are what the app's start screens link to, in the interface language", () => {
+    for (const [game, byLang] of Object.entries(RULES_PAGES)) {
+      for (const [lang, sitePath] of Object.entries(byLang)) {
+        const page = PAGES.find((candidate) => `/${candidate.file}` === sitePath);
+        expect(page, `${game} ${lang}: ${sitePath}`).toMatchObject({ game, lang });
+      }
+    }
   });
 
   it.each(Object.keys(SITEMAPS) as GameId[])('the %s sitemap lists only pages of its own site that exist', (game) => {

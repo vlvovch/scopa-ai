@@ -31,6 +31,7 @@ const scopa = envOf('scopa');
 const briscola = envOf('briscola');
 const BRISCOLA_PAGE: GameHead = {
   name: briscola.VITE_APP_NAME,
+  title: briscola.VITE_PAGE_TITLE,
   description: briscola.VITE_APP_DESCRIPTION,
   themeColor: briscola.VITE_THEME_COLOR,
   url: `${scopa.VITE_SITE_URL}/briscola`,
@@ -44,9 +45,11 @@ describe('the Briscola page of the Scopa site', () => {
   const head = page.slice(0, page.indexOf('</head>'));
 
   it('names Briscola in its title, description and share card', () => {
-    expect(head).toContain('<title>Briscola AI</title>');
+    expect(briscola.VITE_PAGE_TITLE).toMatch(/^Briscola Online: .{10,} \| Briscola AI$/);
+    expect(head).toContain(`<title>${briscola.VITE_PAGE_TITLE}</title>`);
     expect(head).toContain(`<meta name="description" content="${briscola.VITE_APP_DESCRIPTION}" />`);
-    expect(head).toContain('<meta property="og:title" content="Briscola AI" />');
+    expect(head).toContain(`<meta property="og:title" content="${briscola.VITE_PAGE_TITLE}" />`);
+    expect(head).toContain('<meta property="og:site_name" content="Briscola AI" />');
     expect(head).toContain(`<meta name="twitter:description" content="${briscola.VITE_APP_DESCRIPTION}" />`);
     expect(head).toContain('<meta name="theme-color" content="#1A237E" />');
   });
@@ -79,6 +82,7 @@ describe('the Briscola page of the Scopa site', () => {
       .filter((line) => !/rel="apple-touch-icon"|name="apple-mobile-web-app-title"/.test(line))
       .join('\n');
     expect(rest).not.toContain(scopa.VITE_APP_NAME);
+    expect(rest).not.toContain(scopa.VITE_PAGE_TITLE);
     expect(rest).not.toContain(scopa.VITE_APP_DESCRIPTION);
     expect(rest).not.toContain(`"${scopa.VITE_SITE_URL}/"`);
     expect(rest).not.toContain(scopa.VITE_THEME_COLOR);

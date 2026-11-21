@@ -324,6 +324,8 @@ export const en = {
     appStoreCredit: 'App Store is a trademark of Apple Inc., registered in the U.S. and other countries.',
     googlePlayBadgeAlt: 'Get it on Google Play',
     googlePlayCredit: 'Google Play and the Google Play logo are trademarks of Google LLC.',
+    /** Footer link to the game's rules page on the website. */
+    rulesPageLink: (game: string) => `${game} rules`,
     // Briscola start screen
     briscolaSubtitle: 'The Classic Italian Trick-Taking Card Game',
     playDescBriscola: 'Play against the CPU or an AI.',
