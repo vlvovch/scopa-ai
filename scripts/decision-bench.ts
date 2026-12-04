@@ -103,6 +103,8 @@ interface Options {
   baselinesOnly: boolean;
   agreement: boolean;
   maxCost: number;
+  /** Chat only: cap on output tokens per answer (thinking included); null leaves the model's own maximum. */
+  maxTokens: number | null;
   show: number;
   out: string | null;
 }
@@ -126,6 +128,10 @@ const HELP = `Decision-model benchmark (Scopa and Briscola)
   --baselines-only                play only those reference pairings: no key needed
   --no-agreement                  skip asking Furbo and Esperto at the model's decisions
   --max-cost USD                  stop when the reported cost passes this (default 1)
+  --max-tokens N                  chat only: at most N output tokens per answer, thinking included. OpenRouter holds back
+                                  the price of the model's full output budget (often 65,536 tokens) for every request in
+                                  flight, so expensive models with many rounds in flight can be refused for credit long
+                                  before the money is spent; a smaller budget keeps that reserve small
   --show N                        print the first N requests and answers of each game (default 1)
   --out FILE                      results JSON (default local/bench/decision-bench-<time>.json)
   --mock                          no network: the model answers at random
@@ -138,7 +144,7 @@ function parseOptions(argv: string[]): Options {
     games: ['scopa', 'briscola'], opponents: ['furbo', 'esperto'], deals: 40, concurrency: 4,
     api: 'decisions', thinking: 'off',
     prompt: 'spelled', model: '', baseUrl: '',
-    mock: false, baselines: false, baselinesOnly: false, agreement: true, maxCost: 1, show: 1, out: null,
+    mock: false, baselines: false, baselinesOnly: false, agreement: true, maxCost: 1, maxTokens: null, show: 1, out: null,
   };
   const fail = (message: string): never => { console.error(`${message}\n\n${HELP}`); process.exit(2); };
   let promptGiven = false;
@@ -161,6 +167,7 @@ function parseOptions(argv: string[]): Options {
       case '--baselines-only': o.baselines = true; o.baselinesOnly = true; break;
       case '--no-agreement': o.agreement = false; break;
       case '--max-cost': o.maxCost = positive(); break;
+      case '--max-tokens': o.maxTokens = Math.floor(positive()); break;
       case '--show': o.show = Math.floor(Number(value())) || 0; break;
       case '--out': o.out = value(); break;
       case '--mock': o.mock = true; break;
@@ -201,8 +208,15 @@ const PRICE_PER_INPUT_TOKEN = (OPTIONS.api === 'openai' ? 0.10 : 0.042) / 1_000_
 // A chat model that thinks hard can take minutes over one move.
 const REQUEST_TIMEOUT_MS = OPTIONS.api !== 'chat' ? 20_000 : ['high', 'xhigh', 'max'].includes(OPTIONS.thinking) ? 300_000 : 90_000;
 // Gateway errors included: OpenAI's edge answered a few requests with a 504 HTML page mid-run.
-const RETRY_STATUSES = new Set([408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529]);
+// 402 is retried too: OpenRouter answers it while the credit held back for other requests in flight is not
+// released yet ("can only afford N tokens"); a truly empty account fails again after the retries.
+const RETRY_STATUSES = new Set([402, 408, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 529]);
 const RETRY_DELAYS_MS = [500, 1500, 4000];
+// A 402 that outlasts those retries means the account is out of credit: wait for a top-up instead of playing
+// Furbo's move, so a run never mixes fallback moves into the model's; with no credit after the limit, the
+// run stops and keeps the rounds played.
+const CREDIT_WAIT_MS = 30_000;
+const CREDIT_WAIT_LIMIT_MS = 3 * 60 * 60_000;
 
 /** Stops the whole run: the key is missing, wrong or out of credit, or the request itself is malformed. */
 class FatalError extends Error {}
@@ -305,6 +319,7 @@ async function decide(game: Game, question: Question, instructions: string): Pro
   let body: Record<string, unknown>;
   if (chat) {
     body = { model: OPTIONS.model, messages: [{ role: 'system', content: question.system }, { role: 'user', content: question.user }] };
+    if (OPTIONS.maxTokens) body.max_tokens = OPTIONS.maxTokens;
     if (chatModel?.structuredOutputs) {
       body.response_format = { type: 'json_schema', json_schema: { name: 'move', strict: true, schema: { ...MOVE_JSON_SCHEMA, additionalProperties: false } } };
       body.provider = { require_parameters: true };
@@ -340,6 +355,7 @@ async function decide(game: Game, question: Question, instructions: string): Pro
   }
 
   let lastError = 'no attempt made';
+  let creditWaitSince = 0;
   for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
     if (attempt > 0) {
       api.retries++;
@@ -365,6 +381,17 @@ async function decide(game: Game, question: Question, instructions: string): Pro
       const latencyMs = performance.now() - started;
       if (!response.ok) {
         lastError = `HTTP ${response.status}: ${text.slice(0, 300)}`;
+        if (response.status === 402 && attempt === RETRY_DELAYS_MS.length) {
+          if (!creditWaitSince) {
+            creditWaitSince = performance.now();
+            console.warn(`[credit] refused for credit after ${attempt} retries: waiting for credit (asking every ${CREDIT_WAIT_MS / 1000} s, up to ${CREDIT_WAIT_LIMIT_MS / 3_600_000} h)`);
+          }
+          if (performance.now() - creditWaitSince > CREDIT_WAIT_LIMIT_MS) throw new FatalError(`still no credit after ${CREDIT_WAIT_LIMIT_MS / 3_600_000} h: ${lastError}`);
+          noteRetry('HTTP 402');
+          await sleep(CREDIT_WAIT_MS);
+          attempt--; // stay on the last attempt
+          continue;
+        }
         if (RETRY_STATUSES.has(response.status)) { noteRetry(`HTTP ${response.status}`); continue; }
         throw new FatalError(lastError);
       }

@@ -406,12 +406,129 @@ Files: `local/bench/openai-decisions-spelled-{scopa,scopa-esperto,briscola,brisc
 `local/bench/openai-decisions-{spelled,consequences}-scopa-{furbo,esperto}-280deals.json`,
 `local/bench/openai-decisions-consequences-briscola-{furbo,esperto}-200deals.json`.
 
+### More decision models, and a chat model with the facts (2026-11-21)
+
+All Scopa, `--prompt consequences`, through OpenRouter's decisions endpoint
+(`--api decisions --model …`, no code change) unless noted. A one-deal test
+first: `liquid/d1` and `inception/mercury-decide` had no provider ("No
+endpoints found"). Results in `local/bench/run-2026-11-21{,b}/`.
+
+Full sample, 100 deals per pairing (200 rounds each), points per round:
+
+| Model | vs Furbo | vs Esperto | Same move as Esperto | Median | Per move |
+|---|---|---|---|---|---|
+| `perplexity/pplx-decider-v1.2` | +0.41 ± 0.19 | −0.40 ± 0.16 | 61% | 254 ms | $0.000014 |
+| `liquid/d1-ultra` | +0.52 ± 0.17 | −0.65 ± 0.15 | 62% | 198 ms | $0.000026 |
+| OpenAI Decisions `gpt-6-luna` (2026-10-07, 560 rounds) | +0.24 ± 0.10 | −0.52 ± 0.09 | 61–62% | 143 ms | $0.00007 |
+
+Screening against Furbo only, cut short when the OpenRouter account ran out
+of credit (46–116 rounds): Cloudflare Clef Flash +0.03 ± 0.33, Clef
+0.00 ± 0.35, Jev 1.14 −0.03 ± 0.23, Perplexity Decider Flash v1.2
+−0.07 ± 0.24, Microsoft Decision 1.1 −0.13 ± 0.26. All at Furbo's level.
+
+A chat model with the facts: `openai/gpt-6-luna`, thinking off,
+`--api chat`, 40 deals per pairing:
+
+| Prompt | vs Furbo | vs Esperto |
+|---|---|---|
+| `app`, the app's own prompt (2026-10-03) | −0.84 ± 0.28 (80 rounds) | −1.61 ± 0.27 (80) |
+| `spelled` | −0.45 ± 0.34 (63, cut short) | not reached |
+| `consequences` | +0.57 ± 0.29 (80) | −0.78 ± 0.50 (31, cut short) |
+
+Both new runs stopped on an HTTP 400 from OpenAI ("Invalid prompt: your
+prompt was flagged as potentially violating our usage policy"), one
+request in each; the script treats a 400 as fatal. In the app a failed
+request falls back to Furbo's move. 1.4 s a move, about 650 input and 63
+output tokens, $0.0001 a move. Spent on all of the above: $0.62.
+
+The facts are worth about one point per round to a chat model without
+thinking: from below Furbo to above it, where Luna got in October only
+with thinking at 7 s a move. Whether they belong in the app's prompts is
+an open product question: they do part of the player's work (what a move
+leaves, the opponent's best reply and its odds), so the model's play and
+its reasoning would no longer be its own. The owner's view (2026-11-21):
+the facts "sort of defeat the purpose" of an AI opponent.
+
+### New chat models against Esperto (2026-12-03)
+
+The question: does any newer model match Esperto, or at least make a pleasant
+opponent, with the app's own prompt and no engine facts (`--api chat`,
+`--prompt app`, Scopa, against Esperto only, 40 deals = 80 rounds unless
+cut). "Furbo in the same positions" is how often Furbo plays Esperto's move
+at the model's decision points, for scale.
+
+| Model, thinking | vs Esperto | Same move as Esperto (Furbo) | Median per move | Per move |
+|---|---|---|---|---|
+| `deepseek/deepseek-v4.1-flash-1017`, high | +0.56 ± 0.56 (17 rounds, cost cap) | 72% (60%) | 40 s, 90% under 121 s | $0.0044, 9,100 output tokens |
+| `deepseek/deepseek-v4.1-flash-1017`, low | −0.29 ± 0.29 (46 rounds, cost cap) | 65% (62%) | 18 s, 90% under 58 s | $0.0025, 4,600 output tokens |
+| `minimax/minimax-m3.1-flash`, medium | −0.78 ± 0.25 | 56% (59%) | 1.1 s, 90% under 9 s | $0.00041 |
+| `anthropic/claude-haiku-5.5`, medium | −1.13 ± 0.26 | 57% (61%) | 1.9 s | $0.00036 |
+| `tencent/hy4-flash`, its default | −1.31 ± 0.29 | 53% (63%) | 2.0 s | $0.00008 |
+
+For scale: Furbo vs Esperto −0.60 ± 0.09; GPT-6 Luna with medium thinking
+(2026-10-03) −0.81 ± 0.28. DeepSeek V4.1 Flash at high thinking is the first
+model that plays Esperto's move clearly more often than Furbo does (12 points
+over 244 decisions) and held its own in the 17 rounds it played, but it
+thinks for 9,000 tokens a move: 40 s median, up to almost 5 minutes, far
+too slow for a game. At low thinking it still thinks 4,600 tokens a move
+(18 s median, 70 timeouts retried in 616 requests) and plays a little less
+like Esperto (65%), between Furbo and Esperto (−0.29 ± 0.29). Spent: $3.43.
+
+The big models, same set-up, medium thinking, 20 deals = 40 rounds (Gemini
+stopped at its $3 cap), `--max-tokens 16384`, 4 rounds in flight:
+
+| Model, medium thinking | vs Esperto | Same move as Esperto (Furbo) | Median per move | Per move |
+|---|---|---|---|---|
+| `openai/gpt-6.2-sol` | +0.20 ± 0.31 | 66% (62%) | 6.0 s, 90% under 15 s | $0.0052 |
+| `anthropic/claude-sonnet-5.5` | −0.97 ± 0.31 | 62% (58%) | 2.3 s | $0.0055 |
+| `google/gemini-4-neon` | −1.63 ± 1.14 (8 rounds) | 62% (62%) | 17 s | $0.034 |
+
+OpenRouter refused part of the requests with 402 "in_flight_budget_exhausted"
+(it holds back credit for every request in flight; the account had about $10
+left), so 39 of Sol's 445 decisions, 37 of Sonnet's 445 and 35 of Neon's 90
+were played by Furbo's fallback instead: the numbers mix in some Furbo moves.
+GPT-6.2 Sol is the first model to hold level with Esperto over 40 rounds at a
+playable pace (6 s a move, about 25 cents a game with the player's key).
+Sonnet 5.5 at medium thinking plays at Furbo's level; Gemini 4 Neon is slow and
+dear at medium (2,000 thinking tokens, 3.4 cents a move) and played too few
+rounds to judge. The benchmark now retries 402 and takes `--max-tokens`. Spent
+on the big models: $7.83; on 2026-12-03 in all: $11.26.
+
+Since 2026-12-04 a 402 that outlasts the short retries makes the benchmark wait
+for credit (asking every 30 s, up to 3 hours, then stopping with the rounds
+played kept) instead of playing Furbo's move, so a run that meets an empty
+account pauses until the top-up and no fallback moves mix in.
+
+### GPT-6.2 Sol, confirmed (2026-12-04)
+
+Same set-up as the big models above (the app's single-turn prompt, medium
+thinking, `--max-tokens 16384`, 4 rounds in flight), 40 deals = 80 rounds
+against each bot, with the credit wait in place: no request failed, no
+fallback moves.
+
+| Sol against | Margin per round | Same move as Esperto (Furbo) | Median per move | Per move |
+|---|---|---|---|---|
+| Esperto | +0.33 ± 0.22 | 69% (64%) | 5.6 s, 90% under 13 s | $0.0051 |
+| Furbo | +1.02 ± 0.29 | 70% (61%) | 5.5 s, 90% under 12 s | $0.0049 |
+
+Pooled with the 40 rounds of 2026-12-03 per deal (60 deals, 120 rounds):
++0.28 ± 0.18 against Esperto. Against Furbo it scores +1.02 ± 0.29, where
+Esperto scores +0.60 ± 0.09: the same picture from the other side.
+GPT-6.2 Sol at medium thinking is the first model to play level with
+Esperto, or a little above it (1.6 standard errors, not settled), with the
+app's own prompt and no engine facts, at about 6 s a move: 12 requests and
+about 6 cents a round with the player's key.
+Spent on this check: $9.58 ($4.89 against Esperto, $4.69 against Furbo).
+
 ### Conclusion
 
 Not worth adding as an opponent now: the players would get an "AI" that
-loses to the free built-in bots. The chat models are in the same place:
-with some thinking, or with a bigger model, they reach Furbo's level in
-Scopa and stop there. OpenAI's Decisions API (2026-10-07) lands where
+loses to the free built-in bots. The chat models were in the same place
+until December 2026: with some thinking, or with a bigger model, they
+reached Furbo's level in Scopa and stopped there. GPT-6.2 Sol at medium
+thinking is the exception (2026-12-04, above): Esperto's level or a little
+above, at about 6 s a move, already selectable with an OpenRouter key.
+OpenAI's Decisions API (2026-10-07) lands where
 Jev did with the same prompt, and the whole round's moves in the input
 changed nothing. With the engine's own facts about each move (what it
 takes, what it leaves, the opponent's best answer and its odds) it plays
@@ -420,7 +537,12 @@ Scopa a little above Furbo (+0.24 ± 0.10) and well below Esperto (−0.52
 a cent a game, with probabilities that track move quality; in Briscola
 the same kind of facts leave it under Furbo (−6.9 ± 1.5 card points).
 Still not above the free bots: a case for adding it would rest on feel
-(a fast opponent with move probabilities to show), not on strength.
+(a fast opponent with move probabilities to show), not on strength. Two newer decision models
+(2026-11-21: Perplexity Decider 1.2, Liquid D1 Ultra) land in the same
+place: clearly above Furbo in Scopa, below Esperto, and only with the
+engine's facts; without them the decision models tested so far play
+below Furbo. The same facts lift a chat model without thinking by about a
+point per round, at the price of doing part of its thinking for it.
 
 ## If a decision model turns out strong enough later
 
