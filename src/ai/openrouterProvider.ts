@@ -29,6 +29,34 @@ export const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-5.6-luna';
 /** OpenRouter's router that picks an available free model per request. */
 export const OPENROUTER_FREE_ROUTER = 'openrouter/free';
 
+/** The strongest Scopa opponent measured on OpenRouter: level with Esperto,
+ *  or a little above, at the app's default (medium) thinking, with the app's
+ *  own prompt (scripts/decision-bench.ts; docs/decision-models.md,
+ *  2026-12-04). Scopa's picker lists it first, under its own heading;
+ *  Briscola's does not, as it was not measured there. */
+export const STRONGEST_SCOPA_OPENROUTER_MODEL = 'openai/gpt-6.2-sol';
+
+/**
+ * The picker's groups: the catalogue's vendor groups in order, with the
+ * featured model, when the catalogue has it, moved out of its vendor's group
+ * into a group of its own at the top (no duplicate option in the <select>).
+ */
+export function groupOpenRouterModels(
+  models: OpenRouterModelInfo[],
+  featuredId?: string
+): { label: string; featured: boolean; models: OpenRouterModelInfo[] }[] {
+  const featured = featuredId ? models.find((m) => m.id === featuredId) : undefined;
+  const groups: { label: string; featured: boolean; models: OpenRouterModelInfo[] }[] =
+    featured ? [{ label: featured.group, featured: true, models: [featured] }] : [];
+  for (const model of models) {
+    if (model === featured) continue;
+    const last = groups[groups.length - 1];
+    if (last && !last.featured && last.label === model.group) last.models.push(model);
+    else groups.push({ label: model.group, featured: false, models: [model] });
+  }
+  return groups;
+}
+
 /** The free-tier entries: the ":free" variants and the free router. They are
  *  listed under the "Free AI" category of the pickers, not under BYOK. */
 export function isFreeOpenRouterModel(modelId: string): boolean {

@@ -286,6 +286,7 @@ export const it: Translation = {
     freeGroupNoKey: 'Senza chiave API',
     freeGroupOpenRouter: 'Modelli gratuiti di OpenRouter',
     modelUnavailable: 'non nel catalogo',
+    strongestModelGroup: 'Il più forte nei nostri test',
     minimumThinking: ' (ragionamento minimo)',
     thinkingMinimumTitle: 'Ragionamento: minimo — questo modello ragiona sempre. Clicca per bilanciato.',
     categoryDeviceAI: 'Apple AI',

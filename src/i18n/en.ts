@@ -287,6 +287,7 @@ export const en = {
     freeGroupNoKey: 'No API key needed',
     freeGroupOpenRouter: 'OpenRouter free models',
     modelUnavailable: 'not in the catalogue',
+    strongestModelGroup: 'Strongest in our tests',
     minimumThinking: ' (minimum thinking)',
     thinkingMinimumTitle: 'Thinking: minimum — this model always reasons. Click for balanced.',
     categoryDeviceAI: 'Apple AI',

@@ -26,6 +26,8 @@ import {
   describeOpenRouterError,
   isFreeOpenRouterModel,
   freeOpenRouterModels,
+  groupOpenRouterModels,
+  STRONGEST_SCOPA_OPENROUTER_MODEL,
   OpenRouterError,
   type OpenRouterModelInfo,
 } from './openrouterProvider';
@@ -618,5 +620,41 @@ describe('free models', () => {
       'google/gemma-4-31b-it:free',
       'nex-agi/mini:free',
     ]);
+  });
+});
+
+describe('groupOpenRouterModels', () => {
+  const models = parseOpenRouterCatalogue({
+    data: [
+      rawModel({ id: 'anthropic/claude-sonnet-5.5', name: 'Anthropic: Claude Sonnet 5.5', created: 3 }),
+      rawModel({ id: 'openai/gpt-6-luna', name: 'OpenAI: GPT-6 Luna', created: 4 }),
+      rawModel({ id: 'openai/gpt-6.2-sol', name: 'OpenAI: GPT-6.2 Sol', created: 5 }),
+      rawModel({ id: 'openai/gpt-5-mini', name: 'OpenAI: GPT-5 Mini', created: 2 }),
+    ],
+  });
+  const ids = (groups: ReturnType<typeof groupOpenRouterModels>) =>
+    groups.map((g) => [g.featured ? '*' : g.label, g.models.map((m) => m.id)]);
+
+  it('keeps the vendor groups as they come when nothing is featured', () => {
+    const groups = groupOpenRouterModels(models);
+    expect(groups.every((g) => !g.featured)).toBe(true);
+    expect(groups.flatMap((g) => g.models.map((m) => m.id)).sort()).toEqual(models.map((m) => m.id).sort());
+    expect(new Set(groups.map((g) => g.label)).size).toBe(groups.length);
+  });
+
+  it('lists the featured model first, in a group of its own, and only there', () => {
+    const groups = groupOpenRouterModels(models, STRONGEST_SCOPA_OPENROUTER_MODEL);
+    expect(ids(groups)[0]).toEqual(['*', ['openai/gpt-6.2-sol']]);
+    const rest = groups.slice(1);
+    expect(rest.every((g) => !g.featured)).toBe(true);
+    expect(rest.flatMap((g) => g.models.map((m) => m.id))).not.toContain('openai/gpt-6.2-sol');
+    expect(rest.flatMap((g) => g.models.map((m) => m.id)).sort()).toEqual(
+      models.map((m) => m.id).filter((id) => id !== 'openai/gpt-6.2-sol').sort()
+    );
+  });
+
+  it('adds no featured group when the catalogue lacks the model', () => {
+    const groups = groupOpenRouterModels(models.filter((m) => m.id !== STRONGEST_SCOPA_OPENROUTER_MODEL), STRONGEST_SCOPA_OPENROUTER_MODEL);
+    expect(groups.some((g) => g.featured)).toBe(false);
   });
 });

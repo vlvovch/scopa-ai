@@ -10,7 +10,7 @@ import { OpenAIIcon } from './OpenAIIcon';
 import { ClaudeIcon } from './ClaudeIcon';
 import { OpenRouterIcon } from './OpenRouterIcon';
 import { OpenRouterModelOptions } from './OpenRouterModelOptions';
-import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_FREE_ROUTER, isFreeOpenRouterModel, freeOpenRouterModels, normalizeOpenRouterSelection, getCachedOpenRouterModel, isMandatoryReasoningModel, isOpenRouterCatalogueLoaded, openRouterModelDisplayName } from '../../ai/openrouterProvider';
+import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_FREE_ROUTER, STRONGEST_SCOPA_OPENROUTER_MODEL, isFreeOpenRouterModel, freeOpenRouterModels, normalizeOpenRouterSelection, getCachedOpenRouterModel, isMandatoryReasoningModel, isOpenRouterCatalogueLoaded, openRouterModelDisplayName } from '../../ai/openrouterProvider';
 import { LanguageToggle } from './LanguageToggle';
 import { useT } from '../../i18n/LanguageContext';
 import { GameSwitcher } from './GameSwitcher';
@@ -624,7 +624,7 @@ export function StartScreen({
                     value={currentModel}
                     onChange={(e) => onModelChange(e.target.value)}
                   >
-                    <OpenRouterModelOptions models={paidOpenRouter} selectedId={currentModel} />
+                    <OpenRouterModelOptions models={paidOpenRouter} selectedId={currentModel} featuredId={STRONGEST_SCOPA_OPENROUTER_MODEL} />
                   </select>
                 )
               ) : null}
