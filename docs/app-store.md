@@ -1,9 +1,10 @@
 # App Store release checklist (iOS app)
 
-**Status: version 1.0.3 (build 9) submitted and approved (2026-11-08)**;
-1.0.2 (build 8) was released on 2026-10-27. **Version 1.0.4 (build 10) was
-submitted for review on 2026-11-08** (uploaded 19:38; see "Version 1.0.4"
-below).
+**Status: version 1.0.4 (build 10) released on 2026-11-09** (submitted
+2026-11-08, approved and released automatically the next day; see "Version
+1.0.4" below, which also lists two things left for the next version).
+1.0.3 (build 9) was approved on 2026-11-08, 1.0.2 (build 8) released on
+2026-10-27.
 1.0.3 brought (see "Version 1.0.3" below): the Italian name,
 subtitle and keywords, captioned screenshots in both languages, the
 preview videos, and a lead on "no ads". The product page's "Languages"
@@ -814,3 +815,167 @@ App Store Connect steps:
 
 Submitted 2026-11-08 with the header and search-results asset attached in
 both languages (Asset Library not needed).
+
+Released 2026-11-09 17:15 UTC (automatic release after approval).
+
+**Store check, 2026-11-11** (public data only: Apple's lookup and search
+APIs and the US and Italian product pages; 14 storefronts looked up).
+
+- Ratings: Italy 2 × 5 (one new since 2026-10-28), United States 1 × 5,
+  Australia 1 × 3, none elsewhere; no written reviews. The counts in the
+  lookup API and in the product pages agree.
+- Live pages: the eight new screenshots, the preview video and the 1.0.4
+  notes in both languages; the Italian name and the subtitle "Offline e
+  senza pubblicità".
+- Search (Apple's search API, a proxy for store search; the new metadata
+  had been live for a few days): the Italian keywords took effect. Italian
+  store: `primiera` #7 of 11, `piacentine` #15 of 21, `sarde` #31 of 61,
+  "scopa primiera" #6 of 11 (the first three returned no app of ours on
+  2026-11-07); "scopa claude" #1 of 2 and "scopa trick" #6 of 14 as
+  before. Head terms: Italy "scopa" #129 of 172, "briscola" #51 of 153;
+  US "scopa" #31 of 160, "briscola" #27 of 151.
+- Google Play: 500+ downloads, no rating displayed yet (the ratings on
+  that page belong to the developer's other apps).
+- Not checked: downloads (no App Store Connect API key on the machine,
+  `ios/AppStoreConnect.local.env`; App Analytics has them) and the header
+  asset (shown on iOS 27 and later only, not on the web page).
+
+**Store check, 2026-11-13** (same public sources, 16 storefronts).
+
+- Ratings unchanged: Italy 2 × 5, United States 1 × 5, Australia 1 × 3;
+  no written reviews. 1.0.4 in every storefront.
+- Search (Apple's search API), against 2026-11-11. Italian store:
+  "briscola" #43 of 156 (was #51), "scopa" #128 of 170 (#129), `primiera`
+  #6 of 11 (#7), "scopa primiera" #5 of 11 (#6), `settebello` #7 of 19
+  (#8), `piacentine` #14 of 21 (#15), `sarde` #32 of 61 (#31), "scopa
+  multigiocatore" #18 of 177 (#17). US: "scopa" #33 of 161 (#31),
+  "briscola" #27 of 152 (#27); absent for "italian card games" (188
+  results) and "scopa card game" (185), checked for the first time.
+- Google Play: 500+ downloads, no rating displayed, last update still
+  Aug 21, 2026.
+- Web: the rules pages published on 2026-11-11 are not in the web search
+  index that could be queried (only the home page); the sitemap had not
+  been submitted in a search console.
+- Not checked: downloads (no App Store Connect API key on the machine).
+
+**Store check, 2026-12-03** (`scripts/store-check.ts --days 14`).
+
+- Downloads: 17 new in the three days Nov 30 to Dec 2 (6, 7, 4), about 148
+  since launch; the week Nov 24-30 ended at 28 (Nov 17-23: 32). Last 14
+  days: Italy 39 of 68, Australia 10. iPhone 59, iPad 8, Mac 1.
+- Ratings: 7, average 4.57. New since Nov 30: one from Italy at 4 stars
+  (Italy now 3, average 4.7). Still no written reviews.
+- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
+- The two Italian rules pages (indexing requested Nov 30) not found by a
+  site search yet.
+
+**Store check, 2026-11-30** (`scripts/store-check.ts --days 70`, public
+search API, Google Play page).
+
+- Downloads since launch (to 2026-11-29; Nov 30 not reported yet): 131 new,
+  9 redownloads, 79 updates. By week from the launch: 23, 8, 4, 2, 3, 11,
+  26, 32 (Nov 17-23, the best so far), 22 in the six days from Nov 24.
+  Italy 52 of 131 (25 of the 46 since Nov 20), France 15, US 13, Canada 13,
+  Australia 13. iPhone 100, iPad 19, Mac 12.
+- Ratings unchanged since 2026-11-20: 6, average 4.67; no written reviews.
+  None in the ten days that brought 46 downloads: the prompt asks only
+  after a won game once three games are finished (`src/platform/review.ts`).
+- Search (API), against 2026-11-20. Italy: "briscola" #138 of 160 (not
+  returned on Nov 20), "briscola carte" #20 (#43), "scopa multigiocatore"
+  #9 (#17), `settebello` #7 (#11), `primiera` #6 (#7), "scopa" #102 (#98),
+  others within a few places. US: "briscola" #22 (#38), "scopa" #47 (#53),
+  "italian card games" #59 of 191 (not returned before), "scopa briscola"
+  #26 of 164 (first check), "scopa card game" still not returned.
+- Lookup API: still 1.0.4 and the six October iPhone screenshots (6.9"
+  slot, needs the next version). The header asset in use cannot be seen
+  from outside (Apple's web search answered 429).
+- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
+- Web: Google lists the home page with the new title and description
+  (deployed 2026-11-21); the rules pages are still not in the index.
+
+**Product page test still running, 2026-11-15.** The Product Page
+Optimization test "Add videos" (set up in late October to get the preview
+videos onto the 1.0.2 page, see Version 1.0.2, step 4) was never applied
+or stopped: App Store Connect shows the original page as baseline at
+8.91% and Treatment A at 11.03% (+23.81%), "Collecting Data". The default
+page has carried the videos itself since 1.0.3, so the test has no purpose
+left. Stop it (Product Page Optimization → the test → Stop Test); do not
+apply the treatment, which would replace the default page's screenshots
+and previews with the treatment's October set and cannot be undone. The
+treatment may also be what Apple's lookup API returns for iPhone (item 2
+below): check the API again after the test is stopped.
+
+**Test stopped (the user, 2026-11-20).** Apple's lookup API still lists
+the six October iPhone screenshots afterwards (US, Italy, UK; full size
+1320 × 2868, the 6.9" size; iPad has the new eight), so the test was not
+the cause: the October set sits in the iPhone 6.9" slot, as item 2 below
+says, and needs the next version.
+
+**Downloads and ratings, from 2026-11-15 on.** `npx tsx scripts/store-check.ts --days N`
+prints ratings and written reviews from Apple's public lookup for every
+country with downloads (2026-11-15: 5 ratings, average 4.60: Italy 2 × 5,
+United States 1 × 5, Canada 1 × 5, new since 2026-11-13, Australia 1 × 3;
+no written reviews) and reads Sales and Trends through the App Store Connect API with a team key
+of the "Sales and Reports" role (read only). Settings in the git-ignored
+`ios/AppStoreConnect.local.env` under names of their own (`ASC_ISSUER_ID`,
+`ASC_REPORTS_KEY_ID`, `ASC_REPORTS_KEY_PATH`, `ASC_VENDOR_NUMBER`), so
+`ios/release.sh` keeps uploading through Xcode's account; the `.p8` is in
+`~/.appstoreconnect/private_keys/`. First run, 2026-09-29 (launch) to
+2026-11-14: 67 new downloads, 5 redownloads, 72 updates; Italy 16, United
+States 11, France 11, Canada 6, Australia 6, United Kingdom 5, seven more
+countries 12; iPhone 45, iPad 12, Mac 10. By week from the launch: 23, 8,
+4, 2, 3, 11, and 16 in the five days from 2026-11-10: the rise starts on
+2026-11-07/08, when the store badges went on the sites and 1.0.3 put the
+new listing live. Impressions, page views and conversion are not
+available yet: the analytics reports need one request from an Admin key
+(the script sends it when `ASC_ADMIN_KEY_ID` and `ASC_ADMIN_KEY_PATH` are
+set, stores the request id, and the Admin key can then be revoked).
+
+**Store check, 2026-11-20** (`scripts/store-check.ts --days 60` plus the
+public search API and Google Play page).
+
+- Downloads since launch (to 2026-11-19): 85 new, 8 redownloads, 75
+  updates. By week from the launch: 23, 8, 4, 2, 3, 11, 26 (Nov 10-16, the
+  best week so far), and 8 in the three days from Nov 17. Italy drives the
+  rise: 27 of 85, 11 of the 18 since Nov 15. iPhone 58, iPad 16, Mac 11.
+- Ratings: 6, average 4.67 (Italy 2 × 5, Canada 2 × 5, United States 1 × 5,
+  Australia 1 × 3); no written reviews.
+- Search (API), against 2026-11-13. Italy: "scopa" #98 of 171 (was #128),
+  "briscola" not returned at all in two tries (was #43 of 156), while
+  "briscola carte" is #43 of 172 and "briscola online" #84 of 119; niche
+  terms within a few places (`primiera` #7, "scopa primiera" #7,
+  `settebello` #11, `piacentine` #15, `sarde` #35, "scopa multigiocatore"
+  #17). US: "scopa" #53 of 168 (#33), "briscola" #38 of 153 (#27).
+- The lookup API still lists the six October iPhone screenshots
+  (`02-scopa-start.png` first) in the US and Italy; iPad has the new eight.
+- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
+
+**Header and Search Results asset, second version (2026-11-22).** In the
+search grid every rival shows its game, while ours showed three cards under
+a headline repeating the app's name. `local/appstore/header_game.py
+<en|it|all>` renders the replacement into `local/appstore/creative-next/
+<lang>/` (same files and checks as the first version): the headline "No ads.
+No account." / "Senza pubblicità. Senza account.", the gold line "The AI
+explains its move" / "L'IA spiega la sua mossa" (the screenshots' captions),
+a real Scopa table from the 1.0.3 captures in the screenshot set's frame,
+running off the bottom edge, and the AI's reasoning pop-up from another
+capture laid over it. Two variants: the frame running off the bottom edge
+(`creative-next/`), or, with `closed`, ending just below the player's hand
+with rounded corners so neither crop cuts it (`creative-next-closed/`, the
+one recommended: the search crop of the first showed half a card back at
+the edge). It can go through the Asset Library without a new version (steps
+above), per language.
+
+**For the next version** (both need a version in "Prepare for
+Submission"):
+
+1. English subtitle: the US page still shows "Classic Italian card games".
+   Set `Italian card games, no ads` under App Information → English (U.S.)
+   (drafted for 1.0.3, see "Metadata, English" there).
+2. Old screenshots in the iPhone 6.9" slot: the lookup API returns the new
+   set for iPad but six screenshots of the 2026-10 set for iPhone, at
+   1320 × 2868, in both languages, while the web page shows the new
+   medium-display set. So the 6.9" display slot still holds the old set and
+   the largest iPhones probably still see it. Media Manager → View All
+   Sizes → iPhone 6.9" Display → Remove All, then upload the eight files of
+   `local/appstore/screenshots-1.0.3/<lang>/iphone-6.9` (per language).
