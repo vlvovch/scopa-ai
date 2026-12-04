@@ -29,10 +29,10 @@ export const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-5.6-luna';
 /** OpenRouter's router that picks an available free model per request. */
 export const OPENROUTER_FREE_ROUTER = 'openrouter/free';
 
-/** The strongest Scopa opponent measured on OpenRouter: level with Esperto,
- *  or a little above, at the app's default (medium) thinking, with the app's
- *  own prompt (scripts/decision-bench.ts; docs/decision-models.md,
- *  2026-12-04). Scopa's picker lists it first, under its own heading;
+/** The strongest Scopa opponent measured on OpenRouter: level with Esperto
+ *  (+0.15 ± 0.14 a round over 280 rounds) at the app's default (medium)
+ *  thinking, with the app's own prompt (scripts/decision-bench.ts;
+ *  docs/decision-models.md, 2026-12-04). Scopa's picker lists it first, under its own heading;
  *  Briscola's does not, as it was not measured there. */
 export const STRONGEST_SCOPA_OPENROUTER_MODEL = 'openai/gpt-6.2-sol';
 

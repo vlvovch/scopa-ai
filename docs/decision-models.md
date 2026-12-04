@@ -502,23 +502,31 @@ account pauses until the top-up and no fallback moves mix in.
 ### GPT-6.2 Sol, confirmed (2026-12-04)
 
 Same set-up as the big models above (the app's single-turn prompt, medium
-thinking, `--max-tokens 16384`, 4 rounds in flight), 40 deals = 80 rounds
-against each bot, with the credit wait in place: no request failed, no
-fallback moves.
+thinking, `--max-tokens 16384`), with the credit wait in place: no request
+failed, no fallback moves. First 40 deals = 80 rounds against each bot (4
+rounds in flight), then 80 more deals = 160 rounds against Esperto (8 in
+flight) for a sharper answer.
 
-| Sol against | Margin per round | Same move as Esperto (Furbo) | Median per move | Per move |
-|---|---|---|---|---|
-| Esperto | +0.33 ± 0.22 | 69% (64%) | 5.6 s, 90% under 13 s | $0.0051 |
-| Furbo | +1.02 ± 0.29 | 70% (61%) | 5.5 s, 90% under 12 s | $0.0049 |
+| Sol against | Rounds | Margin per round | Same move as Esperto (Furbo) | Median per move | Per move |
+|---|---|---|---|---|---|
+| Esperto | 80 | +0.33 ± 0.22 | 69% (64%) | 5.6 s, 90% under 13 s | $0.0051 |
+| Esperto, second run | 160 | +0.05 ± 0.21 | 68% (61%) | 5.8 s, 90% under 13 s | $0.0051 |
+| Furbo | 80 | +1.02 ± 0.29 | 70% (61%) | 5.5 s, 90% under 12 s | $0.0049 |
 
-Pooled with the 40 rounds of 2026-12-03 per deal (60 deals, 120 rounds):
-+0.28 ± 0.18 against Esperto. Against Furbo it scores +1.02 ± 0.29, where
-Esperto scores +0.60 ± 0.09: the same picture from the other side.
-GPT-6.2 Sol at medium thinking is the first model to play level with
-Esperto, or a little above it (1.6 standard errors, not settled), with the
-app's own prompt and no engine facts, at about 6 s a move: 12 requests and
-about 6 cents a round with the player's key.
-Spent on this check: $9.58 ($4.89 against Esperto, $4.69 against Furbo).
+All Esperto runs pooled per deal, the 40 rounds of 2026-12-03 included
+(140 deals, 280 rounds): **+0.15 ± 0.14**; the three runs agree with each
+other (χ² 0.8 for 2 degrees of freedom), and the 240 clean rounds of
+2026-12-04 alone give +0.14 ± 0.16. Against Furbo it scores +1.02 ± 0.29,
+where Esperto scores +0.60 ± 0.09.
+
+GPT-6.2 Sol at medium thinking plays level with Esperto: the edge the
+first 120 rounds hinted at (+0.28 ± 0.18) faded, and at 95% confidence it
+is no more than about 0.13 points a round weaker than Esperto and no more
+than about 0.43 stronger. It is far above Furbo, who loses 0.60 a round to
+Esperto, and the first model to reach Esperto with the app's own prompt and
+no engine facts, at about 6 s a move: 12 requests and about 6 cents a
+round with the player's key. Spent on this check: $19.36 ($4.89 + $9.78
+against Esperto, $4.69 against Furbo).
 
 ### Conclusion
 
@@ -526,8 +534,9 @@ Not worth adding as an opponent now: the players would get an "AI" that
 loses to the free built-in bots. The chat models were in the same place
 until December 2026: with some thinking, or with a bigger model, they
 reached Furbo's level in Scopa and stopped there. GPT-6.2 Sol at medium
-thinking is the exception (2026-12-04, above): Esperto's level or a little
-above, at about 6 s a move, already selectable with an OpenRouter key.
+thinking is the exception (2026-12-04, above): Esperto's level (+0.15 ±
+0.14 over 280 rounds), at about 6 s a move, listed first in Scopa's
+OpenRouter picker.
 OpenAI's Decisions API (2026-10-07) lands where
 Jev did with the same prompt, and the whole round's moves in the input
 changed nothing. With the engine's own facts about each move (what it
