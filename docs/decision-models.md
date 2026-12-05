@@ -528,6 +528,19 @@ no engine facts, at about 6 s a move: 12 requests and about 6 cents a
 round with the player's key. Spent on this check: $19.36 ($4.89 + $9.78
 against Esperto, $4.69 against Furbo).
 
+### Claude Opus 5.5 (2026-12-04)
+
+The same set-up as Sol's (medium thinking, 40 deals = 80 rounds against
+Esperto, 6 rounds in flight, no failed requests): **+0.04 ± 0.22**, the
+same move as Esperto in 65% of its decisions (Furbo 59% in the same
+positions), 8.7 s median per move (90% under 16 s). Level with Esperto, like
+Sol, and no stronger than Sol (−0.11 ± 0.26 against Sol's pooled margin),
+but at about four times the price: it thinks about 540 tokens a move at
+medium (Sol about 230, Sonnet 5.5 about 75) and Anthropic's tokenizer counts
+the same prompt as about 1,550 input tokens (Sol 950), so $0.019 a move,
+about 23 cents a round and nearly a dollar a game. The run cost $18.59; my
+estimate beforehand, from Sonnet's token use, was $11.
+
 ### Conclusion
 
 Not worth adding as an opponent now: the players would get an "AI" that
@@ -536,7 +549,8 @@ until December 2026: with some thinking, or with a bigger model, they
 reached Furbo's level in Scopa and stopped there. GPT-6.2 Sol at medium
 thinking is the exception (2026-12-04, above): Esperto's level (+0.15 ±
 0.14 over 280 rounds), at about 6 s a move, listed first in Scopa's
-OpenRouter picker.
+OpenRouter picker. Claude Opus 5.5 at medium also plays at Esperto's level
+(+0.04 ± 0.22, 80 rounds), at four times Sol's price and 9 s a move.
 OpenAI's Decisions API (2026-10-07) lands where
 Jev did with the same prompt, and the whole round's moves in the input
 changed nothing. With the engine's own facts about each move (what it
