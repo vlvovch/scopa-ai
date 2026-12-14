@@ -858,6 +858,25 @@ APIs and the US and Italian product pages; 14 storefronts looked up).
   been submitted in a search console.
 - Not checked: downloads (no App Store Connect API key on the machine).
 
+**Store check, 2026-12-08** (`scripts/store-check.ts --days 14`, public
+search API, Google Play page).
+
+- Downloads: 20 new in the five days Dec 3 to 7 (5, 4, 5, 1, 5), about 168
+  since launch; the week Dec 1-7 ended at 31 (Nov 24-30: 28, Nov 17-23:
+  32). Last 14 days: Italy 38 of 59, Canada 6, Australia 5, US 4,
+  Switzerland 3. iPhone 50, iPad 8, Mac 1.
+- Ratings: 8, average 4.63. New since Dec 3: one more from Italy (Italy
+  now 4, average 4.8). Still no written reviews.
+- Search (API), against 2026-11-30. The API's answers swing widely between
+  checks: Italy "scopa" not returned (#102), "briscola" #126 (#138),
+  "briscola carte" #41 (#20), "scopa multigiocatore" #15 (#9), `primiera`
+  #8 (#6), `settebello` #11 (#7). US: "italian card games" #17 of 190
+  (#59), "scopa briscola" #21 (#26), "briscola" #32 (#22), "scopa" #109
+  (#47), "scopa card game" #113 (first time returned).
+- Lookup API: still 1.0.4, still the six October iPhone screenshots (the
+  6.9" slot, needs the next version).
+- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
+
 **Store check, 2026-12-03** (`scripts/store-check.ts --days 14`).
 
 - Downloads: 17 new in the three days Nov 30 to Dec 2 (6, 7, 4), about 148

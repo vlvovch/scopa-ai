@@ -541,6 +541,24 @@ the same prompt as about 1,550 input tokens (Sol 950), so $0.019 a move,
 about 23 cents a round and nearly a dollar a game. The run cost $18.59; my
 estimate beforehand, from Sonnet's token use, was $11.
 
+### GPT-6.3 Astra (2026-12-13)
+
+OpenAI's top tier, released 2026-12-11 (no 6.3 Sol yet), $8 / $40 per
+million tokens like 6.2 Astra, the first Astra tested. A one-deal pilot
+first (24 requests, $0.30) to price the run from measured use, then the
+same set-up as Sol's and Opus's (medium thinking, 20 deals = 40 rounds
+against Esperto, 8 rounds in flight, no failed requests): **+0.05 ±
+0.28**, the same move as Esperto in 63% of its decisions (Furbo 56% in the
+same positions), 3.9 s median per move (90% under 6.4 s), the fastest of
+the three. Level with Esperto, like Sol and Opus, and not stronger than
+Sol (−0.10 ± 0.31 against Sol's pooled margin). It thinks little at medium
+(about 60 tokens a move, Sol about 230), so the price per move is about
+2.7 times Sol's, not 4: $0.013 a move, 16 cents a round, about 65 cents a
+game. The run cost $6.39. OpenRouter refused 49 requests with 402 while
+other requests were in flight (it reserves credit for each one's whole
+output budget, here 16k tokens at $40 a million); the bench waited and
+resent them, so no move was replaced.
+
 ### Conclusion
 
 Not worth adding as an opponent now: the players would get an "AI" that
@@ -550,7 +568,9 @@ reached Furbo's level in Scopa and stopped there. GPT-6.2 Sol at medium
 thinking is the exception (2026-12-04, above): Esperto's level (+0.15 ±
 0.14 over 280 rounds), at about 6 s a move, listed first in Scopa's
 OpenRouter picker. Claude Opus 5.5 at medium also plays at Esperto's level
-(+0.04 ± 0.22, 80 rounds), at four times Sol's price and 9 s a move.
+(+0.04 ± 0.22, 80 rounds), at four times Sol's price and 9 s a move, and
+so does GPT-6.3 Astra (+0.05 ± 0.28, 40 rounds, 2026-12-13), at 2.7 times
+Sol's price and 4 s a move.
 OpenAI's Decisions API (2026-10-07) lands where
 Jev did with the same prompt, and the whole round's moves in the input
 changed nothing. With the engine's own facts about each move (what it
