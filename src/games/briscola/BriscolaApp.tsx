@@ -27,6 +27,11 @@ import { CardBack, CardImage } from '../../components/Card/CardImage';
 import { PlayerHand } from '../../components/Table/PlayerHand';
 import { CpuCardAnimation } from '../../components/UI/CpuCardAnimation';
 import { DealingAnimation, DEALING_HANDS_DURATION } from '../../components/UI/DealingAnimation';
+import { BriscolaTable3D } from '../../table3d/ui/BriscolaTable3D';
+import { Table3DNotice } from '../../table3d/ui/Table3DNotice';
+import { useLatest } from '../../table3d/ui/useLatest';
+import { useMoveInTurn } from '../../table3d/ui/useMoveInTurn';
+import { useTable3D, type Table3DControl } from '../../table3d/ui/useTable3D';
 import dealStyles from '../../components/UI/DealingAnimation.module.css';
 import { GameLayout } from '../../components/Layout/GameLayout';
 import { ScoreBoard } from '../../components/UI/ScoreBoard';
@@ -35,6 +40,7 @@ import { useT } from '../../i18n/LanguageContext';
 import { DEFAULT_GAME, GAME_NAMES, gameFromRoomCode, gameHomePath, type GameId } from '../gameSelection';
 import type { GameAppProps } from '../gameLoaders';
 import pileStyles from '../../components/Table/CapturedPile.module.css';
+import { StarIcon } from '../../components/Table/PileIcons';
 import modalStyles from '../../components/UI/CapturedCardsModal.module.css';
 import { applyMove, trickWinner } from './rules';
 import { calculateRoundScore, sumPoints } from './scoring';
@@ -57,7 +63,7 @@ import { RulesModal } from '../../components/UI/RulesModal';
 import { ConfirmDialog } from '../../components/UI/ConfirmDialog';
 import { ReasoningModal, type LastMoveData } from '../../components/UI/ReasoningModal';
 import { ThinkingBubble } from '../../components/UI/ThinkingBubble';
-import { useSettings, SPEED_MULTIPLIER } from '../../hooks/useSettings';
+import { useSettings, SPEED_MULTIPLIER, type GameSettings } from '../../hooks/useSettings';
 import { useBriscolaStats } from './hooks/useStats';
 import { trackGameStarted, trackGameCompleted } from '../../analytics/events';
 import { setAiThinkingLevel, type AiThinkingLevel } from '../../ai/effort';
@@ -195,6 +201,9 @@ type AppState =
       roundWinner: PlayerId | 'tie';
       matchOver: boolean;
     };
+
+/** A game on the table: what BriscolaBoard and the 3D view (src/table3d/adapters/briscola.ts) draw. */
+export type BriscolaTableState = Exclude<AppState, { status: 'idle' }>;
 
 type Action =
   | { type: 'START'; bestOf: number }
@@ -775,7 +784,22 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     followCard: BriscolaCard;
     follower: PlayerId;
     winner: PlayerId;
+    /** Begun at the 3D table: a move that comes in meanwhile waits. */
+    in3d: boolean;
+    /** The 3D table is still being laid: the follow card has not been shown yet. */
+    held?: boolean;
   } | null>(null);
+
+  // 3D table: a lead of the other player on its way to the table. As against
+  // the CPU, the card is taken out of the hand and brought down first; until
+  // it lies there the board shows the game `before` it.
+  const [mpLead, setMpLead] = useState<{
+    move: NonNullable<typeof multiplayer.lastMove>;
+    before: PlayerVisibleGameState;
+    /** 'wait': the trick before it is still being cleared away. */
+    phase: 'wait' | 'reveal' | 'moving';
+  } | null>(null);
+  const mpTrickOverAt = useRef(-Infinity);
 
   // Transient "dealing" phase for multiplayer. The server sends a fully
   // dealt round (GAME_START / NEXT_ROUND_STARTED); without this the
@@ -1062,6 +1086,17 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     (base: number) => Math.max(20, Math.round(base * speed)),
     [speed]
   );
+  // The other view of the table. While it is on, turnMs() replaces the timings
+  // of the 2D animations; it is null in 2D, where they stay as they are.
+  // Online 3D runs at normal speed, whatever the setting, as Scopa does.
+  const table3dSpeed = multiplayer.gameState ? 'normal' : settings.animationSpeed;
+  const table3d = useTable3D(
+    settings.tableView,
+    table3dSpeed,
+    state.status !== 'idle' || multiplayer.gameState !== null,
+    useCallback((view) => updateSetting('tableView', view), [updateSetting]),
+  );
+  const { turnMs, whenLaid } = table3d;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
   // "Sign in with OpenRouter": on the callback page load the new key is
@@ -1554,54 +1589,58 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // cpuAnimating: reveal → moving → apply. The 'play' sound fires when
   // the card actually LANDS in the play area (end of the moving phase),
   // not when it starts flying — otherwise it feels disconnected from
-  // the visual since the move takes ~500ms.
+  // the visual since the move takes ~500ms. This and the steps after it wait
+  // while the 3D table is being laid; the bot may go on thinking meanwhile.
   useEffect(() => {
-    if (state.status !== 'cpuAnimating') return;
+    if (state.status !== 'cpuAnimating' || table3d.waiting) return;
     if (state.phase === 'reveal') {
-      const t = setTimeout(() => dispatch({ type: 'CPU_PHASE_MOVING' }), dur(CPU_REVEAL_MS));
+      const t = setTimeout(() => dispatch({ type: 'CPU_PHASE_MOVING' }), turnMs('reveal') ?? dur(CPU_REVEAL_MS));
       return () => clearTimeout(t);
     }
     if (state.phase === 'moving') {
       const t = setTimeout(() => {
         play('play');
         dispatch({ type: 'CPU_APPLY' });
-      }, dur(CPU_MOVE_MS));
+      }, turnMs('move') ?? dur(CPU_MOVE_MS));
       return () => clearTimeout(t);
     }
-  }, [state, play, dur]);
+  }, [state, play, dur, turnMs, table3d.waiting]);
 
   // animatingTrick: hold then resolve (capture sound on resolution).
   // Also snapshot the just-completed trick's plays into prevTrickMovesRef
   // so the next prompt's "Your last move / Opponent's last move" reflects
   // the PRIOR trick, not the one currently being led.
   useEffect(() => {
-    if (state.status !== 'animatingTrick') return;
+    if (state.status !== 'animatingTrick' || table3d.waiting) return;
     const t = setTimeout(() => {
       play('capture');
       prevTrickMovesRef.current = { ...lastMovesRef.current };
       dispatch({ type: 'RESOLVE_TRICK' });
-    }, dur(TRICK_VISIBLE_MS));
+    }, turnMs('trickVisible') ?? dur(TRICK_VISIBLE_MS));
     return () => clearTimeout(t);
-  }, [state, play, dur]);
+  }, [state, play, dur, turnMs, table3d.waiting]);
 
   // dealing: play a single 'deal' card-fan sound (matches Scopa, which
   // uses one play('deal') per dealing phase), then transition to playing.
   useEffect(() => {
-    if (state.status !== 'dealing') return;
+    if (state.status !== 'dealing' || table3d.waiting) return;
     play('deal');
     // Slight buffer beyond the animation duration so cards fully settle
-    const t = setTimeout(() => dispatch({ type: 'DEAL_COMPLETE' }), dur(DEALING_HANDS_DURATION + 100));
+    const t = setTimeout(
+      () => dispatch({ type: 'DEAL_COMPLETE' }),
+      turnMs('dealHands') ?? dur(DEALING_HANDS_DURATION + 100)
+    );
     return () => clearTimeout(t);
-  }, [state, play, dur]);
+  }, [state, play, dur, turnMs, table3d.waiting]);
 
   // drawing: hold for the duration of the draw animation, then advance.
   // Deliberately no draw-sound here — the per-trick click train was too
   // busy on top of the capture sound that fires at the same time.
   useEffect(() => {
-    if (state.status !== 'drawing') return;
-    const t = setTimeout(() => dispatch({ type: 'DRAW_COMPLETE' }), dur(DRAW_DURATION_MS + 50));
+    if (state.status !== 'drawing' || table3d.waiting) return;
+    const t = setTimeout(() => dispatch({ type: 'DRAW_COMPLETE' }), turnMs('draw') ?? dur(DRAW_DURATION_MS + 50));
     return () => clearTimeout(t);
-  }, [state, dur]);
+  }, [state, dur, turnMs, table3d.waiting]);
 
   // ---------------------------------------------------------------------------
   // Multiplayer bridging effects
@@ -1612,11 +1651,26 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // bridged state for TRICK_VISIBLE_MS so both cards are visible together
   // before the capture sweeps them into the winner's pile. Lead plays
   // commit immediately — the played card just appears in the trick area.
+  // The 3D table shows a trick longer than the 2D one: there the winner's
+  // next lead may come in meanwhile, and waits. It also shows how the other
+  // player's lead gets to the table (mpLead).
+  const onlineMove = useMoveInTurn(
+    multiplayer.lastMove,
+    mpLead !== null || (mpTrickAnim !== null && (table3d.active || mpTrickAnim.in3d))
+  );
+  const newestMove = useLatest(multiplayer.lastMove);
+  const newestState = useLatest(multiplayer.gameState);
+  const { applyPendingState, clearLastMove } = multiplayer;
   useEffect(() => {
-    if (!multiplayer.lastMove || !multiplayer.playerId) return;
+    if (!onlineMove || !multiplayer.playerId) return;
     const beforeState = multiplayer.gameState;
     const round = beforeState?.round;
     const wasFollow = round?.trick.leadCard != null;
+    const in3d = table3d.active;
+    if (in3d && beforeState && !wasFollow && onlineMove.byPlayer !== multiplayer.playerId) {
+      setMpLead({ move: onlineMove, before: beforeState, phase: 'wait' });
+      return;
+    }
     if (!wasFollow || !beforeState || !round) {
       // Lead play: the card just appears in the trick area. Play the
       // light "card down" sound immediately and commit.
@@ -1629,8 +1683,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     const myId = multiplayer.playerId;
     const leader: PlayerId = round.trick.leader === myId ? 'human' : 'cpu';
     const follower: PlayerId =
-      multiplayer.lastMove.move.player === myId ? 'human' : 'cpu';
-    const followCard = multiplayer.lastMove.move.cardPlayed;
+      onlineMove.move.player === myId ? 'human' : 'cpu';
+    const followCard = onlineMove.move.cardPlayed;
     const leadCard = round.trick.leadCard!;
     const winner = trickWinner(
       leadCard,
@@ -1642,18 +1696,78 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     // The follow card lands in the trick area now (light sound); the
     // capture sound fires when the trick actually resolves after the
     // hold — matches single-player timing.
-    play('play');
-    setMpTrickAnim({ followCard, follower, winner });
-    const t = setTimeout(() => {
-      play('capture');
-      setMpTrickAnim(null);
-      multiplayer.applyPendingState();
-    }, dur(TRICK_VISIBLE_MS));
-    return () => clearTimeout(t);
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let gone = false;
+    /** Now, or once the 3D table has been laid: nothing is played in the dark. */
+    const whenSeen = (next: () => void) => {
+      const laid = whenLaid();
+      if (!laid) next();
+      else void laid.then(() => {
+        if (!gone) next();
+      });
+    };
+    if (table3d.waiting) setMpTrickAnim({ followCard, follower, winner, in3d, held: true });
+    whenSeen(() => {
+      play('play');
+      setMpTrickAnim({ followCard, follower, winner, in3d });
+      t = setTimeout(() => whenSeen(() => {
+        play('capture');
+        setMpTrickAnim(null);
+        mpTrickOverAt.current = performance.now();
+        const next = newestMove.current;
+        if (in3d && newestState.current !== beforeState) {
+          // The server has sent the whole game anew (a reconnect): this move is in it
+          if (next === onlineMove) clearLastMove();
+        } else if (next && next !== onlineMove && next.byPlayer !== multiplayer.playerId) {
+          setMpLead({ move: next, before: onlineMove.pendingState, phase: 'wait' });
+        } else {
+          multiplayer.applyPendingState();
+        }
+      }), turnMs('trickVisible') ?? dur(TRICK_VISIBLE_MS));
+    });
+    return () => {
+      gone = true;
+      clearTimeout(t);
+      setMpTrickAnim((trick) => (trick?.held ? null : trick));
+    };
     // Intentionally only depends on lastMove identity — applyPendingState,
     // play, dur are stable; gameState/playerId are read once at trigger.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [multiplayer.lastMove]);
+  }, [onlineMove]);
+
+  // The other player's lead at the 3D table, step by step; then the turn changes
+  useEffect(() => {
+    if (!mpLead) return;
+    const land = () => {
+      play('play');
+      setMpLead(null);
+      applyPendingState();
+    };
+    if (!table3d.active) {
+      // Back at the 2D table, where the card just appears
+      land();
+      return;
+    }
+    if (mpDealing || table3d.waiting) return;
+    const { phase } = mpLead;
+    const ms = phase === 'wait'
+      ? mpTrickOverAt.current + (turnMs('draw') ?? 0) - performance.now()
+      : turnMs(phase === 'reveal' ? 'reveal' : 'move') ?? 0;
+    const t = setTimeout(() => {
+      if (phase === 'moving') land();
+      else setMpLead({ ...mpLead, phase: phase === 'wait' ? 'reveal' : 'moving' });
+    }, Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [mpLead, mpDealing, play, applyPendingState, turnMs, table3d.active, table3d.waiting]);
+  // The server has sent the whole game anew meanwhile (a reconnect, a restart),
+  // or the room was left: the lead is history
+  const leadUnderWay = useLatest(mpLead);
+  useEffect(() => {
+    const lead = leadUnderWay.current;
+    if (!lead) return;
+    setMpLead(null);
+    if (newestMove.current === lead.move) clearLastMove();
+  }, [multiplayer.gameState, leadUnderWay, newestMove, clearLastMove]);
 
   // Append finished rounds to the multiplayer history. Dedup on a key built
   // from the round number + final point split so re-renders of the same
@@ -1694,6 +1808,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // duration, mirroring single-player's idle→dealing→playing flow.
   useEffect(() => {
     const gs = multiplayer.gameState;
+    // Left while the 3D table was still being laid: nothing is dealt any more
+    if (!gs) setMpDealing(false);
     const isFresh =
       !!gs &&
       !!gs.round &&
@@ -1705,19 +1821,22 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     if (isFresh && !mpWasFreshRef.current) {
       mpWasFreshRef.current = true;
       setMpDealing(true);
-      play('deal');
-      const t = setTimeout(
-        () => setMpDealing(false),
-        dur(DEALING_HANDS_DURATION + 100)
-      );
-      return () => clearTimeout(t);
     }
     if (!isFresh) {
       // Left the fresh state (first move played, or round/game ended) —
       // re-arm so the next round's deal triggers again.
       mpWasFreshRef.current = false;
     }
-  }, [multiplayer.gameState, play, dur]);
+  }, [multiplayer.gameState]);
+  useEffect(() => {
+    if (!mpDealing || table3d.waiting) return;
+    play('deal');
+    const t = setTimeout(
+      () => setMpDealing(false),
+      turnMs('dealHands') ?? dur(DEALING_HANDS_DURATION + 100)
+    );
+    return () => clearTimeout(t);
+  }, [mpDealing, play, dur, turnMs, table3d.waiting]);
 
   const onPlayerCardClick = useCallback(
     (card: BriscolaCard) => {
@@ -1757,7 +1876,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     multiplayer.gameState.round &&
     multiplayer.playerId
   ) {
-    const mp = multiplayer.gameState;
+    const mp = mpLead?.before ?? multiplayer.gameState;
     const myId = multiplayer.playerId;
     const oppId: MultiplayerPlayerId = myId === 'player1' ? 'player2' : 'player1';
     const isMyTurn = mp.round!.currentPlayer === myId;
@@ -1795,7 +1914,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
         roundWinner: winner,
         matchOver: !!multiplayer.gameEndData,
       };
-    } else if (mpTrickAnim && patchedGame.round.trick.leadCard) {
+    } else if (mpTrickAnim && !mpTrickAnim.held && patchedGame.round.trick.leadCard) {
       // Render the just-completed trick: two cards visible in the trick
       // area with a winner highlight. After TRICK_VISIBLE_MS the
       // lastMove effect clears mpTrickAnim and calls applyPendingState,
@@ -1821,6 +1940,13 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       // The deal-effect's timeout clears mpDealing, falling through to
       // 'playing'.
       bridgedState = { status: 'dealing', game: patchedGame };
+    } else if (table3d.active && mpLead && mpLead.phase !== 'wait') {
+      bridgedState = {
+        status: 'cpuAnimating',
+        game: patchedGame,
+        cpuMove: { player: 'cpu', cardPlayed: mpLead.move.move.cardPlayed },
+        phase: mpLead.phase,
+      };
     } else {
       bridgedState = { status: 'playing', game: patchedGame };
     }
@@ -1872,9 +1998,23 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       opponentLabel,
     };
 
+    // Turn timer (only shown when the room enabled timed turns)
+    const turnTimer = multiplayer.turnTimerEnabled && multiplayer.turnTimerSeconds !== null && (
+      <TurnTimer
+        secondsRemaining={multiplayer.turnTimerSeconds}
+        isMyTurn={isMyTurn}
+        canForceMove={multiplayer.canForceMove}
+        onForceMove={multiplayer.forceMove}
+      />
+    );
+
     return (
       <DeckProvider deck={settings.deck}>
+        <Table3DNotice table3d={table3d} />
         <BriscolaBoard
+          table3d={table3d}
+          settings={{ ...settings, animationSpeed: table3dSpeed }}
+          turnTimer={turnTimer}
           state={bridgedState}
           cpuBotLabel={opponentLabel}
           // null = remote human opponent; BriscolaBoard then renders the
@@ -1943,15 +2083,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             onCancel={multiplayer.requestRestart}
           />
         )}
-        {/* Turn timer (only shown when the room enabled timed turns) */}
-        {multiplayer.turnTimerEnabled && multiplayer.turnTimerSeconds !== null && (
-          <TurnTimer
-            secondsRemaining={multiplayer.turnTimerSeconds}
-            isMyTurn={isMyTurn}
-            canForceMove={multiplayer.canForceMove}
-            onForceMove={multiplayer.forceMove}
-          />
-        )}
+        {!table3d.active && turnTimer}
         {/* The next-round / rematch "ready" handshakes are rendered
             INSIDE RoundEndOverlay (see mpNextRound / mpRematch). A
             separate fixed banner used to live here but the round-end
@@ -1986,6 +2118,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           onResetSettings={resetSettings}
           game="briscola"
           onSwitchGame={switchGameProp}
+          shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
         {switchGameDialog}
@@ -2158,6 +2291,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             setIsMultiplayerMode(true);
           }}
           onSwitchGame={switchGameProp}
+          tableView={settings.tableView}
+          onChangeTableView={table3d.choose}
           onOpenRules={() => setIsRulesOpen(true)}
         />
         <SettingsModal
@@ -2168,6 +2303,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           onResetSettings={resetSettings}
           game="briscola"
           onSwitchGame={switchGameProp}
+          shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
         {switchGameDialog}
@@ -2194,7 +2330,10 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
 
   return (
     <DeckProvider deck={settings.deck}>
+      <Table3DNotice table3d={table3d} />
       <BriscolaBoard
+        table3d={table3d}
+        settings={settings}
         state={state}
         cpuBotLabel={
           gameMode === 'watch'
@@ -2267,6 +2406,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
         onResetSettings={resetSettings}
         game="briscola"
         onSwitchGame={switchGameProp}
+        shows3D={table3d.active}
         openrouterLogin={openrouterLogin}
       />
       {switchGameDialog}
@@ -2312,6 +2452,9 @@ export default BriscolaApp;
 // ---------------------------------------------------------------------------
 
 function BriscolaBoard({
+  table3d,
+  settings,
+  turnTimer,
   state,
   cpuBotLabel,
   opponentName,
@@ -2346,7 +2489,12 @@ function BriscolaBoard({
   handAnnotations,
   belowHand,
 }: {
-  state: Exclude<AppState, { status: 'idle' }>;
+  /** Which view of the table is on, and its timings. */
+  table3d: Table3DControl;
+  settings: GameSettings;
+  /** Multiplayer: the turn timer, where the 3D view shows it. */
+  turnTimer?: React.ReactNode;
+  state: BriscolaTableState;
   /** Plain-text fallback (used by ReasoningModal title etc.). */
   cpuBotLabel: string;
   /** Multiplayer: authoritative running point totals per seat. The bridged
@@ -2437,14 +2585,14 @@ function BriscolaBoard({
   // up, plain text for the local user. Used where the parent accepts a
   // ReactNode (pile labels, turn banner). String contexts (modal titles
   // etc.) still use cpuBotLabel / humanLabel.
-  const seatLabelNode = (seat: PlayerId): React.ReactNode => {
+  const seatLabelNode = (seat: PlayerId, compact = false): React.ReactNode => {
     const aiType = (seat === 'human' ? humanBotName : opponentName) as
       | ExtendedAIType
       | null;
     const model = seat === 'human' ? humanModel : cpuModel;
     if (seat === 'human' && !humanBotName) return humanLabel;
     if (!aiType) return seat === 'human' ? humanLabel : cpuBotLabel;
-    return <AIPlayerLabel aiType={aiType} model={model} showModeIndicator={false} />;
+    return <AIPlayerLabel aiType={aiType} model={model} showModeIndicator={false} compact={compact} />;
   };
   const drawTargets = state.status === 'drawing' ? state.drawTargets : null;
 
@@ -2559,9 +2707,116 @@ function BriscolaBoard({
   const followCard = animTrick ? animTrick.followCard : null;
   const winner = animTrick ? animTrick.winner : null;
 
+  // At the 3D table the opponent gets a moment to react before the summary
+  const isRoundEnd = state.status === 'roundEnd';
+  const { turnMs } = table3d;
+  const [reactionOver, setReactionOver] = useState(false);
+  useEffect(() => {
+    if (!isRoundEnd) {
+      setReactionOver(false);
+      return;
+    }
+    const timer = setTimeout(() => setReactionOver(true), turnMs('roundEnd') ?? 0);
+    return () => clearTimeout(timer);
+  }, [isRoundEnd, turnMs]);
+  const showSummary = isRoundEnd && (!table3d.active || reactionOver);
+
+  // Token badge and thought bubble of a language model, for either view of
+  // the table. `opens`: which way the badge's popup goes.
+  const modelBadge = (seat: PlayerId, opens: 'top' | 'bottom') => {
+    const isCpu = seat === 'cpu';
+    if (!(isCpu ? cpuIsLLM : isWatchMode && humanIsLLM)) return null;
+    const countsTokens = isCpu ? cpuHasTokens : humanHasTokens;
+    return (
+      <div style={{ position: 'relative' }}>
+        {countsTokens && (
+          <TokenStatsDisplay
+            stats={tokenStatsBySeat[seat].stats}
+            delta={tokenStatsBySeat[seat].delta}
+            show
+            mode="game"
+            position={opens}
+            error={apiErrorBySeat[seat]}
+            onDismissError={() => onDismissApiError(seat)}
+          />
+        )}
+        <ThinkingBubble
+          show
+          hasReasoning={!!lastMoveData[seat]?.reasoning}
+          fallback={lastMoveData[seat]?.fallback}
+          align={countsTokens ? 'center' : isCpu ? 'end' : 'start'}
+          onClick={() => onOpenReasoning(seat)}
+        />
+      </div>
+    );
+  };
+
+  // Whose turn it is, in words
+  const currentSeat: PlayerId | null =
+    state.status === 'playing'
+      ? state.game.round.currentPlayer
+      : state.status === 'cpuAnimating'
+        ? state.game.round.currentPlayer
+        : state.status === 'animatingTrick' && winner
+          ? winner
+          : null;
+  const seatIsUser = currentSeat === 'human' && !humanBotName;
+  const seatAndText = (seat: PlayerId, text: string) => {
+    // One text, which can wrap: the 3D view's pill is narrow on a phone
+    if (table3d.active) return <span>{seat === 'human' ? humanLabel : cpuBotLabel} {text}</span>;
+    // (turnLabelStyle gives padding, colors etc.) The inner flex row is
+    // what gets the AIPlayerLabel and trailing text onto a shared baseline
+    // (otherwise inline-flex + inline text drift vertically apart).
+    return (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35em' }}>
+        {seatLabelNode(seat)}
+        <span>{text}</span>
+      </span>
+    );
+  };
+  const turnText = (
+    <>
+      {state.status === 'playing' &&
+        (isHumanTurn && seatIsUser
+          ? <span>{t.game.yourTurn}</span>
+          : seatAndText(currentSeat ?? 'cpu', t.briscola.thinkingSuffix))}
+      {state.status === 'cpuAnimating' && seatAndText(currentSeat ?? 'cpu', t.briscola.playsSuffix)}
+      {state.status === 'animatingTrick' && winner && seatAndText(winner, t.briscola.takesIt(seatIsUser))}
+      {state.status === 'roundEnd' && <span>{t.briscola.roundOver}</span>}
+    </>
+  );
+
   return (
     <>
-      <GameLayout
+      {table3d.active && (
+        <BriscolaTable3D
+          table3d={table3d}
+          settings={settings}
+          state={state}
+          covered={showSummary}
+          watching={isWatchMode}
+          opponent={opponentName}
+          labels={{ human: seatLabelNode('human', true), cpu: seatLabelNode('cpu', true) }}
+          names={{ human: humanLabel, cpu: cpuBotLabel }}
+          points={showPileStats ? pilePoints ?? 'count' : null}
+          pilesOpen={pilesClickable}
+          badges={{ human: modelBadge('human', 'bottom'), cpu: modelBadge('cpu', 'bottom') }}
+          status={turnText}
+          timer={turnTimer}
+          odds={belowHand}
+          cardNotes={handAnnotations}
+          onPlayCard={onCardClick}
+          onOpenPile={onOpenPile}
+          menu={{
+            onNewGame: mpControls?.onRequestRestart ?? onRestart,
+            onQuitGame: mpControls?.onQuitGame,
+            onOpenRules,
+            onOpenStats,
+            onOpenSettings,
+          }}
+        />
+      )}
+      {!table3d.active && <GameLayout
         scoreBoard={
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
             <ScoreBoard
@@ -2585,6 +2840,7 @@ function BriscolaBoard({
               isMultiplayer={!!mpControls}
               onRequestRestart={mpControls?.onRequestRestart}
               onQuitGame={mpControls?.onQuitGame}
+              onChangeView={table3d.choose}
             />
           </div>
         }
@@ -2597,28 +2853,7 @@ function BriscolaBoard({
               showStats={showPileStats}
               pointsOverride={pilePoints?.cpu}
             />
-            {cpuIsLLM && (
-              <div style={{ position: 'relative' }}>
-                {cpuHasTokens && (
-                  <TokenStatsDisplay
-                    stats={tokenStatsBySeat.cpu.stats}
-                    delta={tokenStatsBySeat.cpu.delta}
-                    show
-                    mode="game"
-                    position="bottom"
-                    error={apiErrorBySeat.cpu}
-                    onDismissError={() => onDismissApiError('cpu')}
-                  />
-                )}
-                <ThinkingBubble
-                  show
-                  hasReasoning={!!lastMoveData.cpu?.reasoning}
-                  fallback={lastMoveData.cpu?.fallback}
-                  align={cpuHasTokens ? 'center' : 'end'}
-                  onClick={() => onOpenReasoning('cpu')}
-                />
-              </div>
-            )}
+            {modelBadge('cpu', 'bottom')}
           </div>
         }
         cpuHand={<PlayerHand cards={cpuHand} isHuman={false} />}
@@ -2656,107 +2891,38 @@ function BriscolaBoard({
               showStats={showPileStats}
               pointsOverride={pilePoints?.human}
             />
-            {isWatchMode && humanIsLLM && (
-              <div style={{ position: 'relative' }}>
-                {humanHasTokens && (
-                  <TokenStatsDisplay
-                    stats={tokenStatsBySeat.human.stats}
-                    delta={tokenStatsBySeat.human.delta}
-                    show
-                    mode="game"
-                    position="top"
-                    error={apiErrorBySeat.human}
-                    onDismissError={() => onDismissApiError('human')}
-                  />
-                )}
-                <ThinkingBubble
-                  show
-                  hasReasoning={!!lastMoveData.human?.reasoning}
-                  fallback={lastMoveData.human?.fallback}
-                  align={humanHasTokens ? 'center' : 'start'}
-                  onClick={() => onOpenReasoning('human')}
-                  position="top"
-                />
-              </div>
-            )}
+            {modelBadge('human', 'top')}
           </div>
         }
-        controls={
-          (() => {
-            const currentSeat: PlayerId | null =
-              state.status === 'playing'
-                ? state.game.round.currentPlayer
-                : state.status === 'cpuAnimating'
-                  ? state.game.round.currentPlayer
-                  : state.status === 'animatingTrick' && winner
-                    ? winner
-                    : null;
-            const seatIsUser = currentSeat === 'human' && !humanBotName;
-            // turnLabelStyle gives padding/colors etc.; the inner flex row
-            // is what gets the AIPlayerLabel and trailing text onto a
-            // shared baseline (otherwise inline-flex + inline text drift
-            // vertically apart).
-            const row = {
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35em',
-            } as const;
-            return (
-              <div style={turnLabelStyle}>
-                {state.status === 'playing' &&
-                  (isHumanTurn && seatIsUser ? (
-                    <span>{t.game.yourTurn}</span>
-                  ) : (
-                    <span style={row}>
-                      {seatLabelNode(currentSeat ?? 'cpu')}
-                      <span>{t.briscola.thinkingSuffix}</span>
-                    </span>
-                  ))}
-                {state.status === 'cpuAnimating' && (
-                  <span style={row}>
-                    {seatLabelNode(currentSeat ?? 'cpu')}
-                    <span>{t.briscola.playsSuffix}</span>
-                  </span>
-                )}
-                {state.status === 'animatingTrick' && winner && (
-                  <span style={row}>
-                    {seatLabelNode(winner)}
-                    <span>{t.briscola.takesIt(seatIsUser)}</span>
-                  </span>
-                )}
-                {state.status === 'roundEnd' && <span>{t.briscola.roundOver}</span>}
-              </div>
-            );
-          })()
-        }
-      />
+        controls={<div style={turnLabelStyle}>{turnText}</div>}
+      />}
 
       {/* Bot reveal/move overlay (same component Scopa uses). In watch
           mode the 'human' seat is also bot-controlled, so we anchor the
           animation to whichever side actually played — not always 'cpu'. */}
-      <CpuCardAnimation
+      {!table3d.active && <CpuCardAnimation
         card={cpuAnim?.cpuMove.cardPlayed ?? null}
         phase={cpuAnim?.phase ?? null}
         capturedCardIds={[]}
         player={cpuAnim?.cpuMove.player}
-      />
+      />}
 
       {/* Deal animation: 3 cards to each player, alternating, from the
           deck (on the right) to the players' hands. Only shown while
           state.status === 'dealing'. */}
-      <DealingAnimation
+      {!table3d.active && <DealingAnimation
         isDealing={isDealing}
         startPlayer={g.round.currentPlayer}
         deckPosition="right"
         dealMode="hands"
-      />
+      />}
 
       {/* Draw animation: one card per player who drew after the trick,
           flying from the deck to their hand. Briscola-specific (smaller
           and faster than Scopa's full deal). */}
-      {drawTargets && <DrawAnimation targets={drawTargets} />}
+      {!table3d.active && drawTargets && <DrawAnimation targets={drawTargets} />}
 
-      {state.status === 'roundEnd' && (
+      {state.status === 'roundEnd' && showSummary && (
         <RoundEndOverlay
           humanPts={state.finalPoints.human}
           cpuPts={state.finalPoints.cpu}
@@ -3004,22 +3170,6 @@ function BriscolaDeck({ deckCount, trump }: { deckCount: number; trump: Briscola
         <span style={deckCountPill}>{deckCount}</span>
       </div>
     </div>
-  );
-}
-
-// Star icon for the points pill in the pile stats row — matches the visual
-// weight of Scopa's DenariIcon so the two games look consistent.
-function StarIcon() {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="var(--color-accent)"
-      aria-hidden="true"
-    >
-      <path d="M12 2.5 14.6 9 21.5 9.5 16.2 14 17.8 20.7 12 17 6.2 20.7 7.8 14 2.5 9.5 9.4 9z" />
-    </svg>
   );
 }
 
@@ -3563,7 +3713,7 @@ function RoundEndOverlay({
   const showMatchScore = matchTarget > 1 && !matchOver;
 
   return (
-    <div style={overlay}>
+    <div style={overlay} data-summary="briscola">
       <div style={overlayCard}>
         <h2 style={{ marginTop: 0 }}>{matchOver ? matchOutcome : roundLine}</h2>
         {!matchSummaryView && (
@@ -3631,7 +3781,9 @@ function RoundEndOverlay({
           </p>
         )}
         {matchOver ? (
-          <>
+          // One footer with the line below the buttons: the 3D view keeps it in
+          // sight, and its background would cover a line outside
+          <div data-summary-action>
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
               {hasMatchSummary && (
                 <button
@@ -3671,7 +3823,7 @@ function RoundEndOverlay({
                 {t.briscola.wantsRematchAccept(mpRematch.opponentLabel)}
               </p>
             )}
-          </>
+          </div>
         ) : mpNextRound?.iRequested ? (
           // I already clicked — wait for the opponent (button would be a
           // no-op; show a clear waiting state instead).
@@ -3684,7 +3836,7 @@ function RoundEndOverlay({
             </p>
           </div>
         ) : (
-          <div>
+          <div data-summary-action>
             <button style={primaryButton} onClick={onNextRound}>
               {countdown !== null ? `${t.roundEnd.nextRound} (${countdown})` : t.roundEnd.nextRound}
             </button>

@@ -770,6 +770,24 @@
   }
 }
 
+/* No height to spare for the choice of the table: it stands beside the
+   start button, and above it only where the two do not fit on one line. */
+@media (max-width: 600px), (max-height: 910px) {
+  .startRow {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
+  }
+
+  .startRow .startButton {
+    flex: 1 1 auto;
+    width: auto;
+    margin-bottom: 0;
+  }
+}
+
 @media (max-height: 700px) {
   .title {
     font-size: 1.6rem;

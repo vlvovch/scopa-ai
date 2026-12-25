@@ -12,6 +12,8 @@ import { useT } from '../../i18n/LanguageContext';
 import type { Translation } from '../../i18n/en';
 import { LanguageToggle } from '../../components/UI/LanguageToggle';
 import { GameSwitcher } from '../../components/UI/GameSwitcher';
+import { TableViewToggle } from '../../components/UI/TableViewToggle';
+import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from '../../components/UI/OtherGameAnnouncement';
 import { AIConsentModal } from '../../components/UI/AIConsentModal';
 import { StoreBadges, StoreCredits } from '../../components/UI/StoreBadges';
@@ -148,6 +150,9 @@ interface StartScreenProps {
   onStartMultiplayer: () => void;
   /** Runtime Briscola ⇄ Scopa switch; undefined when unavailable (itch builds). */
   onSwitchGame?: (game: GameId) => void;
+  /** Which view of the table the game opens in */
+  tableView: TableView;
+  onChangeTableView: (view: TableView) => void;
 }
 
 export function StartScreen({
@@ -173,6 +178,8 @@ export function StartScreen({
   onStartGame,
   onStartMultiplayer,
   onSwitchGame,
+  tableView,
+  onChangeTableView,
 }: StartScreenProps) {
   const t = useT();
   const [bestOf, setBestOf] = useState<number>(defaultBestOf);
@@ -774,16 +781,19 @@ export function StartScreen({
             </a>
           </div>
         ) : (
-          <button
-            className={styles.startButton}
-            onClick={handleStartGame}
-          >
-            {gameMode === 'multiplayer'
-              ? t.start.openLobby
-              : gameMode === 'watch'
-                ? t.start.startWatching
-                : t.start.startGame}
-          </button>
+          <div className={styles.startRow}>
+            <TableViewToggle value={tableView} onChange={onChangeTableView} withCaption />
+            <button
+              className={styles.startButton}
+              onClick={handleStartGame}
+            >
+              {gameMode === 'multiplayer'
+                ? t.start.openLobby
+                : gameMode === 'watch'
+                  ? t.start.startWatching
+                  : t.start.startGame}
+            </button>
+          </div>
         )}
 
         <div className={styles.rulesHint}>

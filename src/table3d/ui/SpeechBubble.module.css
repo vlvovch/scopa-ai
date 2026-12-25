@@ -1,0 +1,75 @@
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+/* Grows out of the opponent's mouth; its tail points back at it */
+.bubble {
+  position: absolute;
+  top: var(--top, 0);
+  left: 16px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min-content;
+  max-width: min(15em, calc(var(--room, 200px) - 26px));
+  padding: 0.6em 0.95em;
+  border-radius: 1.15em;
+  background: linear-gradient(180deg, #fffaf0 0%, #f7ebd3 100%);
+  color: #33200f;
+  font-size: 1.06em;
+  font-weight: 500;
+  line-height: 1.32;
+  text-wrap: balance;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(120, 80, 30, 0.16);
+  transform-origin: -10px calc(var(--tail, 0px) + 9px);
+}
+
+.tail {
+  position: absolute;
+  top: var(--tail, 0);
+  left: -14px;
+  width: 22px;
+  height: 18px;
+  fill: #f7ebd3;
+  transform: scale(var(--flip-x, 1), var(--flip-y, 1));
+}
+
+/* The bubble hangs below the mouth */
+.anchor[data-tail='up'] {
+  --flip-y: -1;
+}
+
+.anchor[data-tail='up'] .tail {
+  fill: #fffaf0;
+}
+
+.anchor[data-side='left'] {
+  --flip-x: -1;
+}
+
+.anchor[data-side='left'] .bubble {
+  right: 16px;
+  left: auto;
+  transform-origin: calc(100% + 10px) calc(var(--tail, 0px) + 9px);
+}
+
+.anchor[data-side='left'] .tail {
+  right: -14px;
+  left: auto;
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .bubble {
+    left: 6px;
+    max-width: calc(var(--room, 130px) - 12px);
+    padding: 0.45em 0.6em;
+    font-size: 0.96em;
+  }
+
+  .anchor[data-side='left'] .bubble {
+    right: 6px;
+  }
+}

@@ -341,7 +341,7 @@ export function RoundEndScreen({
   ];
 
   return (
-    <div className={styles.overlay}>
+    <div className={styles.overlay} data-summary>
       {/* Human cards on the left */}
       <div className={styles.cardColumn}>
         <div className={styles.cardColumnLabel} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

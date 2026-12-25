@@ -1,0 +1,191 @@
+/* The 3D table is being laid (LoadingTable.tsx): an unlit room, suits in gold
+   thread on the cloth. */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+  box-sizing: border-box;
+  padding-top: 61vh;
+  overflow: hidden;
+  background: radial-gradient(70% 60% at 50% 40%, #4a2b1c 0%, #22130d 55%, #0d0705 100%);
+  color: #f3e4c6;
+  z-index: 10;
+}
+
+/* As large as the camera shows it, which goes by the window's height */
+.table {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: calc(100vh * 1280 / 720);
+  height: 100vh;
+  overflow: visible;
+  transform: translateX(-50%);
+}
+
+/* A pool of light on the cloth */
+.screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: radial-gradient(56vh 34vh at 50% 62%, rgba(255, 214, 150, 0.13) 0%, transparent 100%),
+    radial-gradient(110vh 62vh at 50% 56%, transparent 25%, rgba(13, 7, 5, 0.82) 100%);
+}
+
+.wood {
+  fill: #3a2213;
+}
+
+.cloth {
+  fill: #173a25;
+}
+
+.table[data-cloth='wine'] .cloth {
+  fill: #47131f;
+}
+
+.table[data-cloth='night'] .cloth {
+  fill: #141f45;
+}
+
+.seam {
+  fill: none;
+  stroke: rgba(226, 187, 106, 0.28);
+  stroke-width: 1.5;
+}
+
+/* These cover the whole table */
+.table[data-cloth='redCheck'] path {
+  fill: #4b3227;
+  stroke: none;
+}
+
+.table[data-cloth='blueCheck'] path {
+  fill: #37383f;
+  stroke: none;
+}
+
+.table[data-cloth='lemon'] path {
+  fill: #123f50;
+}
+
+.table[data-cloth='lemon'] .seam {
+  stroke: rgba(226, 210, 170, 0.3);
+  stroke-width: 7;
+}
+
+.stripes {
+  display: none;
+}
+
+.table[data-cloth$='Check'] .stripes {
+  display: inline;
+}
+
+.stripes path {
+  fill-opacity: 0.5;
+}
+
+.table[data-cloth='redCheck'] .stripes path {
+  fill: #5c1410;
+}
+
+.table[data-cloth='blueCheck'] .stripes path {
+  fill: #14335f;
+}
+
+.leaving {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+
+.suits {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 1.15rem;
+  font-size: 2.1rem;
+}
+
+.suits > span {
+  display: inline-flex;
+  transition: color 0.6s ease, transform 0.6s cubic-bezier(0.2, 1.4, 0.4, 1), filter 0.6s ease;
+}
+
+.unlit {
+  color: rgba(214, 178, 110, 0.2);
+  transform: translateY(3px) scale(0.94);
+}
+
+.lit,
+.latest {
+  color: #e2bb6a;
+  filter: drop-shadow(0 0 10px rgba(226, 170, 80, 0.45));
+}
+
+.latest {
+  animation: breathe 1.7s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.text {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  opacity: 0.82;
+}
+
+.giveUp {
+  position: relative;
+  z-index: 1;
+  padding: 0.45rem 1rem;
+  border: 1px solid rgba(232, 200, 140, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.4s ease;
+}
+
+.offered {
+  opacity: 1;
+  visibility: visible;
+}
+
+.giveUp:hover {
+  background: rgba(232, 200, 140, 0.12);
+}
+
+/* The camera shows more of the table in an upright window */
+@media (max-aspect-ratio: 1) {
+  .screen {
+    padding-top: 55vh;
+  }
+
+  .table {
+    transform: translate(-50%, -12vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suits > span {
+    animation: none;
+    transition: none;
+  }
+}

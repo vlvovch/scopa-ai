@@ -1,0 +1,79 @@
+/* Fills the window, under every dialog of the games (their z-index starts at 100). */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  background: #0d0705;
+  color: #f6ead2;
+  isolation: isolate;
+}
+
+/* The games' round and match summaries (marked data-summary) lie over the 3D
+   table with the opponent beside them, or above them in an upright window.
+   (!important: Briscola's has inline styles.) */
+:global(body[data-table3d] [data-summary]) {
+  justify-content: flex-end !important;
+  padding-right: clamp(12px, 2.5vw, 48px);
+  background: linear-gradient(90deg, transparent 22%, rgba(13, 7, 5, 0.94) 74%) !important;
+  animation: summary 0.6s ease both;
+}
+
+/* However long a summary is, the way on stays in sight: its footer, in the
+   colour at the foot of the summaries, over their padding as well */
+:global(body[data-table3d] [data-summary-action]) {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #0d1f17;
+  box-shadow: 0 2rem 0 2rem #0d1f17, 0 -0.4rem 1rem 0.4rem #0d1f17;
+}
+
+@media (min-aspect-ratio: 1) {
+  :global(body[data-table3d] [data-summary] > div) {
+    max-width: max(53vw, 340px) !important;
+  }
+}
+
+@media (max-aspect-ratio: 1) {
+  :global(body[data-table3d] [data-summary]) {
+    align-items: flex-end !important;
+    justify-content: center !important;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, transparent 18%, rgba(13, 7, 5, 0.9) 52%) !important;
+  }
+
+  /* A long one scrolls instead of covering the opponent's face */
+  :global(body[data-table3d] [data-summary] > div) {
+    max-height: 70vh !important;
+    overflow-y: auto;
+  }
+
+  /* Briscola's is always long, and would reach up to the opponent's mouth */
+  :global(body[data-table3d] [data-summary='briscola'] > div) {
+    max-height: 58vh !important;
+    padding: 1.1rem 1.4rem 1.4rem !important;
+  }
+
+  :global(body[data-table3d] [data-summary='briscola'] h2) {
+    margin-bottom: 0.3rem;
+    font-size: 1.3rem;
+  }
+
+  :global(body[data-table3d] [data-summary='briscola'] p) {
+    margin-top: 0.2rem !important;
+    margin-bottom: 0.4rem !important;
+  }
+}
+
+@keyframes summary {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(body[data-table3d] [data-summary]) {
+    animation: none;
+  }
+}

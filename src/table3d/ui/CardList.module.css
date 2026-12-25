@@ -1,0 +1,25 @@
+/* Out of sight, but there for the keyboard and for screen readers */
+.cards,
+.aside:not(:focus-visible) {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.aside:focus-visible {
+  position: absolute;
+  bottom: var(--bottom);
+  left: var(--left);
+  z-index: 6;
+  padding: 0.5em 0.9em;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--glass-solid);
+  color: var(--ink);
+  font-size: 1em;
+}

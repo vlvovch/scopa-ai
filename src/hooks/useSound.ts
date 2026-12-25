@@ -48,9 +48,10 @@ const bufferCache: Map<string, AudioBuffer> = new Map();
 const loadingPromises: Map<string, Promise<AudioBuffer>> = new Map();
 
 /**
- * Get or create the global AudioContext
+ * Get or create the global AudioContext. The voices at the 3D table use it
+ * too (src/table3d/director/voice.ts).
  */
-function getAudioContext(): AudioContext {
+export function getAudioContext(): AudioContext {
   if (!audioContext) {
     // Standard AudioContext with fallback for older browsers
     // @ts-expect-error - webkitAudioContext is a vendor prefix for older Safari

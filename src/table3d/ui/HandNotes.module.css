@@ -1,0 +1,17 @@
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+/* On the top edge of its card */
+.note {
+  position: absolute;
+  padding: 0.12em 0.55em;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--glass-solid);
+  font-size: 0.86em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+}

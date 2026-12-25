@@ -281,6 +281,38 @@
   }
 }
 
+/* Over the 3D table the score window stands on the right, and the cards of
+   the two players lie one above the other beside it (see Table3D.module.css). */
+@media (min-width: 1001px) and (min-aspect-ratio: 1) {
+  :global(body[data-table3d]) .overlay {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-content: center;
+    align-items: center;
+    column-gap: var(--space-5);
+  }
+
+  :global(body[data-table3d]) .modal {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  :global(body[data-table3d]) .cardColumn {
+    grid-column: 1;
+    width: auto;
+  }
+
+  :global(body[data-table3d]) .cardGrid {
+    grid-template-columns: repeat(8, auto);
+    max-height: 38vh;
+  }
+
+  :global(body[data-table3d]) .miniCard {
+    width: 34px;
+    height: 56px;
+  }
+}
+
 /* Mobile responsive styles */
 @media (max-width: 600px) {
   .overlay {
@@ -397,5 +429,28 @@
 
   .scoreValue {
     font-size: 1.5rem;
+  }
+}
+
+/* Over the 3D table an upright window limits the score window's height
+   (Table3D.module.css). On a small phone with large text the button ended
+   below that: closer rows let it fit, and it stays in sight when a line
+   more (a tie, a message of the other player) makes the window scroll. */
+@media (max-aspect-ratio: 1) {
+  :global(body[data-table3d]) .nextButton:not(.buttonDisabled) {
+    position: sticky;
+    bottom: 0;
+  }
+}
+
+@media (max-aspect-ratio: 1) and (max-height: 700px) {
+  :global(body[data-table3d]) .scoreTable th,
+  :global(body[data-table3d]) .scoreTable td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  :global(body[data-table3d]) .cumulativeScores {
+    margin: var(--space-2) 0;
   }
 }

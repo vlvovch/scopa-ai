@@ -153,7 +153,8 @@
 .errorBadge {
   position: absolute;
   top: -8px;
-  right: -8px;
+  left: var(--error-badge-left, auto);
+  right: var(--error-badge-right, -8px);
   background: #dc2626;
   color: white;
   font-size: 0.6rem;

@@ -1,0 +1,196 @@
+.corner {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(19em, 32vw);
+}
+
+.plate {
+  min-width: 11.5em;
+  max-width: 100%;
+  padding: 0.55em 0.8em 0.5em;
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+  background: var(--glass);
+}
+
+.seat {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9em;
+  padding-left: 0.95em;
+  color: var(--ink-soft);
+}
+
+/* The seat to move: a brass pip and full-strength text */
+.seat::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 0.42em;
+  height: 0.42em;
+  border-radius: 50%;
+  background: var(--brass);
+  box-shadow: 0 0 8px rgba(230, 191, 108, 0.7);
+  transform: translateY(-50%) scale(0);
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.seat[data-turn] {
+  color: var(--ink);
+}
+
+.seat[data-turn]::before {
+  transform: translateY(-50%) scale(1);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.score {
+  color: var(--ink);
+  font-size: 1.45em;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.match {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+  margin-top: 0.35em;
+  padding-top: 0.4em;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-soft);
+  font-size: 0.8em;
+  white-space: nowrap;
+}
+
+.trump {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-top: 0.3em;
+  font-size: 0.86em;
+}
+
+.trumpIcon {
+  flex-shrink: 0;
+  color: var(--brass);
+  font-size: 1.25em;
+}
+
+/* The games' token badge and thought bubble. Theirs hangs off the badge;
+   in here it stands beside it. */
+.models {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+  /* At the window's left edge: the badge grows to the right */
+  --error-badge-left: 0;
+  --error-badge-right: auto;
+}
+
+.models > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.models > div > button {
+  position: relative;
+  inset: auto;
+  width: 30px;
+  height: 30px;
+  background: #fbf3e2;
+}
+
+.odds {
+  pointer-events: none;
+}
+
+.odds > div {
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  text-align: left;
+}
+
+.odds > div > div {
+  justify-content: flex-start;
+}
+
+/* No room for the small print beside a short table */
+@media (max-height: 500px) {
+  .odds > div > :nth-child(3) {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  /* Beside the opponent's head */
+  .corner {
+    max-width: 8.6em;
+  }
+
+  .plate {
+    min-width: 0;
+    width: 8.6em;
+    padding: 0.45em 0.6em;
+  }
+
+  .seat {
+    gap: 0.4em;
+    padding-left: 0.8em;
+  }
+
+  /* The longest name of a CPU bot fits on one line */
+  .name {
+    font-size: 0.88em;
+  }
+
+  /* No person icon either: bots show none in a column this narrow. (The icon
+     sets its display inline.) */
+  .name > svg {
+    display: none !important;
+  }
+
+  .match {
+    flex-wrap: wrap;
+    gap: 0 0.6em;
+  }
+
+  .odds {
+    width: 8.6em;
+  }
+
+  .odds > div {
+    min-width: 0;
+    width: auto;
+    padding: 0.35em 0.6em;
+    font-size: 1em;
+  }
+
+  .odds > div > :first-child {
+    font-size: 0.72em;
+  }
+
+  .odds > div > div {
+    flex-wrap: wrap;
+    gap: 0 0.5em;
+    letter-spacing: 0;
+  }
+}

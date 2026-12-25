@@ -111,6 +111,24 @@
   transition: all 0.15s;
 }
 
+/* A row of options beside a toggleLabel */
+.compactOptions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.compactOptions .option {
+  padding: 0.4rem 0.6rem;
+  font-size: 0.8125rem;
+}
+
+/* Large text on a narrow phone: the four options do not fit beside their name */
+.qualityRow,
+.qualityRow .compactOptions {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
 .option:hover {
   background: rgba(255, 255, 255, 0.1);
 }
@@ -722,6 +740,83 @@
     repeating-linear-gradient(0deg, transparent, transparent 50%, rgba(200, 70, 85, 0.42) 50%, rgba(200, 70, 85, 0.42) 100%),
     repeating-linear-gradient(90deg, transparent, transparent 50%, rgba(200, 70, 85, 0.42) 50%, rgba(200, 70, 85, 0.42) 100%);
   background-size: var(--tc-size) var(--tc-size);
+}
+
+/* The cloths of the 3D table, in place of the table styles */
+.clothOptions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.375rem;
+}
+
+.clothOption {
+  flex-direction: row;
+  padding: 0.3rem 0.4rem;
+  text-align: left;
+}
+
+.clothOption:focus-visible {
+  outline: 2px solid var(--color-accent-light);
+  outline-offset: 2px;
+}
+
+.clothOption[data-cloth='place'] {
+  grid-column: 1 / -1;
+}
+
+/* Felt with a gold seam in a wooden frame, unless it says otherwise below */
+.clothSwatch {
+  --felt: #1c5a38;
+  --thread: #d9b45f;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 34px;
+  height: 24px;
+  border: 2px solid #5a3520;
+  border-radius: 4px;
+  background: var(--felt);
+  outline: 1px solid var(--thread);
+  outline-offset: -5px;
+}
+
+[data-cloth='wine'] > .clothSwatch {
+  --felt: #6d1a2c;
+}
+
+[data-cloth='night'] > .clothSwatch {
+  --felt: #1b2a5e;
+  --thread: #d8d3c0;
+}
+
+[data-cloth$='Check'] > .clothSwatch {
+  --check: rgba(178, 32, 28, 0.62);
+  border: 0;
+  outline: 0;
+  background:
+    repeating-linear-gradient(0deg, var(--check) 0 4px, transparent 4px 8px),
+    repeating-linear-gradient(90deg, var(--check) 0 4px, transparent 4px 8px),
+    #efe6d3;
+}
+
+[data-cloth='blueCheck'] > .clothSwatch {
+  --check: rgba(24, 82, 152, 0.62);
+}
+
+[data-cloth='lemon'] > .clothSwatch {
+  --lemons: radial-gradient(3px 2.3px, #f4c93a 96%, transparent);
+  border: 0;
+  outline: 0;
+  background:
+    var(--lemons) 0 1px / 8.5px 6px repeat-x,
+    var(--lemons) 0 calc(100% - 1px) / 8.5px 6px repeat-x,
+    #1d5a75;
+}
+
+/* One stripe for each place */
+[data-cloth='place'] > .clothSwatch {
+  border: 0;
+  outline: 0;
+  background: linear-gradient(105deg, #6d1a2c 28%, #c9605a 28% 50%, #1c5a38 50% 72%, #1d5a75 72%);
 }
 
 /* Mobile responsive styles */

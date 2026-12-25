@@ -342,6 +342,10 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
+:global(body[data-table3d]) .leaveButton {
+  margin-left: var(--space-3);
+}
+
 .leaveButton:hover {
   background: rgba(255, 255, 255, 0.05);
   border-color: rgba(255, 255, 255, 0.3);

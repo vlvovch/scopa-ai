@@ -14,6 +14,8 @@ import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_FREE_ROUTER, STRONGEST_SCOPA_OPENR
 import { LanguageToggle } from './LanguageToggle';
 import { useT } from '../../i18n/LanguageContext';
 import { GameSwitcher } from './GameSwitcher';
+import { TableViewToggle } from './TableViewToggle';
+import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from './OtherGameAnnouncement';
 import { AIConsentModal } from './AIConsentModal';
 import { StoreBadges, StoreCredits } from './StoreBadges';
@@ -59,6 +61,9 @@ interface StartScreenProps {
   onOpenRules?: () => void;
   /** Runtime Scopa ⇄ Briscola switch; undefined when unavailable (itch builds). */
   onSwitchGame?: (game: GameId) => void;
+  /** Which view of the table the game opens in */
+  tableView: TableView;
+  onChangeTableView: (view: TableView) => void;
   /** AI provider availability (computed from React state, not localStorage) */
   aiAvailability: {
     geminiFree: boolean;
@@ -145,6 +150,8 @@ export function StartScreen({
   onOpenRules,
   aiAvailability,
   onSwitchGame,
+  tableView,
+  onChangeTableView,
 }: StartScreenProps) {
   const t = useT();
   const [selectedScore, setSelectedScore] = useState<number>(defaultTargetScore);
@@ -865,21 +872,24 @@ export function StartScreen({
             </a>
           </div>
         ) : (
-          <button
-            className={styles.startButton}
-            onClick={handleStartGame}
-            disabled={(() => {
-              if (gameMode !== 'play' || !isGeminiFreeAIType(selectedAI)) return false;
-              const info = getGeminiFreeRateLimitInfo();
-              return info !== null && (info.gamesUsed >= info.gamesLimit || info.globalExhausted);
-            })()}
-          >
-            {gameMode === 'play'
-              ? t.start.startGame
-              : gameMode === 'watch'
-                ? t.start.startWatching
-                : t.start.findOpponent}
-          </button>
+          <div className={styles.startRow}>
+            <TableViewToggle value={tableView} onChange={onChangeTableView} withCaption />
+            <button
+              className={styles.startButton}
+              onClick={handleStartGame}
+              disabled={(() => {
+                if (gameMode !== 'play' || !isGeminiFreeAIType(selectedAI)) return false;
+                const info = getGeminiFreeRateLimitInfo();
+                return info !== null && (info.gamesUsed >= info.gamesLimit || info.globalExhausted);
+              })()}
+            >
+              {gameMode === 'play'
+                ? t.start.startGame
+                : gameMode === 'watch'
+                  ? t.start.startWatching
+                  : t.start.findOpponent}
+            </button>
+          </div>
         )}
 
         <div className={styles.rulesHint}>

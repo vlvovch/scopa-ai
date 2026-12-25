@@ -129,7 +129,18 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
       const swPath = path.join(outDir, 'sw.js')
       let sw = readFileSync(swPath, 'utf8')
       const assets = readdirSync(path.join(outDir, 'assets')).sort()
-      const appAssets = ['/', '/index.html', ...assets.map((f) => `/assets/${f}`)]
+      // The scripts of the 3D table (scriptName below) and its stylesheet
+      // (named after TableView.tsx) are not worth everybody's install: sw.js
+      // caches them when the 3D table is first opened, like any other file
+      // under /assets/.
+      const precached = assets.filter((f) => !f.startsWith('table3d-') && !/^TableView-.*\.css$/.test(f))
+      for (const file of precached) {
+        // An app that needed one of them to start would not start offline
+        if (file.endsWith('.js') && /(from|import)\s*"\.\/table3d-/.test(readFileSync(path.join(outDir, 'assets', file), 'utf8'))) {
+          throw new Error(`injectSwPrecache: ${file} imports a chunk of the 3D table statically`)
+        }
+      }
+      const appAssets = ['/', '/index.html', ...precached.map((f) => `/assets/${f}`)]
       const indexHtml = readFileSync(path.join(outDir, 'index.html'))
       const buildId = createHash('md5')
         .update(indexHtml)
@@ -198,6 +209,12 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
   }
 }
 
+/** Names of the lazy chunks and workers. Those only the 3D table needs get a prefix, by which injectSwPrecache knows them. */
+function scriptName({ moduleIds }: { moduleIds: string[] }) {
+  const only3d = moduleIds.every((id) => /\/src\/table3d\/|\/node_modules\/three\//.test(id))
+  return `assets/${only3d ? 'table3d-' : ''}[name]-[hash].js`
+}
+
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
@@ -244,6 +261,11 @@ export default defineConfig(({ mode }) => {
       host: 'localhost',
     },
   },
+  worker: {
+    rollupOptions: {
+      output: { entryFileNames: scriptName },
+    },
+  },
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
@@ -258,8 +280,10 @@ export default defineConfig(({ mode }) => {
             if (id.includes('@google/genai')) return 'ai-google';
             if (id.includes('openai')) return 'ai-openai';
             if (id.includes('@anthropic-ai')) return 'ai-anthropic';
+            if (id.includes('/three/')) return 'three';
           }
-        }
+        },
+        chunkFileNames: scriptName,
       }
     }
   },

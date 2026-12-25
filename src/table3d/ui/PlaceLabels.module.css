@@ -1,0 +1,77 @@
+.label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.22em 0.65em;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--ink);
+  font-size: 0.86em;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  /* Until the engine says where */
+  visibility: hidden;
+}
+
+.label[hidden] {
+  display: none;
+}
+
+button.label {
+  cursor: pointer;
+}
+
+button.label:hover {
+  background: rgba(58, 36, 24, 0.9);
+}
+
+.stats,
+.fact {
+  display: inline-flex;
+  align-items: center;
+}
+
+.stats {
+  gap: 0.5em;
+}
+
+.fact {
+  gap: 0.2em;
+}
+
+.setteBello {
+  padding: 0 0.4em;
+  border-radius: 0.5em;
+  background: linear-gradient(135deg, #daa520, #b8860b);
+  color: #000;
+  font-size: 0.92em;
+  font-weight: 700;
+}
+
+/* One below the other as at the 2D table: beside the pile there is no room */
+@media (max-width: 700px) {
+  .label {
+    flex-direction: column;
+    gap: 0;
+    border-radius: 0.9em;
+  }
+}
+
+/* Phones held upright: the banner of a scopa or a sette bello, which follows
+   in the overlay, needs the place of the opponent's label. (The engine sets
+   the visibility.) */
+@media (max-aspect-ratio: 1) {
+  .cpu {
+    transition: opacity 0.2s;
+  }
+
+  .cpu:has(~ [role='status']) {
+    opacity: 0;
+  }
+}

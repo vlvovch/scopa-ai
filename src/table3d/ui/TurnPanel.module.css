@@ -1,0 +1,109 @@
+/* Right beside the hand, whose size follows the window's height */
+.panel {
+  position: absolute;
+  left: calc(50% + 26vh);
+  bottom: var(--bottom);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(22em, calc(50% - 26vh - var(--right)));
+}
+
+.status {
+  padding: 0.42em 0.95em;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: var(--glass);
+  text-align: center;
+}
+
+.moves {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  order: -1;
+}
+
+.sum {
+  padding: 0.35em 0.8em;
+  border-radius: 999px;
+  background: var(--glass);
+  font-variant-numeric: tabular-nums;
+}
+
+.primary,
+.plain {
+  min-height: 44px;
+  padding: 0 1.4em;
+  border-radius: 999px;
+  font-size: 1.07em;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  animation: rise 0.22s cubic-bezier(0.2, 1.3, 0.4, 1);
+}
+
+.primary {
+  border: 1px solid #f6dda2;
+  background: linear-gradient(180deg, #f3d488 0%, #d9a94a 100%);
+  color: #2a1708;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.primary:hover {
+  background: linear-gradient(180deg, #f9e0a0 0%, #e4b658 100%);
+}
+
+.plain {
+  border: 1px solid var(--hairline);
+  background: var(--glass);
+  color: var(--ink);
+}
+
+.plain:hover {
+  background: rgba(58, 36, 24, 0.86);
+}
+
+.timer {
+  width: 15em;
+  max-width: 100%;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* Phones held upright: the strip above the hand, between the pile and the
+   deck. It holds one line, and a raised card reaches up to it: a move on
+   offer takes the place of "Your turn". */
+@media (max-aspect-ratio: 1) {
+  .panel {
+    left: 50%;
+    bottom: 29%;
+    align-items: center;
+    width: max-content;
+    max-width: 58vw;
+    transform: translateX(-50%);
+  }
+
+  .panel:has(.moves) .status {
+    display: none;
+  }
+
+  /* With large text it takes two or three lines and would reach into the
+     banner of a scopa or a sette bello, which follows it in the overlay */
+  .panel:has(~ [role='status']) .status {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .plain {
+    animation: none;
+  }
+}

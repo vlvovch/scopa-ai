@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { CARD_H, CARD_W } from '../space';
+import type { Point } from './gatherPath';
+import { slideFrom } from './slideWay';
+
+const row = (count: number, z = 0): Point[] => Array.from({ length: count }, (_, i) => ({ x: (i - (count - 1) / 2) * 1.4, z }));
+
+/** Whether a card pushed from there comes over one of the others on its way. */
+const scrapes = (from: Point, to: Point, lying: readonly Point[]) => Array.from({ length: 100 }, (_, i) => i / 100).some((t) => {
+  const x = from.x + (to.x - from.x) * t, z = from.z + (to.z - from.z) * t;
+  return lying.some((card) => Math.abs(card.x - x) < CARD_W && Math.abs(card.z - z) < CARD_H);
+});
+
+describe('slideFrom', () => {
+  it('finds a way that touches no card, wherever there is one', () => {
+    let found = 0;
+    for (const vary of [-1, 0, 0.6]) for (const count of [1, 3, 5]) for (let taken = 0; taken < count; taken++) {
+      const cards = row(count);
+      const [target] = cards.splice(taken, 1);
+      const from = slideFrom(target, cards, 1, vary);
+      if (!from) continue;
+      found++;
+      expect(scrapes(from, target, cards)).toBe(false);
+      expect(from.z).toBeLessThanOrEqual(target.z);
+    }
+    expect(found).toBeGreaterThan(20);
+  });
+
+  it('gives up behind another row', () => {
+    const target = { x: 0, z: 1.1 };
+    expect(slideFrom(target, [...row(5, -1.1), { x: -1.4, z: 1.1 }, { x: 1.4, z: 1.1 }], 1, 0)).toBeNull();
+  });
+
+  it('may go over what the card comes to lie on', () => {
+    const taken = { x: 0.1, z: -0.4 };
+    expect(slideFrom({ x: 0, z: 0 }, [taken], 1, 0)).not.toBeNull();
+  });
+});

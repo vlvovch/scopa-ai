@@ -1,0 +1,271 @@
+// Playing a card. The card's path is laid out exactly (playPath.ts); the hand
+// follows the card, and springs take over again once it has let go. The hand
+// holds the card by its upper edge, the thumb on the face; to push it into
+// place it turns over and lays two fingertips on it.
+
+import { Quaternion, Vector3 } from 'three';
+import { fanPose, type HeldPose } from '../../cards/layout';
+import { CARD_H } from '../../space';
+import type { PlayCardPlan, PlayManner } from '../Character';
+import type { FingerPoseName } from './hand';
+import { along, clearance, playPath, playTimes, reachSide, TRACKS, type Knot, type PathPlan, type PlayTimes, type Spot } from './playPath';
+import { keepClear, stoop, upright, type Stoop } from './stoop';
+
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const smooth = (x: number) => {
+  const t = clamp01(x);
+  return t * t * (3 - 2 * t);
+};
+
+/** Where on the card it is held, and where the fingertips push it: from its centre towards the top edge. */
+const GRIP = CARD_H / 2 - 0.16;
+const PUSH = 0.56;
+/** The fingertips rest on the card, not in it. */
+const SKIN = 0.06;
+/** The hand against the card, radians: reaching over its edge in the fan, and while it pushes. */
+const REACH_TILT = 0.5;
+const PUSH_TILT = 0.62;
+/** The body starts early, being slower than the hand. */
+const AHEAD = 0.15;
+/** Without a place to push it from, a card is put down so far short of its own. */
+const SHORT = 1.4;
+
+const fromPosition = new Vector3();
+const fromRotation = new Quaternion();
+const q = new Quaternion();
+const unturn = new Quaternion();
+const face = new Vector3();
+const last = new Vector3();
+const touch = new Vector3();
+const heldPose: HeldPose = { x: 0, y: 0, z: 0, roll: 0, scale: 1 };
+
+const STOOPING = Object.keys(upright()) as (keyof Stoop)[];
+
+const spot = (): Spot => Object.fromEntries(TRACKS.map((track) => [track, 0])) as Spot;
+
+export type Look = 'cards' | 'player' | 'table';
+
+/** Where the eyes are in each manner, by the moments of the gesture. */
+function looks(manner: PlayManner, times: PlayTimes, seed: number): ReadonlyArray<readonly [number, Look]> {
+  const { out, laid, release, rest } = times;
+  // Now and then a glance across the table afterwards: your turn
+  const after: Array<readonly [number, Look]> = seed % 0.1 < 0.045 ? [[rest + 0.02, 'player']] : [];
+  switch (manner) {
+    case 'lay': return [[0, 'cards'], [out, 'table'], ...after];
+    case 'slide': return [[0, 'cards'], [out, 'table'], [rest - (rest - laid) * 0.15, 'player']];
+    case 'toss': return [[0, 'cards'], [out, 'table'], [release + 0.06, seed % 0.1 < 0.05 ? 'player' : 'table']];
+    case 'snap': return [[0, 'cards'], [out, 'player'], [laid - (laid - out) * 0.32, 'table'], [laid + (release - laid) * 0.2, 'player']];
+    // Once the card is out, a look across the table: here, what do you say?
+    case 'show': return [[0, 'cards'], [out, 'player'], [out + (laid - out) * 0.62, 'table'], ...after];
+  }
+}
+
+export interface CardWorkState {
+  /** How firmly the hand is tied to `wrist` and `hand`, 0..1. */
+  weight: number;
+  /** It has let go, and is on its way out of the gesture. */
+  gone: boolean;
+  /** Units per second it still has then. */
+  readonly drift: Vector3;
+  readonly wrist: Vector3;
+  readonly hand: Quaternion;
+  shape: FingerPoseName;
+  /** 0 = holds the card by its edge, 1 = fingertips on its face. */
+  press: number;
+  /** 0..1: how far the other hand holds out the fan for it. */
+  offer: number;
+  /** 0..1: how far it has set out for the table. */
+  reaching: number;
+  /** What the body has to do for the hand to get there. */
+  readonly body: Stoop;
+  /** 0..1: how far the playing arm crosses the body, below the hand with the fan. */
+  crossing: number;
+  /** Degrees the body adds: leaning towards the table, and the head nodding. */
+  lean: number;
+  nod: number;
+  looking: Look | null;
+}
+
+/** Where a hand touches a card, in its own frame. */
+export interface HandPoints {
+  /** Between thumb and index finger, when they pinch. */
+  pinch: Vector3;
+  /** The tips of the fingers that push. */
+  push: Vector3;
+}
+
+/** One card on its way from the fan to the table. */
+export class CardPlay {
+  time = -1;
+  private readonly plan: PathPlan = {
+    manner: 'lay', seed: 0, sec: 1, taking: false, target: { x: 0, y: 0, z: 0, yaw: 0 }, shoulder: 0, racked: false, showAt: { x: 0, y: 0, z: 0 }, from: { x: 0, z: 0 },
+  };
+  private times: PlayTimes = playTimes('lay', 1, false, 0);
+  private knots: Knot[] = [];
+  private looks: ReadonlyArray<readonly [number, Look]> = [];
+  private slot = 0;
+  private count = 1;
+  private readonly inFan = spot();
+  private readonly now = spot();
+  private readonly soon = { spot: spot(), card: new Vector3(), cardRotation: new Quaternion(), wrist: new Vector3(), hand: new Quaternion() };
+  /** The card's frame, seat space. */
+  readonly card = new Vector3();
+  readonly cardRotation = new Quaternion();
+  readonly state: CardWorkState = {
+    weight: 0, gone: false, drift: new Vector3(), wrist: new Vector3(), hand: new Quaternion(), shape: 'relaxed', press: 0, offer: 0, reaching: 0, body: upright(), crossing: 0, lean: 0, nod: 0, looking: null,
+  };
+
+  /** `body`: shoulder at rest and length of the arm, for a figure with arms, that holds its cards in a hand. */
+  constructor(private readonly body?: { shoulder: Vector3; arm: number }) {}
+
+  /** `target` and `showAt` in seat space; `shoulder`: the x of the arm that plays. */
+  start(plan: PlayCardPlan, target: Vector3, showAt: Vector3, count: number, shoulder: number): void {
+    this.time = 0;
+    this.slot = Math.min(plan.slot, count - 1);
+    this.count = count;
+    const { manner, seed, taking, from } = plan;
+    const sec = Math.max(0.02, plan.sec);
+    Object.assign(this.plan, { manner, seed, sec, taking, shoulder, racked: !this.body });
+    Object.assign(this.plan.target, { x: target.x, y: target.y, z: target.z, yaw: plan.yaw ?? 0 });
+    Object.assign(this.plan.showAt, { x: showAt.x, y: showAt.y, z: showAt.z });
+    Object.assign(this.plan.from, from
+      ? { x: target.x + from.x - plan.target.x, z: target.z + from.z - plan.target.z } : { x: target.x, z: target.z - SHORT });
+    this.times = playTimes(manner, sec, taking, seed);
+    this.looks = looks(manner, this.times, seed);
+    this.knots = [];
+    this.state.gone = false;
+    this.state.drift.set(0, 0, 0);
+  }
+
+  get active(): boolean {
+    return this.time >= 0;
+  }
+
+  /** The card has not left the hand that holds it yet. */
+  get drawing(): boolean {
+    return this.active && this.time < this.times.out;
+  }
+
+  cancel(): void {
+    this.time = -1;
+    const { state } = this;
+    state.weight = state.offer = state.reaching = state.crossing = state.press = state.lean = state.nod = 0;
+    Object.assign(state.body, upright());
+    state.looking = null;
+  }
+
+  update(dt: number, fan: { position: Vector3; rotation: Quaternion }, hand: HandPoints): void {
+    if (!this.active) return;
+    this.time += dt;
+    const { state, times, time: t, now } = this;
+
+    if (t < times.grip || this.knots.length === 0) {
+      // The place in the fan keeps up with the hand that holds it
+      this.readFan(fan);
+      if (this.knots.length === 0) this.knots = playPath(this.plan, this.inFan);
+    }
+    this.placeCard(t, now, this.card, this.cardRotation);
+
+    state.looking = null;
+    for (const [from, look] of this.looks) if (t >= from) state.looking = look;
+    const over = Math.max(times.rest, times.release);
+    if (t >= times.release) {
+      this.letGo(dt, t - times.release);
+      if (t >= over + 0.3) this.cancel();
+      return;
+    }
+    last.copy(state.wrist);
+    state.press = this.placeHand(t, now, this.card, this.cardRotation, hand, state.wrist, state.hand);
+    if (dt > 0) state.drift.subVectors(state.wrist, last).divideScalar(dt).clampLength(0, 9);
+    state.weight = smooth(t / (times.grip * 0.96));
+    state.shape = state.press > 0.4 ? 'push' : t > times.grip * 0.75 ? 'pinch' : 'open';
+    state.offer = smooth(t / (times.grip * 0.8)) * (1 - smooth((t - times.out) / 0.3));
+    state.reaching = smooth((t - times.out) / ((times.laid - times.out) * 0.75));
+    state.lean = now.lean;
+    state.nod = now.nod;
+    this.lean(t, hand);
+  }
+
+  /** The body follows from where the hand will be in a moment. */
+  private lean(t: number, hand: HandPoints): void {
+    const { body, soon, times, state } = this;
+    if (!body) return;
+    // It may not lean so far ahead that it leaves the card before the hand does
+    const then = Math.min(t + AHEAD, times.release);
+    this.placeCard(then, soon.spot, soon.card, soon.cardRotation);
+    this.placeHand(then, soon.spot, soon.card, soon.cardRotation, hand, soon.wrist, soon.hand);
+    keepClear(soon.wrist, stoop(soon.wrist, body.shoulder, body.arm, state.body));
+    const share = smooth(t / (times.grip * 0.7));
+    for (const part of STOOPING) state.body[part] *= share;
+    // Not yet while the hand is up at the fan
+    const low = 1 - 0.6 * smooth((soon.wrist.y - 0.9) / 1.1);
+    state.crossing = smooth((t - times.out) / 0.16) * smooth((soon.wrist.x + 0.7) / 1.3) * low;
+  }
+
+  /** The hand leaves the card, `t` seconds ago: a throw is carried through, otherwise the fingers lift off. Then the springs take it home. */
+  private letGo(dt: number, t: number): void {
+    const { state, plan: { manner } } = this;
+    const thrown = manner === 'toss';
+    if (!state.gone) {
+      state.gone = true;
+      if (!thrown) state.drift.set(0, 1.5, -0.7);
+    }
+    state.wrist.addScaledVector(state.drift, dt);
+    state.drift.multiplyScalar(Math.exp(-11 * dt));
+    // The wrist goes on turning the way it has set the card spinning
+    if (thrown) state.hand.premultiply(q.setFromAxisAngle(Y, -7 * dt * Math.exp(-11 * t)));
+    state.weight = 1 - smooth(t / 0.24);
+    state.shape = thrown && t < 0.2 ? 'open' : 'relaxed';
+    state.press = state.offer = state.lean = state.nod = state.crossing = 0;
+    state.reaching = thrown ? 1 - smooth(t / 0.25) : 0;
+  }
+
+  /** Works out the card's spot in the fan. */
+  private readFan(fan: { position: Vector3; rotation: Quaternion }): void {
+    const { inFan } = this;
+    const pose = fanPose(this.slot, this.count, heldPose);
+    fromPosition.set(pose.x, pose.y, pose.z).applyQuaternion(fan.rotation).add(fan.position);
+    fromRotation.copy(fan.rotation).multiply(q.setFromAxisAngle(Z, pose.roll)).multiply(q.setFromAxisAngle(Y, Math.PI));
+    face.copy(Z).applyQuaternion(fromRotation);
+    inFan.x = fromPosition.x;
+    inFan.y = fromPosition.y;
+    inFan.z = fromPosition.z;
+    // It faces its owner; from there it is always turned the same way round, past the hand with the fan
+    inFan.turn = Math.atan2(-face.x, -face.z) + Math.PI;
+    inFan.pitch = Math.asin(Math.min(1, Math.max(-1, face.y)));
+    q.setFromAxisAngle(X, inFan.pitch).multiply(fromRotation.premultiply(unturn.setFromAxisAngle(Y, -inFan.turn)));
+    inFan.roll = 2 * Math.atan2(q.z, q.w);
+    if (inFan.roll > Math.PI) inFan.roll -= 2 * Math.PI;
+    else if (inFan.roll < -Math.PI) inFan.roll += 2 * Math.PI;
+    inFan.tilt = REACH_TILT;
+    inFan.side = reachSide(inFan, this.plan.shoulder);
+  }
+
+  private placeCard(time: number, at: Spot, card: Vector3, rotation: Quaternion): void {
+    along(this.knots, time, at);
+    card.set(at.x, Math.max(at.y, clearance(at.pitch, at.roll)), at.z);
+    rotation.setFromAxisAngle(Y, at.turn).multiply(q.setFromAxisAngle(X, -at.pitch)).multiply(q.setFromAxisAngle(Z, at.roll));
+  }
+
+  /** Puts the hand on the card; returns how far it has changed over from the edge to the face. */
+  private placeHand(
+    time: number, { tilt: held, side }: Spot, card: Vector3, cardRotation: Quaternion, points: HandPoints, wrist: Vector3, hand: Quaternion,
+  ): number {
+    const { times } = this;
+    const press = time > times.press ? smooth((time - times.press) / (times.pressed - times.press)) : 0;
+    const tilt = held + (PUSH_TILT - held) * press;
+    // Fingers down the card and through its plane, the palm towards them; it turns over with the thumb up
+    hand.copy(cardRotation)
+      .multiply(q.setFromAxisAngle(Z, side))
+      .multiply(q.setFromAxisAngle(X, tilt))
+      .multiply(q.setFromAxisAngle(Z, Math.PI))
+      .multiply(q.setFromAxisAngle(Y, -Math.PI * press));
+    wrist.set(0, GRIP + (PUSH - GRIP) * press, SKIN * press + 0.2 * Math.sin(Math.PI * press)).applyQuaternion(cardRotation).add(card);
+    wrist.sub(touch.lerpVectors(points.pinch, points.push, press).applyQuaternion(hand));
+    return press;
+  }
+}

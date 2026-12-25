@@ -3,7 +3,7 @@
 // the current default of their provider (only those, and only once: the
 // settings version records that it happened, so a chosen model stays).
 import { describe, it, expect } from 'vitest';
-import { migrateStoredSettings } from './useSettings';
+import { migrateStoredSettings, tableViewFromSearch } from './useSettings';
 
 describe('migrateStoredSettings', () => {
   it('moves the former default models to the current defaults', () => {
@@ -38,5 +38,34 @@ describe('migrateStoredSettings', () => {
     expect(migrateStoredSettings({ useThinking: false }).thinkingLevel).toBe('off');
     expect(migrateStoredSettings({ useThinking: true }).thinkingLevel).toBe('high');
     expect(migrateStoredSettings({}).geminiModel).toBe('gemini-3.8-flash');
+  });
+
+  it('keeps installs that predate the 3D table on the classic one', () => {
+    const s = migrateStoredSettings({ tableStyle: 'tablecloth', settingsVersion: 2 });
+    expect(s.tableView).toBe('2d');
+    expect(s.view3dQuality).toBe('auto');
+    expect(s.tableStyle).toBe('tablecloth');
+    expect(s.tableCloth).toBe('place');
+  });
+
+  it('keeps the chosen table view, quality and cloth, and replaces values it does not know', () => {
+    const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon' });
+    expect(kept.tableView).toBe('3d');
+    expect(kept.view3dQuality).toBe('low');
+    expect(kept.tableCloth).toBe('lemon');
+    const damaged = migrateStoredSettings({ tableView: 'vr', view3dQuality: 7, tableCloth: 'velvet' });
+    expect(damaged.tableView).toBe('2d');
+    expect(damaged.view3dQuality).toBe('auto');
+    expect(damaged.tableCloth).toBe('place');
+    expect(migrateStoredSettings({ tableCloth: null }).tableCloth).toBe('place');
+  });
+});
+
+describe('tableViewFromSearch', () => {
+  it('reads the view a link asks for and ignores anything else', () => {
+    expect(tableViewFromSearch('?table=3d')).toBe('3d');
+    expect(tableViewFromSearch('?join=SCOPA-ABCD&table=2D')).toBe('2d');
+    expect(tableViewFromSearch('?table=4d')).toBeNull();
+    expect(tableViewFromSearch('')).toBeNull();
   });
 });

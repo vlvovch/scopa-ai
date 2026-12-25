@@ -252,7 +252,7 @@ export function GameEndScreen({
   ] as const;
 
   return (
-    <div className={styles.overlay}>
+    <div className={styles.overlay} data-summary>
       <div className={styles.modal}>
         <h2 className={styles.gameOver}>{t.gameEnd.gameOver}</h2>
         <h1 className={`${styles.result} ${resultClass}`}>{resultText}</h1>
@@ -394,21 +394,23 @@ export function GameEndScreen({
           </div>
         )}
 
-        <button
-          className={`${styles.playAgainButton} ${rematchRequested ? styles.disabledButton : ''}`}
-          onClick={onPlayAgain}
-          disabled={rematchRequested}
-        >
-          {isMultiplayer
-            ? (opponentRequestedRematch ? t.gameEnd.acceptRematch : t.gameEnd.requestRematch)
-            : t.gameEnd.playAgain}
-        </button>
-
-        {isMultiplayer && onLeaveGame && (
-          <button className={styles.leaveButton} onClick={onLeaveGame}>
-            {t.multiplayer.leaveGame}
+        <div data-summary-action>
+          <button
+            className={`${styles.playAgainButton} ${rematchRequested ? styles.disabledButton : ''}`}
+            onClick={onPlayAgain}
+            disabled={rematchRequested}
+          >
+            {isMultiplayer
+              ? (opponentRequestedRematch ? t.gameEnd.acceptRematch : t.gameEnd.requestRematch)
+              : t.gameEnd.playAgain}
           </button>
-        )}
+
+          {isMultiplayer && onLeaveGame && (
+            <button className={styles.leaveButton} onClick={onLeaveGame}>
+              {t.multiplayer.leaveGame}
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

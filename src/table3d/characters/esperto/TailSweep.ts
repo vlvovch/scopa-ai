@@ -1,0 +1,107 @@
+// Taking cards with a tail: its end lies in a loop behind the packet and
+// draws it over the cloth; at the pile the loop rises under the packet's edge
+// and tips it over. A scopa's card is hooked by its upper edge and held up.
+// The way is the cards' own (cards/gather.ts).
+
+import { Vector3 } from 'three';
+import { type Gather, gatherHand } from '../../cards/gather';
+import { CARD_H, CARD_W } from '../../space';
+import type { CollectPlan } from '../Character';
+import { smooth } from '../rig/CardPlay';
+import { ARC_POINTS } from './Tail';
+import { tailRadius } from './tubes';
+
+/**
+ * The loop from the tip on, around the middle of the packet: against the way
+ * it goes, and towards the player's side of it; in halves of the packet's own
+ * extent there, plus the thickness of the tail.
+ */
+const LOOP: readonly (readonly [behind: number, side: number])[] = [[-0.62, 1.02], [0.1, 1.08], [0.86, 0.78], [1.06, 0.02], [0.92, -0.78]];
+/** Distances from the tip of these places, for the tail's thickness there. */
+const ALONG = [0.05, 0.6, 1.3, 2.1, 2.9] as const;
+
+/** It does not wait for ever for what is to come. */
+const PATIENCE = 2;
+
+const across = new Vector3();
+const long = new Vector3();
+const wide = new Vector3();
+
+export class TailSweep {
+  private gather: Gather | null = null;
+  private time = 0;
+  private pace = 1;
+  private waits = false;
+  private there = false;
+  private readonly now = gatherHand();
+  private readonly next = gatherHand();
+  /** The way the packet goes at the moment. */
+  private readonly heading = new Vector3(1, 0, 0);
+  /** Where it all is, seat space: for the body, which follows. */
+  readonly at = new Vector3();
+  /** How firmly the tail's end is tied to its place, 0..1. */
+  weight = 0;
+  /** 0 = lies around the packet, 1 = hooked over the edge of a card (`card`). */
+  hooked = 0;
+  readonly card = this.now.card;
+
+  constructor(private readonly seat: Vector3) {}
+
+  get active(): boolean {
+    return this.gather !== null;
+  }
+
+  begin({ gather, pace, waits }: CollectPlan): void {
+    // Where it waited for this it need not come again
+    this.there = this.gather !== null && this.waits;
+    this.time = 0;
+    this.gather = gather;
+    this.pace = pace;
+    this.waits = waits ?? false;
+  }
+
+  cancel(): void {
+    this.gather = null;
+    this.weight = this.hooked = 0;
+  }
+
+  update(dt: number): void {
+    const { gather, now, next, heading } = this;
+    if (!gather) return;
+    this.time += dt / this.pace;
+    if (this.time > (this.waits ? gather.start + PATIENCE : gather.lets)) {
+      this.cancel();
+      return;
+    }
+    const time = this.waits ? Math.min(this.time, gather.start) : this.time;
+    gather.hand(time, now);
+    gather.hand(Math.max(time, gather.start) + 0.06, next);
+    across.subVectors(next.card.position, now.card.position).setY(0);
+    if (across.lengthSq() > 1e-4) heading.lerp(across.normalize(), Math.min(1, dt * 14)).normalize();
+    this.at.copy(next.card.position).sub(this.seat);
+    this.weight = this.there || gather.start <= 0 ? 1 : smooth(time / gather.start);
+    this.hooked = 1 - now.press;
+  }
+
+  /** The places of the tail's end around the packet, seat space, from the tip on. */
+  loop(out: readonly Vector3[]): void {
+    const { heading, now: { card, clasp }, seat } = this;
+    long.set(0, CARD_H / 2, 0).applyQuaternion(card.quaternion);
+    wide.set(CARD_W / 2, 0, 0).applyQuaternion(card.quaternion);
+    // To the right of the way, seen from above: the player's side
+    across.set(-heading.z, 0, heading.x);
+    const behind = extent(heading), beside = extent(across);
+    for (let i = 0; i < ARC_POINTS; i++) {
+      const [b, s] = LOOP[i];
+      const thick = tailRadius(ALONG[i]);
+      out[i].copy(card.position).sub(seat)
+        .addScaledVector(heading, -b * (behind + thick))
+        .addScaledVector(across, s * (beside + thick));
+      // Under the edge that goes up
+      out[i].y = thick + 0.01 + clasp * Math.max(0, b) * Math.max(0, card.position.y - 0.1);
+    }
+  }
+}
+
+/** How far a card reaches from its middle in a horizontal direction. */
+const extent = (direction: Vector3): number => Math.abs(direction.dot(long)) + Math.abs(direction.dot(wide));

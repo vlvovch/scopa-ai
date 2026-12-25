@@ -1,0 +1,106 @@
+.controls {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 6px;
+}
+
+.items {
+  display: flex;
+  gap: 6px;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: max(38px, 2.7em);
+  height: max(38px, 2.7em);
+  padding: 0;
+  font-size: 1em;
+  border: 1px solid var(--hairline);
+  border-radius: 11px;
+  background: var(--glass);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.button:hover {
+  border-color: rgba(236, 204, 146, 0.5);
+  background: rgba(58, 36, 24, 0.86);
+  color: var(--ink);
+}
+
+.button svg {
+  width: max(18px, 1.28em);
+  height: max(18px, 1.28em);
+}
+
+@media (pointer: coarse) {
+  .button {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+.button[data-quit] {
+  color: #f0a090;
+}
+
+.label,
+.menuButton {
+  display: none;
+}
+
+/* Phones: the opponent's face needs the room */
+@media (max-width: 600px) {
+  .menuButton {
+    display: flex;
+  }
+
+  .items {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 5;
+    flex-direction: column;
+    gap: 0;
+    padding: 5px;
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    background: var(--glass-solid);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    transform-origin: top right;
+    transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s;
+  }
+
+  .items:not(.open) {
+    visibility: hidden;
+    opacity: 0;
+    transform: scale(0.94);
+  }
+
+  .items .button {
+    justify-content: flex-start;
+    gap: 10px;
+    width: auto;
+    height: 44px;
+    padding: 0 16px 0 12px;
+    border: none;
+    background: transparent;
+    color: var(--ink);
+  }
+
+  .items .button[data-quit] {
+    color: #f0a090;
+  }
+
+  .label {
+    display: block;
+    font-size: calc(14px * var(--font-scale, 1));
+    white-space: nowrap;
+  }
+}

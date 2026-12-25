@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Dev-only workbench for the 3D table (npm run dev, then /lab3d.html?lab=...).
+     Not part of any build: Vite's production input is index.html alone. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D table lab</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+      #lab { position: fixed; inset: 0; }
+      #panel { position: fixed; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 4px; max-width: 70vw; z-index: 5; }
+      #panel button, #panel select { font: inherit; background: #222c; color: #ddd; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; cursor: pointer; }
+      .hide-panel #panel { display: none; }
+    </style>
+  </head>
+  <body>
+    <div id="lab"></div>
+    <div id="panel"></div>
+    <script type="module" src="/src/table3d/lab/main.ts"></script>
+  </body>
+</html>

@@ -1,9 +1,10 @@
 // Step 10.2: Settings Modal Component
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { keepOnMainThread } from './mainThreadMotion';
-import type { GameSettings, DeckType, TableStyle } from '../../hooks/useSettings';
+import { TABLE_CLOTHS, VIEW_3D_QUALITIES, type GameSettings, type DeckType, type TableStyle, type TableView } from '../../hooks/useSettings';
 import { validateGeminiKey, validateOpenAIKey, validateClaudeKey, validateOpenRouterKey, type ValidationStatus } from '../../ai/validateApiKey';
 import { assetUrl } from '../../assetUrl';
 import { clearApiKeyCaches } from '../../ai/apiKeyCaches';
@@ -82,6 +83,7 @@ function fontSizeIndex(scale: number | undefined): number {
 }
 
 import { GameSwitcher } from './GameSwitcher';
+import { TableViewToggle } from './TableViewToggle';
 import type { GameId } from '../../games/gameSelection';
 
 interface SettingsModalProps {
@@ -98,6 +100,8 @@ interface SettingsModalProps {
    *  the "Game" row is then hidden. The modal closes itself first so the
    *  app's leave-game confirmation (if a game is in progress) is visible. */
   onSwitchGame?: (game: GameId) => void;
+  /** The 3D table is the one shown: not so after a failure, whatever the setting says. */
+  shows3D: boolean;
   /** "Sign in with OpenRouter" (PKCE); undefined hides the button. */
   openrouterLogin?: OpenRouterLogin;
 }
@@ -118,6 +122,7 @@ export function SettingsModal({
   onResetSettings,
   game = 'scopa',
   onSwitchGame,
+  shows3D,
   openrouterLogin,
 }: SettingsModalProps) {
   const { language, setLanguage, t } = useLanguage();
@@ -139,6 +144,16 @@ export function SettingsModal({
   const [openaiStatus, setOpenaiStatus] = useState<ValidationStatus>('idle');
   const [claudeStatus, setClaudeStatus] = useState<ValidationStatus>('idle');
   const [openrouterStatus, setOpenrouterStatus] = useState<ValidationStatus>('idle');
+
+  // The table's row above the choice of the view is higher in 3D: scroll by
+  // as much, so that the switch stays under the finger.
+  const viewRow = useRef<HTMLDivElement>(null);
+  const chooseView = (view: TableView) => {
+    const row = viewRow.current!;
+    const { top } = row.getBoundingClientRect();
+    flushSync(() => onUpdateSetting('tableView', view));
+    row.parentElement!.scrollTop += row.getBoundingClientRect().top - top;
+  };
 
   // Validate API key and save validity status to settings
   const validateKey = useCallback(async (
@@ -465,18 +480,62 @@ export function SettingsModal({
 
             <div className={styles.setting}>
               <label className={styles.label}>{t.settings.tableStyle}</label>
-              <div className={styles.tableStyleOptions}>
-                {TABLE_STYLE_OPTIONS.map((option) => (
-                  <button
-                    key={option}
-                    className={`${styles.tableStyleOption} ${settings.tableStyle === option ? styles.tableStyleSelected : ''}`}
-                    onClick={() => onUpdateSetting('tableStyle', option)}
-                  >
-                    <div className={`${styles.tableStylePreview} ${styles[`tablePreview${option.charAt(0).toUpperCase() + option.slice(1)}`]}`} />
-                    <span>{option === 'green' ? t.settings.tableGreen : t.settings.tableTablecloth}</span>
-                  </button>
-                ))}
+              {!shows3D ? (
+                <div className={styles.tableStyleOptions}>
+                  {TABLE_STYLE_OPTIONS.map((option) => (
+                    <button
+                      key={option}
+                      className={`${styles.tableStyleOption} ${settings.tableStyle === option ? styles.tableStyleSelected : ''}`}
+                      onClick={() => onUpdateSetting('tableStyle', option)}
+                    >
+                      <div className={`${styles.tableStylePreview} ${styles[`tablePreview${option.charAt(0).toUpperCase() + option.slice(1)}`]}`} />
+                      <span>{option === 'green' ? t.settings.tableGreen : t.settings.tableTablecloth}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div role="group" aria-label={t.settings.tableStyle} className={styles.clothOptions}>
+                  {TABLE_CLOTHS.map((cloth) => (
+                    <button
+                      key={cloth}
+                      type="button"
+                      className={`${styles.tableStyleOption} ${styles.clothOption} ${settings.tableCloth === cloth ? styles.tableStyleSelected : ''}`}
+                      aria-pressed={settings.tableCloth === cloth}
+                      data-cloth={cloth}
+                      onClick={() => onUpdateSetting('tableCloth', cloth)}
+                    >
+                      <span className={styles.clothSwatch} />
+                      {t.table3d.cloths[cloth]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div ref={viewRow} className={styles.setting}>
+              <div className={styles.toggleRow}>
+                <label className={styles.label}>{t.table3d.view}</label>
+                <TableViewToggle value={settings.tableView} onChange={chooseView} />
               </div>
+              {settings.tableView === '3d' && (
+                <>
+                  <div className={`${styles.toggleRow} ${styles.qualityRow}`}>
+                    <span className={styles.toggleLabel}>{t.table3d.quality}</span>
+                    <div className={styles.compactOptions}>
+                      {VIEW_3D_QUALITIES.map((quality) => (
+                        <button
+                          key={quality}
+                          className={`${styles.option} ${settings.view3dQuality === quality ? styles.selected : ''}`}
+                          onClick={() => onUpdateSetting('view3dQuality', quality)}
+                        >
+                          {t.table3d.qualities[quality]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className={styles.settingHint}>{t.table3d.qualityHint}</p>
+                </>
+              )}
             </div>
 
             {/* Watch Mode: auto-advance rounds when both players are bots. */}

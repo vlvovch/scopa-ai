@@ -46,6 +46,12 @@ import { openRouterModelDisplayName } from '../../ai/openrouterProvider';
 import { TokenStatsDisplay } from '../../components/UI/TokenStatsDisplay';
 import { ThinkingBubble } from '../../components/UI/ThinkingBubble';
 import { ReasoningModal, type LastMoveData } from '../../components/UI/ReasoningModal';
+import { ScopaOnlineTable3D, ScopaTable3D } from '../../table3d/ui/ScopaTable3D';
+import { DealingTimer } from '../../table3d/ui/DealingTimer';
+import { Table3DNotice } from '../../table3d/ui/Table3DNotice';
+import { useLatest } from '../../table3d/ui/useLatest';
+import { useOnlineLastMove } from '../../table3d/ui/useOnlineLastMove';
+import { useTable3D } from '../../table3d/ui/useTable3D';
 import type { PanInfo } from 'framer-motion';
 import type { Card, Move, PlayerId, GameState, RoundHistoryEntry } from './types';
 import { useGameWorker, type CPUType } from './hooks/useGameWorker';
@@ -384,6 +390,19 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   const activeState: GameState = useWorkerMode
     ? (workerFinalState || workerGameState || state)
     : state;
+
+  // The other view of the table. While it is on, turnMs() replaces the timings
+  // of the 2D animations; it is null in 2D, where they stay as they are.
+  // Online the speed setting does not count, as in 2D: a player whose turns
+  // ran faster would answer while the other one still watches the last move.
+  const table3dSpeed = multiplayer.gameState ? 'normal' : settings.animationSpeed;
+  const table3d = useTable3D(
+    settings.tableView,
+    table3dSpeed,
+    activeState.status !== 'idle' || multiplayer.gameState !== null,
+    useCallback((view) => updateSetting('tableView', view), [updateSetting]),
+  );
+  const { turnMs, whenLaid } = table3d;
 
   // Gemini token stats (refreshed after each AI move)
   // For single player mode: use tokenStats (direct from AI instance)
@@ -764,6 +783,11 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Ref for table area (for drag-and-drop detection)
   const tableRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  // A forced move online can take the card out of a drag at the 3D table, which
+  // then never reports a drop: the 2D table must not come up as a drop target
+  useEffect(() => {
+    setIsDragging(false);
+  }, [table3d.active]);
 
   // Card animation state (used for CPU and human in spectator mode)
   const [animatingCard, setAnimatingCard] = useState<{
@@ -778,6 +802,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   const [dealMode, setDealMode] = useState<DealMode>('hands');
   // Track if this is a round-start deal (needs table phase before hands phase)
   const [isRoundStartDeal, setIsRoundStartDeal] = useState(false);
+  // For the 3D table: whether the cards left over at the end of a round have
+  // been swept up yet
+  const [leftoversSwept, setLeftoversSwept] = useState(false);
   // Track if CPU animation is being scheduled to prevent double-firing
   const cpuAnimationScheduled = useRef(false);
   // Track if an async AI API request is in flight (prevents re-triggering on pause/unpause)
@@ -832,7 +859,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   // Unified animation blocking - blocks ALL user input during any animation
   // Uses celebrationActive instead of .show to block during exit animations too
-  const isAnimationBlocking = isDealing || celebrationActive || !!animatingCard;
+  const isAnimationBlocking = isDealing || celebrationActive || !!animatingCard || table3d.waiting;
 
   // Clear selection when turn changes or game state changes
   useEffect(() => {
@@ -938,6 +965,36 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // Update tracking
     prevDeckCount.current = currentDeckCount;
   }, [state.round.deck.length, state.status, state.roundNumber, isDealing]);
+
+  // A dealing step is over (either view): table, pause, then hands
+  const advanceDealing = () => {
+    if (dealMode === 'table' && isRoundStartDeal) {
+      // Phase 1 complete: enter pause phase (table cards appear, no animation)
+      playSound('deal'); // Play deal sound for table cards
+      setDealMode('pause');
+    } else if (dealMode === 'pause' && isRoundStartDeal) {
+      // Pause complete: start dealing hands
+      setDealMode('hands');
+    } else {
+      // Hands phase complete (or mid-round deal): finish dealing
+      playSound('deal'); // Play deal sound for hand cards
+      setIsDealing(false);
+      setIsRoundStartDeal(false);
+    }
+  };
+
+  // The round's last card is down: let it lie there for a moment before the
+  // leftovers go to whoever took last (3D; the 2D table keeps them until the
+  // summary)
+  const roundIsOver = state.status === 'roundEnd' && !animatingCard;
+  useEffect(() => {
+    if (!roundIsOver || !table3d.active) {
+      setLeftoversSwept(false);
+      return;
+    }
+    const timer = setTimeout(() => setLeftoversSwept(true), turnMs('reveal') ?? 0);
+    return () => clearTimeout(timer);
+  }, [roundIsOver, table3d.active, turnMs]);
 
   // Calculate valid moves for selected card
   const validMoves = useMemo(() => {
@@ -1049,8 +1106,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         // Clear animation after exit animation completes
         setTimeout(() => {
           setAnimatingCard(null);
-        }, 900);
-      }, 400);
+        }, turnMs('capture') ?? 900);
+      }, turnMs('playerMove') ?? 400);
     } else {
       // No capture, just place
       playCard(move);
@@ -1060,51 +1117,46 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       setSelectedCard(null);
       setSelectedTableCards([]);
     }
-  }, [playCard, playSound]);
+  }, [playCard, playSound, turnMs]);
 
-  // Handle card drag end - check if dropped on table
-  const handleCardDragEnd = useCallback((card: Card, info: PanInfo) => {
+  // Handle a dragged card being released - play it if that was over the table
+  const handleCardDrop = useCallback((card: Card, isOverTable: boolean) => {
     setIsDragging(false);
 
     if (isAnimationBlocking) return; // Block input during animations
     if (state.round.currentPlayer !== 'human') return;
+    if (!isOverTable) return;
 
-    // Check if dropped on table area
-    if (tableRef.current) {
-      const tableRect = tableRef.current.getBoundingClientRect();
-      const { x, y } = dropPoint(info);
+    const moves = getValidMoves(card, state.round.table, 'human');
 
-      const isOverTable =
-        x >= tableRect.left &&
-        x <= tableRect.right &&
-        y >= tableRect.top &&
-        y <= tableRect.bottom;
+    // If only one move option (place or single capture), execute it
+    if (moves.length === 1) {
+      executeMoveWithAnimation(moves[0]);
+    } else if (moves.length > 1) {
+      // Multiple options - filter to capture moves only
+      const captureOptions = moves.filter(m => m.capturedCards.length > 0);
 
-      if (isOverTable) {
-        const moves = getValidMoves(card, state.round.table, 'human');
-
-        // If only one move option (place or single capture), execute it
-        if (moves.length === 1) {
-          executeMoveWithAnimation(moves[0]);
-        } else if (moves.length > 1) {
-          // Multiple options - filter to capture moves only
-          const captureOptions = moves.filter(m => m.capturedCards.length > 0);
-
-          if (captureOptions.length === 1) {
-            // Only one capture option, execute it
-            executeMoveWithAnimation(captureOptions[0]);
-          } else if (captureOptions.length > 1) {
-            // Multiple capture options - show choice modal
-            setCaptureChoiceModal({
-              isOpen: true,
-              playedCard: card,
-              captureOptions,
-            });
-          }
-        }
+      if (captureOptions.length === 1) {
+        // Only one capture option, execute it
+        executeMoveWithAnimation(captureOptions[0]);
+      } else if (captureOptions.length > 1) {
+        // Multiple capture options - show choice modal
+        setCaptureChoiceModal({
+          isOpen: true,
+          playedCard: card,
+          captureOptions,
+        });
       }
     }
   }, [state.round.currentPlayer, state.round.table, executeMoveWithAnimation, isAnimationBlocking]);
+
+  // Whether a drag in the 2D view ended over the table area
+  const endedOverTable = (info: PanInfo) => {
+    if (!tableRef.current) return false;
+    const rect = tableRef.current.getBoundingClientRect();
+    const { x, y } = dropPoint(info);
+    return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  };
 
   // Handle clicking a table card
   const handleTableCardClick = useCallback((card: Card) => {
@@ -1405,8 +1457,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       return;
     }
 
-    // Pause in spectator mode
-    if (isSpectatorMode && isSpectatorPaused) {
+    // Pause in spectator mode, and until the 3D table is laid
+    if ((isSpectatorMode && isSpectatorPaused) || table3d.waiting) {
       return;
     }
 
@@ -1541,6 +1593,16 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         }));
       }
 
+      // Switched to 3D while deciding: the move waits until the table is laid,
+      // and holds the turn, or the effect would ask for another one. (No await
+      // in 2D, where the move follows at once.)
+      const laid = whenLaid();
+      if (laid) {
+        aiRequestInFlight.current = epoch;
+        await laid;
+        if (aiRequestInFlight.current === epoch) aiRequestInFlight.current = null;
+      }
+
       // Abandon if the game was reset while deciding.
       if (gameEpoch.current !== epoch) {
         cpuAnimationScheduled.current = false;
@@ -1556,7 +1618,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       });
 
       // Phase 2: moving to table (after flip completes)
-      setTimeout(() => {
+      setTimeout(async () => {
+        // Switched to 3D since: the rest is shown there. (No await in 2D.)
+        const laid = whenLaid();
+        if (laid) await laid;
         if (gameEpoch.current !== epoch) {
           setAnimatingCard(null);
           cpuAnimationScheduled.current = false;
@@ -1565,7 +1630,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         setAnimatingCard(prev => prev ? { ...prev, phase: 'moving' } : null);
 
         // Phase 3: execute move and show capture (after card reaches table)
-        setTimeout(() => {
+        setTimeout(async () => {
+          const laid = whenLaid();
+          if (laid) await laid;
           if (gameEpoch.current !== epoch) {
             setAnimatingCard(null);
             cpuAnimationScheduled.current = false;
@@ -1587,13 +1654,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             setTimeout(() => {
               setAnimatingCard(null);
               cpuAnimationScheduled.current = false;
-            }, getAnimationDelay(900));
+            }, turnMs('capture') ?? getAnimationDelay(900));
           } else {
             setAnimatingCard(null);
             cpuAnimationScheduled.current = false;
           }
-        }, getAnimationDelay(500));
-      }, getAnimationDelay(600));  // Give more time for flip animation
+        }, turnMs('move') ?? getAnimationDelay(500));
+      }, turnMs('reveal') ?? getAnimationDelay(600));  // Give more time for flip animation
     }, delay);
 
     return () => {
@@ -1603,7 +1670,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         cpuAnimationScheduled.current = false;
       }
     };
-  }, [state.round.currentPlayer, state.status, state.players.cpu.hand, state.round.table, playCard, animatingCard, settings.cpuAI, isSpectatorMode, isSpectatorPaused, spectatorAIs.player2, scopaCelebration.show, setteBelloCelebration.show, isDealing, getAnimationDelay, getAIPlayer, buildLLMContext, playSound]);
+  }, [state.round.currentPlayer, state.status, state.players.cpu.hand, state.round.table, playCard, animatingCard, settings.cpuAI, isSpectatorMode, isSpectatorPaused, spectatorAIs.player2, scopaCelebration.show, setteBelloCelebration.show, isDealing, table3d.waiting, whenLaid, turnMs, getAnimationDelay, getAIPlayer, buildLLMContext, playSound]);
 
   // Calculate and store round scores when entering roundEnd status
   // Handles final animations and Sette Bello detection for cards awarded at round end
@@ -1653,7 +1720,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     }
 
     // Delay before showing round summary (minimal in instant mode)
-    const delay = isInstantMode ? 10 : 1500;
+    const delay = turnMs('roundEnd') ?? (isInstantMode ? 10 : 1500);
     const timeoutId = setTimeout(() => {
       // Clear sessions for all LLM types (no-op if not active)
       endGeminiRound();
@@ -1668,7 +1735,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     }, delay);
 
     return () => clearTimeout(timeoutId);
-  }, [state.status, state.lastRoundScores, state.round.table, state.round.lastCapture, animatingCard, scopaCelebration.show, setteBelloCelebration.show, endRound, isSpectatorMode, spectatorAIs, settings.cpuAI, isInstantMode, playSound]);
+  }, [state.status, state.lastRoundScores, state.round.table, state.round.lastCapture, animatingCard, scopaCelebration.show, setteBelloCelebration.show, endRound, isSpectatorMode, spectatorAIs, settings.cpuAI, isInstantMode, playSound, turnMs]);
 
   // Detect scopa and show celebration
   useEffect(() => {
@@ -1919,8 +1986,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     }
   }, [multiplayer]);
 
-  // Handle drag end in multiplayer mode
-  const handleMultiplayerDragEnd = useCallback((card: Card, info: { point: { x: number; y: number } }) => {
+  // Handle a dragged card being released in multiplayer mode
+  const handleMultiplayerCardDrop = useCallback((card: Card, isOverTable: boolean) => {
     setIsDragging(false);
 
     if (!multiplayer.gameState || multiplayer.gameState.round.currentPlayer !== multiplayer.playerId) {
@@ -1929,21 +1996,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       return;
     }
 
-    // Check if dropped on table area (simplified check)
-    const tableElement = tableRef.current;
-    if (tableElement) {
-      const rect = tableElement.getBoundingClientRect();
-      const dp = dropPoint(info);
-      const droppedOnTable = dp.x >= rect.left && dp.x <= rect.right &&
-                             dp.y >= rect.top && dp.y <= rect.bottom;
-
-      if (droppedOnTable) {
-        handleMultiplayerCardDoubleClick(card);
-        return; // handleMultiplayerCardDoubleClick clears selection after move
-      }
-    }
-
-    // Drag cancelled (not dropped on table) - keep card selected, don't clear!
+    // handleMultiplayerCardDoubleClick clears selection after move. Drag
+    // cancelled (not dropped on table) - keep card selected, don't clear!
+    if (isOverTable) handleMultiplayerCardDoubleClick(card);
   }, [multiplayer, handleMultiplayerCardDoubleClick]);
 
   // Execute a place move in multiplayer
@@ -1962,22 +2017,39 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   }, [selectedCard, multiplayer]);
 
   // Execute a capture move in multiplayer
-  const executeMultiplayerCapture = useCallback(() => {
+  const captureInMultiplayer = useCallback((capturedCards: Card[]) => {
     if (!selectedCard || !multiplayer.playerId || !multiplayer.gameState) return;
 
     const tableCards = multiplayer.gameState.round.table;
-    const isScopa = tableCards.length === selectedTableCards.length && multiplayer.gameState.round.deckCount > 0;
+    const isScopa = tableCards.length === capturedCards.length && multiplayer.gameState.round.deckCount > 0;
 
     setMultiplayerPlayedCardId(selectedCard.id);
     multiplayer.playMove({
       player: multiplayer.playerId,
       cardPlayed: selectedCard,
-      capturedCards: selectedTableCards,
+      capturedCards,
       isScopa,
     });
     setSelectedCard(null);
     setSelectedTableCards([]);
-  }, [selectedCard, selectedTableCards, multiplayer]);
+  }, [selectedCard, multiplayer]);
+  const executeMultiplayerCapture = useCallback(
+    () => captureInMultiplayer(selectedTableCards),
+    [captureInMultiplayer, selectedTableCards],
+  );
+
+  // A click on a table card at the 3D table: a card that is a capture by
+  // itself is taken, any other is added to the choice or removed from it
+  const handleMultiplayerTableCardClick = useCallback((card: Card) => {
+    if (!multiplayerValidCaptureTargetIds.includes(card.id)) return;
+    if (multiplayerValidMoves.some(m => m.capturedCards.length === 1 && m.capturedCards[0].id === card.id)) {
+      captureInMultiplayer([card]);
+      return;
+    }
+    setSelectedTableCards(prev =>
+      prev.some(c => c.id === card.id) ? prev.filter(c => c.id !== card.id) : [...prev, card]
+    );
+  }, [multiplayerValidCaptureTargetIds, multiplayerValidMoves, captureInMultiplayer]);
 
   // Handle capture choice in multiplayer
   const handleMultiplayerCaptureChoice = useCallback((move: Move) => {
@@ -2109,8 +2181,14 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   }, [multiplayer.gameState, multiplayerIsDealing]);
 
   // Handle sounds, animations, and sette bello celebration when multiplayer moves are played
+  const isDealing3D = table3d.active && multiplayerIsDealing;
+  const newestMultiplayerMove = useLatest(multiplayer.lastMove);
   useEffect(() => {
     if (!multiplayer.lastMove) return;
+    // At the 3D table a quick answer waits until the hands have been dealt, and
+    // whatever the other player does until the table is laid. One's own card,
+    // sent just before the switch, is no news: it goes ahead of the answer.
+    if (isDealing3D || (table3d.waiting && multiplayer.lastMove.byPlayer !== multiplayer.playerId)) return;
 
     // Skip if we've already processed this exact move (by card ID)
     if (lastProcessedMoveRef.current === multiplayer.lastMove.move.cardPlayed.id) {
@@ -2172,8 +2250,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         // Wait for exit animation to complete, then clear
         setTimeout(() => {
           setMultiplayerAnimatingCard(null);
-        }, 900);
-      }, 400);
+        }, turnMs('capture') ?? 900);
+      }, turnMs('playerMove') ?? 400);
       return;
     }
 
@@ -2185,12 +2263,22 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       player,
     });
 
+    // Now, or, if the view was switched to 3D since, once that table has been laid
+    const played = multiplayer.lastMove;
+    const whenSeen = (next: () => void) => {
+      const laid = whenLaid();
+      if (!laid) next();
+      else void laid.then(() => {
+        if (newestMultiplayerMove.current === played) next();
+      });
+    };
+
     // Phase 2: moving to table (after flip completes)
-    setTimeout(() => {
+    setTimeout(() => whenSeen(() => {
       setMultiplayerAnimatingCard(prev => prev ? { ...prev, phase: 'moving' } : null);
 
       // Phase 3: apply state and start capture/place exit animation
-      setTimeout(() => {
+      setTimeout(() => whenSeen(() => {
         if (move.capturedCards.length > 0) {
           playSound('capture');
           // Check for coins in captured cards OR if the played card is a coin (it goes to capture pile too)
@@ -2220,7 +2308,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           // Wait for exit animation to complete
           setTimeout(() => {
             setMultiplayerAnimatingCard(null);
-          }, 900);
+          }, turnMs('capture') ?? 900);
         } else {
           playSound('play');
           // For place moves, apply state and clear animation simultaneously
@@ -2228,25 +2316,25 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           setMultiplayerAnimatingCard(null);
           multiplayer.applyPendingState();
         }
-      }, 500);
-    }, 600);
+      }), turnMs('move') ?? 500);
+    }), turnMs('reveal') ?? 600);
 
     // No cleanup - timeouts will run to completion
     // The ref prevents re-processing the same move
-  }, [multiplayer.lastMove, multiplayer.playerId, multiplayer.nickname, multiplayer.opponentNickname, playSound, multiplayer.applyPendingState]);
+  }, [multiplayer.lastMove, multiplayer.playerId, multiplayer.nickname, multiplayer.opponentNickname, playSound, multiplayer.applyPendingState, turnMs, isDealing3D, table3d.waiting, whenLaid, newestMultiplayerMove]);
 
   // Safety: clear animation state when lastMove is cleared (e.g., after applyPendingState)
   // This ensures the game doesn't get stuck if timeouts fail to clear the animation
   useEffect(() => {
     if (!multiplayer.lastMove && multiplayerAnimatingCard) {
-      // Give a brief grace period for the animation to complete naturally (1 second)
-      // Then force clear to prevent getting stuck
+      // Give a brief grace period for the animation to complete naturally (1 second,
+      // or as long as the 3D table takes). Then force clear to prevent getting stuck
       const safetyTimeout = setTimeout(() => {
         setMultiplayerAnimatingCard(null);
-      }, 1000);
+      }, Math.max(1000, (turnMs('capture') ?? 0) + 500));
       return () => clearTimeout(safetyTimeout);
     }
-  }, [multiplayer.lastMove, multiplayerAnimatingCard]);
+  }, [multiplayer.lastMove, multiplayerAnimatingCard, turnMs]);
 
   // Safety: clear optimistic card hiding if server doesn't respond in time
   useEffect(() => {
@@ -2261,12 +2349,43 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Note: Scopa celebrations are now triggered in the move animation effect above
   // based on the move.isScopa flag, not by comparing scopa counts
 
+  // Sounds (and the sette bello celebration) for cards taken at the end of an online round
+  const soundTakenCards = useCallback((cards: Card[], player: PlayerId) => {
+    playSound('capture');
+    if (cards.some(c => c.suit === 'coins')) {
+      playSound('coin');
+    }
+    if (cards.some(c => c.suit === 'coins' && c.value === 7)) {
+      playSound('setteBello');
+      const playerName = player === 'human' ? multiplayer.nickname : (multiplayer.opponentNickname || t.common.opponent);
+      setSetteBelloCelebration({ show: true, player, playerName });
+      setTimeout(() => setSetteBelloCelebration(prev => ({ ...prev, show: false })), 1500);
+    }
+  }, [playSound, multiplayer.nickname, multiplayer.opponentNickname, t]);
+
+  // The 3D table stays in view, so there the round's last card is played before the leftovers go
+  const lastMove3D = useOnlineLastMove({
+    active: table3d.active,
+    state: multiplayer.gameState,
+    playerId: multiplayer.playerId,
+    roundEnd: multiplayer.roundEndData,
+    busy: !!multiplayer.lastMove || !!multiplayerAnimatingCard || table3d.waiting,
+    turnMs,
+    onLanded: ({ player, card, capturedCards }) => {
+      if (capturedCards.length > 0) soundTakenCards([card, ...capturedCards], player);
+      else playSound('play');
+    },
+  });
+
   // Handle "last capture takes remaining cards" animation at round end
   // Uses remainingTableCards from server (not local tracking) to ensure both clients see the same cards
   // IMPORTANT: Must use useLayoutEffect to set delay BEFORE render, preventing round summary flash
   const roundEndAnimationTriggeredForRound = useRef<number>(0);
   useLayoutEffect(() => {
-    if (!multiplayer.gameState) {
+    // A restart or rematch begins with round 1 again. In 3D its end needs the
+    // pause as well, or the summary covers the last move; the 2D table goes by
+    // the round number alone.
+    if (!multiplayer.gameState || (table3d.active && !multiplayer.roundEndData)) {
       roundEndAnimationTriggeredForRound.current = 0;
       return;
     }
@@ -2278,31 +2397,24 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       multiplayer.roundEndData &&
       roundEndAnimationTriggeredForRound.current !== currentRound
     ) {
-      roundEndAnimationTriggeredForRound.current = currentRound;
-      const remainingCards = multiplayer.roundEndData.remainingTableCards;
-
       // Start delay immediately to prevent showing round summary too soon
       // This runs synchronously before paint (useLayoutEffect) to avoid flash
       setMultiplayerRoundSummaryDelay(true);
+      if (lastMove3D.pending) return;
+
+      roundEndAnimationTriggeredForRound.current = currentRound;
+      const remainingCards = multiplayer.roundEndData.remainingTableCards;
+
+      // At the 3D table the opponent gets a moment to react before the summary
+      const sweepMs = turnMs('reveal') ?? 0;
+      const reactMs = turnMs('roundEnd');
 
       if (remainingCards.length > 0) {
         // There are cards to animate
         const lastCapture = multiplayer.roundEndData.lastCapture;
         const capturePlayer: PlayerId = lastCapture === multiplayer.playerId ? 'human' : 'cpu';
 
-        // Play capture sound for the remaining cards being collected
-        playSound('capture');
-        if (remainingCards.some(c => c.suit === 'coins')) {
-          playSound('coin');
-        }
-
-        // Check if 7 of coins (sette bello) is being captured with the remaining cards
-        if (remainingCards.some(c => c.suit === 'coins' && c.value === 7)) {
-          playSound('setteBello');
-          const playerName = capturePlayer === 'human' ? multiplayer.nickname : (multiplayer.opponentNickname || t.common.opponent);
-          setSetteBelloCelebration({ show: true, player: capturePlayer, playerName });
-          setTimeout(() => setSetteBelloCelebration(prev => ({ ...prev, show: false })), 1500);
-        }
+        soundTakenCards(remainingCards, capturePlayer);
 
         // Phase 1: highlight cards briefly
         setMultiplayerRoundEndAnimation({
@@ -2314,21 +2426,21 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         // Phase 2: after brief highlight, trigger exit animation by switching phase
         setTimeout(() => {
           setMultiplayerRoundEndAnimation(prev => prev ? { ...prev, phase: 'exit' } : null);
-        }, 300);
+        }, sweepMs || 300);
 
         // Clear animation and delay after exit animation completes + pause
         setTimeout(() => {
           setMultiplayerRoundEndAnimation(null);
           setMultiplayerRoundSummaryDelay(false);
-        }, 2000); // Increased from 1200ms to add ~800ms pause before summary
+        }, reactMs !== null ? sweepMs + reactMs : 2000); // Increased from 1200ms to add ~800ms pause before summary
       } else {
         // No remaining cards, just pause briefly before showing round summary
         setTimeout(() => {
           setMultiplayerRoundSummaryDelay(false);
-        }, 1200); // ~1 second pause before showing round summary
+        }, reactMs !== null ? sweepMs + reactMs : 1200); // ~1 second pause before showing round summary
       }
     }
-  }, [multiplayer.gameState, multiplayer.roundEndData, multiplayer.playerId, multiplayer.nickname, multiplayer.opponentNickname, playSound]);
+  }, [multiplayer.gameState, multiplayer.roundEndData, multiplayer.playerId, soundTakenCards, lastMove3D.pending, table3d.active, turnMs]);
 
   // Track multiplayer round history for game end screen
   const prevMultiplayerRoundNumber = useRef<number>(0);
@@ -2781,7 +2893,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Human turn auto-play in spectator mode (with animation)
   // Uses same cpuAnimationScheduled ref since only one player moves at a time
   useEffect(() => {
-    if (!isSpectatorMode || isSpectatorPaused) return;
+    if (!isSpectatorMode || isSpectatorPaused || table3d.waiting) return;
     if (state.round.currentPlayer !== 'human' || state.status !== 'playing') {
       cpuAnimationScheduled.current = false;
       return;
@@ -2889,6 +3001,16 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         }));
       }
 
+      // Switched to 3D while deciding: the move waits until the table is laid,
+      // and holds the turn, or the effect would ask for another one. (No await
+      // in 2D, where the move follows at once.)
+      const laid = whenLaid();
+      if (laid) {
+        aiRequestInFlight.current = epoch;
+        await laid;
+        if (aiRequestInFlight.current === epoch) aiRequestInFlight.current = null;
+      }
+
       // Abandon if the game was reset while deciding.
       if (gameEpoch.current !== epoch) {
         cpuAnimationScheduled.current = false;
@@ -2904,7 +3026,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       });
 
       // Phase 2: moving to table (after flip completes)
-      setTimeout(() => {
+      setTimeout(async () => {
+        // Switched to 3D since: the rest is shown there. (No await in 2D.)
+        const laid = whenLaid();
+        if (laid) await laid;
         if (gameEpoch.current !== epoch) {
           setAnimatingCard(null);
           cpuAnimationScheduled.current = false;
@@ -2913,7 +3038,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         setAnimatingCard(prev => prev ? { ...prev, phase: 'moving' } : null);
 
         // Phase 3: execute move and show capture (after card reaches table)
-        setTimeout(() => {
+        setTimeout(async () => {
+          const laid = whenLaid();
+          if (laid) await laid;
           if (gameEpoch.current !== epoch) {
             setAnimatingCard(null);
             cpuAnimationScheduled.current = false;
@@ -2935,13 +3062,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             setTimeout(() => {
               setAnimatingCard(null);
               cpuAnimationScheduled.current = false;
-            }, getAnimationDelay(900));
+            }, turnMs('capture') ?? getAnimationDelay(900));
           } else {
             setAnimatingCard(null);
             cpuAnimationScheduled.current = false;
           }
-        }, getAnimationDelay(500));
-      }, getAnimationDelay(600));  // Give more time for flip animation
+        }, turnMs('move') ?? getAnimationDelay(500));
+      }, turnMs('reveal') ?? getAnimationDelay(600));  // Give more time for flip animation
     }, delay);
 
     return () => {
@@ -2951,7 +3078,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         cpuAnimationScheduled.current = false;
       }
     };
-  }, [isSpectatorMode, isSpectatorPaused, state.round.currentPlayer, state.status, state.players.human.hand, state.round.table, spectatorAIs.player1, playCard, animatingCard, scopaCelebration.show, setteBelloCelebration.show, isDealing, getAnimationDelay, getAIPlayer, buildLLMContext, playSound]);
+  }, [isSpectatorMode, isSpectatorPaused, state.round.currentPlayer, state.status, state.players.human.hand, state.round.table, spectatorAIs.player1, playCard, animatingCard, scopaCelebration.show, setteBelloCelebration.show, isDealing, table3d.waiting, whenLaid, turnMs, getAnimationDelay, getAIPlayer, buildLLMContext, playSound]);
 
   // ============================================================================
   // MULTIPLAYER GAME RENDERING (must come before idle check)
@@ -2963,15 +3090,106 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   if (multiplayer.gameState) {
     const mpState = multiplayer.gameState;
     const isMyTurn = mpState.round.currentPlayer === multiplayer.playerId;
+    const myId = multiplayer.playerId!;
+    const oppId = myId === 'player1' ? 'player2' : 'player1';
+    const { roundEndData, gameEndData } = multiplayer;
+    const roundEndSettled = !multiplayerAnimatingCard && !multiplayerRoundEndAnimation && !multiplayerRoundSummaryDelay;
+    const turnTimer = multiplayer.turnTimerEnabled && multiplayer.turnTimerSeconds !== null && (
+      <TurnTimer
+        secondsRemaining={multiplayer.turnTimerSeconds}
+        isMyTurn={isMyTurn}
+        canForceMove={multiplayer.canForceMove}
+        onForceMove={multiplayer.forceMove}
+      />
+    );
+    // A dealing step is over (either view), as in single player
+    const advanceMultiplayerDealing = () => {
+      if (multiplayerDealMode === 'table' && multiplayerIsRoundStartDeal) {
+        // Phase 1 complete: enter pause phase (table cards appear, no animation)
+        playSound('deal');
+        setMultiplayerDealMode('pause');
+      } else if (multiplayerDealMode === 'pause' && multiplayerIsRoundStartDeal) {
+        // Pause complete: start dealing hands
+        setMultiplayerDealMode('hands');
+      } else {
+        // Hands phase complete (or mid-round deal): finish dealing
+        playSound('deal');
+        setMultiplayerIsDealing(false);
+        setMultiplayerIsRoundStartDeal(false);
+      }
+    };
+    const hideScopa = () => setScopaCelebration(prev => ({ ...prev, show: false }));
+    const hideSetteBello = () => setSetteBelloCelebration(prev => ({ ...prev, show: false }));
+    // In 3D new hands wait in the deck until the last capture is done
+    const dealHeld = multiplayerIsDealing && !multiplayerIsRoundStartDeal &&
+      (!!multiplayerAnimatingCard || scopaCelebration.show || setteBelloCelebration.show);
+
+    const roundEnd3D = lastMove3D.roundEnd;
+
+    // The keyed element is the same one behind the board and the summaries
+    const scene = table3d.active && (
+      <ScopaOnlineTable3D
+        key="table3d"
+        table3d={table3d}
+        settings={{ ...settings, animationSpeed: table3dSpeed }}
+        covered={roundEndSettled && (!!roundEndData || !!gameEndData)}
+        game={{
+          state: lastMove3D.state ?? mpState,
+          playerId: myId,
+          dealing: multiplayerIsDealing ? multiplayerDealMode : null,
+          dealHeld,
+          moving: multiplayerAnimatingCard ?? lastMove3D.moving,
+          sentCardId: multiplayerPlayedCardId,
+          selection: { card: selectedCard, targetIds: isMyTurn ? multiplayerValidCaptureTargetIds : [], chosen: selectedTableCards },
+          blocked: !!multiplayerAnimatingCard || multiplayerIsDealing || table3d.waiting,
+          leftovers: roundEnd3D && {
+            cards: roundEnd3D.remainingTableCards,
+            taker: roundEnd3D.lastCapture === myId ? 'human' : 'cpu',
+            stillLying: roundEnd3D.remainingTableCards.length > 0 && !roundEndSettled &&
+              multiplayerRoundEndAnimation?.phase !== 'exit',
+          },
+          roundScores: roundEnd3D && { human: roundEnd3D.scores[myId], cpu: roundEnd3D.scores[oppId] },
+          finalScores: gameEndData && { human: gameEndData.finalScores[myId], cpu: gameEndData.finalScores[oppId] },
+        }}
+        names={{ human: multiplayer.nickname || t.common.you, cpu: multiplayer.opponentNickname || t.common.opponent }}
+        pileStats={settings.showPileStats && multiplayer.pileStatsEnabled}
+        timer={turnTimer}
+        onOpenPile={multiplayer.pileViewEnabled ? (seat) => setMpOpenPile(seat === 'human' ? 'self' : 'opponent') : undefined}
+        move={{
+          selected: selectedCard,
+          canOnlyPlace: multiplayerCanOnlyPlace,
+          chosen: selectedTableCards,
+          isValidCapture: multiplayerIsValidCapture,
+          onPlace: executeMultiplayerPlace,
+          onCapture: executeMultiplayerCapture,
+        }}
+        handlers={{
+          onCardClick: handleMultiplayerCardClick,
+          onCardDoubleClick: handleMultiplayerCardDoubleClick,
+          onDragStart: handleCardDragStart,
+          onDrop: handleMultiplayerCardDrop,
+          onTableCardClick: handleMultiplayerTableCardClick,
+        }}
+        scopa={scopaCelebration}
+        setteBello={setteBelloCelebration}
+        onScopaShown={hideScopa}
+        onSetteBelloShown={hideSetteBello}
+        menu={{
+          onNewGame: multiplayer.requestRestart,
+          onQuitGame: handleLeaveMultiplayer,
+          onOpenRules: handleOpenRules,
+          onOpenStats: handleOpenStats,
+          onOpenSettings: handleOpenSettings,
+        }}
+      />
+    );
 
     // Multiplayer round end screen (delay while card animation and last-capture animation play)
     // Also wait for card animation to complete before showing round summary
-    if (multiplayer.roundEndData && !multiplayerAnimatingCard && !multiplayerRoundEndAnimation && !multiplayerRoundSummaryDelay) {
-      const myId = multiplayer.playerId!;
-      const oppId = myId === 'player1' ? 'player2' : 'player1';
+    if (roundEndData && roundEndSettled) {
       // Check if this is the final round (game is over after this round)
-      const isFinalRound = !!multiplayer.gameEndData;
-      const cumulative = multiplayer.roundEndData.cumulativeScores;
+      const isFinalRound = !!gameEndData;
+      const cumulative = roundEndData.cumulativeScores;
       const tiedScore =
         !isFinalRound && multiplayer.targetScore && cumulative[myId] === cumulative[oppId] && cumulative[myId] >= multiplayer.targetScore
           ? cumulative[myId]
@@ -2979,16 +3197,17 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
       return (
         <DeckProvider deck={settings.deck}>
+          {scene}
           <RoundEndScreen
             roundNumber={mpState.roundNumber}
-            humanScore={multiplayer.roundEndData.scores[myId]}
-            cpuScore={multiplayer.roundEndData.scores[oppId]}
-            cumulativeHuman={multiplayer.roundEndData.cumulativeScores[myId]}
-            cumulativeCpu={multiplayer.roundEndData.cumulativeScores[oppId]}
-            humanCaptured={multiplayer.roundEndData.capturedCards[myId]}
-            cpuCaptured={multiplayer.roundEndData.capturedCards[oppId]}
-            humanScopaCaptures={multiplayer.roundEndData.scopaCaptures[myId]}
-            cpuScopaCaptures={multiplayer.roundEndData.scopaCaptures[oppId]}
+            humanScore={roundEndData.scores[myId]}
+            cpuScore={roundEndData.scores[oppId]}
+            cumulativeHuman={roundEndData.cumulativeScores[myId]}
+            cumulativeCpu={roundEndData.cumulativeScores[oppId]}
+            humanCaptured={roundEndData.capturedCards[myId]}
+            cpuCaptured={roundEndData.capturedCards[oppId]}
+            humanScopaCaptures={roundEndData.scopaCaptures[myId]}
+            cpuScopaCaptures={roundEndData.scopaCaptures[oppId]}
             onNextRound={multiplayer.continueToNextRound}
             player1Name="You"
             player2Name={multiplayer.opponentNickname || t.common.opponent}
@@ -3005,15 +3224,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
     // Multiplayer game end screen (only show if round summary has been dismissed)
     // Wait for all animations and round summary to complete first
-    if (multiplayer.gameEndData && !multiplayer.roundEndData && !multiplayerAnimatingCard && !multiplayerRoundEndAnimation && !multiplayerRoundSummaryDelay) {
-      const myId = multiplayer.playerId!;
-      const oppId = myId === 'player1' ? 'player2' : 'player1';
-
+    if (gameEndData && !roundEndData && roundEndSettled) {
       return (
         <DeckProvider deck={settings.deck}>
+          {scene}
           <GameEndScreen
-            humanScore={multiplayer.gameEndData.finalScores[myId]}
-            cpuScore={multiplayer.gameEndData.finalScores[oppId]}
+            humanScore={gameEndData.finalScores[myId]}
+            cpuScore={gameEndData.finalScores[oppId]}
             roundsPlayed={mpState.roundNumber}
             onPlayAgain={multiplayer.requestNewGame}
             player1Name="You"
@@ -3031,6 +3248,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // Multiplayer playing state - render game board
     return (
       <DeckProvider deck={settings.deck}>
+        {scene}
+        <Table3DNotice table3d={table3d} />
         {/* Opponent disconnected overlay */}
         {!multiplayer.isOpponentConnected && (
           <OpponentDisconnected
@@ -3049,7 +3268,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           />
         )}
 
-        <GameLayout
+        {!table3d.active && <GameLayout
           scoreBoard={
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
               <ScoreBoard
@@ -3070,6 +3289,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
                 onRequestRestart={multiplayer.requestRestart}
                 onQuitGame={handleLeaveMultiplayer}
                 isMultiplayer
+                onChangeView={table3d.choose}
               />
             </div>
           }
@@ -3182,7 +3402,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onCardClick={handleMultiplayerCardClick}
               onCardDoubleClick={handleMultiplayerCardDoubleClick}
               onCardDragStart={handleCardDragStart}
-              onCardDragEnd={handleMultiplayerDragEnd}
+              onCardDragEnd={(card, info) => handleMultiplayerCardDrop(card, endedOverTable(info))}
               selectedCardId={selectedCard?.id}
               disabled={!isMyTurn || !!multiplayerAnimatingCard || multiplayerIsDealing}
             />
@@ -3190,14 +3410,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           controls={
             <div className="control-panel" style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '180px', marginLeft: '16px' }}>
               {/* Turn timer */}
-              {multiplayer.turnTimerEnabled && multiplayer.turnTimerSeconds !== null && (
-                <TurnTimer
-                  secondsRemaining={multiplayer.turnTimerSeconds}
-                  isMyTurn={isMyTurn}
-                  canForceMove={multiplayer.canForceMove}
-                  onForceMove={multiplayer.forceMove}
-                />
-              )}
+              {turnTimer}
 
               <span style={{ fontSize: 'calc(14px * var(--font-scale, 1))', color: 'var(--color-text-primary)' }}>
                 {isMyTurn ? t.game.yourTurn : t.game.turnOf(multiplayer.opponentNickname || t.common.opponent)}
@@ -3248,7 +3461,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               </div>
             </div>
           }
-        />
+        />}
         <SettingsModal
           isOpen={showSettings}
           onClose={() => setShowSettings(false)}
@@ -3256,6 +3469,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onUpdateSetting={updateSetting}
           onResetSettings={resetSettings}
           onSwitchGame={switchGameProp}
+          shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
         {switchGameDialog}
@@ -3271,54 +3485,47 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onSelectCapture={handleMultiplayerCaptureChoice}
           onCancel={handleCancelCaptureChoice}
         />
-        {/* Scopa celebration overlay */}
-        <ScopaCelebration
-          show={scopaCelebration.show}
-          player={scopaCelebration.player}
-          playerName={scopaCelebration.playerName}
-          onComplete={() => {
-            setScopaCelebration(prev => ({ ...prev, show: false }));
-          }}
-        />
-        {/* Sette Bello celebration overlay */}
-        <SetteBelloCelebration
-          show={setteBelloCelebration.show}
-          player={setteBelloCelebration.player}
-          playerName={setteBelloCelebration.playerName}
-          onComplete={() => {
-            setSetteBelloCelebration(prev => ({ ...prev, show: false }));
-          }}
-        />
-        {/* Card animation overlay for multiplayer */}
-        <CpuCardAnimation
-          card={multiplayerAnimatingCard?.card ?? null}
-          phase={multiplayerAnimatingCard?.phase ?? null}
-          capturedCardIds={multiplayerAnimatingCard?.capturedCards.map(c => c.id) ?? []}
-          player={multiplayerAnimatingCard?.player}
-          skipFlip={multiplayerAnimatingCard?.player === 'human'}
-        />
-        {/* Dealing animation for multiplayer */}
-        <DealingAnimation
-          isDealing={multiplayerIsDealing}
-          startPlayer={mpState.round.dealer === multiplayer.playerId ? 'cpu' : 'human'}
-          deckPosition={deckSide(mpState.round.dealer === multiplayer.playerId, tightLeftColumn)}
-          dealMode={multiplayerDealMode}
-          onComplete={() => {
-            if (multiplayerDealMode === 'table' && multiplayerIsRoundStartDeal) {
-              // Phase 1 complete: enter pause phase (table cards appear, no animation)
-              playSound('deal');
-              setMultiplayerDealMode('pause');
-            } else if (multiplayerDealMode === 'pause' && multiplayerIsRoundStartDeal) {
-              // Pause complete: start dealing hands
-              setMultiplayerDealMode('hands');
-            } else {
-              // Hands phase complete (or mid-round deal): finish dealing
-              playSound('deal');
-              setMultiplayerIsDealing(false);
-              setMultiplayerIsRoundStartDeal(false);
-            }
-          }}
-        />
+        {table3d.active ? (
+          <DealingTimer
+            stage={multiplayerIsDealing ? multiplayerDealMode : null}
+            held={table3d.waiting || dealHeld}
+            turnMs={turnMs}
+            onComplete={advanceMultiplayerDealing}
+          />
+        ) : (
+          <>
+            {/* Scopa celebration overlay */}
+            <ScopaCelebration
+              show={scopaCelebration.show}
+              player={scopaCelebration.player}
+              playerName={scopaCelebration.playerName}
+              onComplete={hideScopa}
+            />
+            {/* Sette Bello celebration overlay */}
+            <SetteBelloCelebration
+              show={setteBelloCelebration.show}
+              player={setteBelloCelebration.player}
+              playerName={setteBelloCelebration.playerName}
+              onComplete={hideSetteBello}
+            />
+            {/* Card animation overlay for multiplayer */}
+            <CpuCardAnimation
+              card={multiplayerAnimatingCard?.card ?? null}
+              phase={multiplayerAnimatingCard?.phase ?? null}
+              capturedCardIds={multiplayerAnimatingCard?.capturedCards.map(c => c.id) ?? []}
+              player={multiplayerAnimatingCard?.player}
+              skipFlip={multiplayerAnimatingCard?.player === 'human'}
+            />
+            {/* Dealing animation for multiplayer */}
+            <DealingAnimation
+              isDealing={multiplayerIsDealing}
+              startPlayer={mpState.round.dealer === multiplayer.playerId ? 'cpu' : 'human'}
+              deckPosition={deckSide(mpState.round.dealer === multiplayer.playerId, tightLeftColumn)}
+              dealMode={multiplayerDealMode}
+              onComplete={advanceMultiplayerDealing}
+            />
+          </>
+        )}
         {/* Modals available in multiplayer */}
         <SettingsModal
           isOpen={showSettings}
@@ -3327,6 +3534,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onUpdateSetting={updateSetting}
           onResetSettings={resetSettings}
           onSwitchGame={switchGameProp}
+          shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
         {switchGameDialog}
@@ -3506,6 +3714,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onOpenSettings={() => setShowSettings(true)}
           onOpenRules={() => setShowRules(true)}
           onSwitchGame={switchGameProp}
+          tableView={settings.tableView}
+          onChangeTableView={table3d.choose}
           aiAvailability={{
             geminiFree: !!import.meta.env.VITE_PROXY_URL,
             gemini: (!!settings.geminiApiKey && settings.geminiKeyValid) || !!import.meta.env.VITE_GEMINI_API_KEY,
@@ -3522,6 +3732,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onUpdateSetting={updateSetting}
           onResetSettings={resetSettings}
           onSwitchGame={switchGameProp}
+          shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
         {switchGameDialog}
@@ -3538,10 +3749,165 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // SINGLE PLAYER / SPECTATOR GAME RENDERING
   // ============================================================================
 
+  const showsRoundSummary = activeState.status === 'roundEnd' && !!activeState.lastRoundScores;
+  const isHumanTurn = activeState.round.currentPlayer === 'human';
+  const isPaused = useWorkerMode ? workerIsPaused : isSpectatorPaused;
+  const togglePause = () => {
+    if (!useWorkerMode) {
+      setIsSpectatorPaused(prev => !prev);
+    } else if (workerIsPaused) {
+      resumeSimulation();
+    } else {
+      pauseSimulation();
+    }
+  };
+  const toggleSpectatorHand = (seat: PlayerId) => setSpectatorHandsVisible(prev => ({ ...prev, [seat]: !prev[seat] }));
+  // onComplete of the celebrations: the exit animation is over, unblock input
+  const endScopaCelebration = () => {
+    setScopaCelebration(prev => ({ ...prev, show: false }));
+    setCelebrationActive(false);
+  };
+  const endSetteBelloCelebration = () => {
+    setSetteBelloCelebration(prev => ({ ...prev, show: false }));
+    setCelebrationActive(false);
+  };
+
+  // Token badge and thought bubble of a language model, for either view of
+  // the table. `opens`: which way the badge's popup goes.
+  const modelBadge = (seat: PlayerId, opens: 'top' | 'bottom') => {
+    const isCpu = seat === 'cpu';
+    const aiType = !isCpu ? (isSpectatorMode ? spectatorAIs.player1 : null) : isSpectatorMode ? spectatorAIs.player2 : settings.cpuAI;
+    if (!aiType || !isLLMAI(aiType)) return null;
+    const countsTokens = hasTokenAccounting(aiType);
+    const model = isCpu ? (isSpectatorMode ? spectatorModels.player2 : getModelForAI(settings.cpuAI)) : spectatorModels.player1;
+    // Hovering previews the reasoning where the viewer may see the hand
+    const previews = isSpectatorMode && spectatorHandsVisible[seat];
+    return (
+      <div style={{ position: 'relative' }}>
+        {countsTokens && (
+          <TokenStatsDisplay
+            stats={!isCpu ? player1TokenStats : isSpectatorMode ? player2TokenStats : tokenStats}
+            delta={!isCpu ? player1TokenDelta : isSpectatorMode ? player2TokenDelta : tokenDelta}
+            show
+            mode="game"
+            position={opens}
+            modelName={model}
+            error={isCpu ? player2ApiError : player1ApiError}
+            onDismissError={() => (isCpu ? setPlayer2ApiError : setPlayer1ApiError)(null)}
+          />
+        )}
+        <ThinkingBubble
+          show
+          hasReasoning={!!lastMoveData[seat]}
+          fallback={lastMoveData[seat]?.fallback}
+          position={opens === 'top' ? 'bottom' : 'top'}
+          align={countsTokens ? 'center' : isCpu ? 'end' : 'start'}
+          onClick={() => {
+            if (lastMoveData[seat]) {
+              setReasoningModal({ isOpen: true, player: seat, locked: true });
+              if (isSpectatorMode) {
+                setIsSpectatorPaused(true);
+              }
+            }
+          }}
+          onHoverStart={previews ? () => {
+            if (lastMoveData[seat] && !reasoningModal.locked) {
+              setReasoningModal({ isOpen: true, player: seat, locked: false });
+            }
+          } : undefined}
+          onHoverEnd={previews ? () => {
+            if (!reasoningModal.locked) {
+              setReasoningModal({ isOpen: false, player: null, locked: false });
+            }
+          } : undefined}
+        />
+      </div>
+    );
+  };
+
+  const winOddsPanel = winOddsActive && (
+    <WinOddsPanel
+      // Last computed odds, retained while the opponent is thinking
+      // or their card is animating — so the panel doesn't blink off
+      // between turns.
+      odds={displayedWinOdds}
+      // Surface a 'simulating…' state when we have nothing to show
+      // yet (very first deal, before the first estimate arrives) so
+      // the panel is visible from the start.
+      computing={winOddsComputing || (!displayedWinOdds && !!winOddsView)}
+      metric="diff"
+      caption={t.winOddsPanel.expertCaption('Expert')}
+    />
+  );
+
+  const dealing = !useWorkerMode && isDealing ? dealMode : null;
+  // In 3D new hands wait in the deck until the last capture is done
+  const dealHeld = isDealing && !isRoundStartDeal && (!!animatingCard || celebrationActive);
+
+  // The keyed element is the same one behind the board and the summaries, so
+  // the 3D scene lives on from round to round
+  const scene = table3d.active && (
+    <ScopaTable3D
+      key="table3d"
+      table3d={table3d}
+      settings={settings}
+      covered={showsRoundSummary || activeState.status === 'gameEnd'}
+      game={{
+        state: activeState,
+        dealing,
+        dealHeld,
+        moving: animatingCard,
+        selection: { card: selectedCard, targetIds: validCaptureTargetIds, chosen: selectedTableCards },
+        blocked: isAnimationBlocking,
+        watching: isSpectatorMode ? spectatorHandsVisible : null,
+        botsRunning: !(isSpectatorMode && isPaused),
+        leftoversLying: state.status === 'roundEnd' && !state.lastRoundScores && !leftoversSwept,
+      }}
+      bots={{
+        human: isSpectatorMode ? { aiType: spectatorAIs.player1, model: spectatorModels.player1 } : null,
+        cpu: isSpectatorMode
+          ? { aiType: spectatorAIs.player2, model: spectatorModels.player2 }
+          : { aiType: settings.cpuAI, model: getModelForAI(settings.cpuAI) },
+      }}
+      badges={{ human: modelBadge('human', 'bottom'), cpu: modelBadge('cpu', 'bottom') }}
+      odds={winOddsPanel}
+      cardNotes={winOddsHandAnnotations}
+      watch={isSpectatorMode ? { paused: isPaused, onTogglePause: togglePause } : null}
+      onToggleHand={toggleSpectatorHand}
+      onOpenPile={() => setShowCapturedCards(true)}
+      move={{
+        selected: selectedCard,
+        canOnlyPlace,
+        chosen: selectedTableCards,
+        isValidCapture,
+        onPlace: executePlace,
+        onCapture: executeCapture,
+      }}
+      handlers={{
+        onCardClick: handleHandCardClick,
+        onCardDoubleClick: handleHandCardDoubleClick,
+        onDragStart: handleCardDragStart,
+        onDrop: handleCardDrop,
+        onTableCardClick: handleTableCardClick,
+      }}
+      scopa={scopaCelebration}
+      setteBello={setteBelloCelebration}
+      onScopaShown={endScopaCelebration}
+      onSetteBelloShown={endSetteBelloCelebration}
+      menu={{
+        onNewGame: handleNewGame,
+        onOpenRules: handleOpenRules,
+        onOpenStats: handleOpenStats,
+        onOpenSettings: handleOpenSettings,
+      }}
+    />
+  );
+
   // Round end screen (wait for scores to be calculated)
   if (activeState.status === 'roundEnd' && activeState.lastRoundScores) {
     return (
       <DeckProvider deck={settings.deck}>
+        {scene}
         <RoundEndScreen
           roundNumber={activeState.roundNumber}
           humanScore={activeState.lastRoundScores.human}
@@ -3580,6 +3946,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   if (activeState.status === 'gameEnd') {
     return (
       <DeckProvider deck={settings.deck}>
+        {scene}
         <GameEndScreen
           humanScore={activeState.scores.human}
           cpuScore={activeState.scores.cpu}
@@ -3602,57 +3969,43 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     );
   }
 
-  const isHumanTurn = activeState.round.currentPlayer === 'human';
-
   return (
     <DeckProvider deck={settings.deck}>
-      <ScopaCelebration
-        show={scopaCelebration.show}
-        player={scopaCelebration.player}
-        playerName={scopaCelebration.playerName}
-        onComplete={() => {
-          setScopaCelebration(prev => ({ ...prev, show: false }));
-          setCelebrationActive(false); // Unblock input after exit animation completes
-        }}
-      />
-      <SetteBelloCelebration
-        show={setteBelloCelebration.show}
-        player={setteBelloCelebration.player}
-        playerName={setteBelloCelebration.playerName}
-        onComplete={() => {
-          setSetteBelloCelebration(prev => ({ ...prev, show: false }));
-          setCelebrationActive(false); // Unblock input after exit animation completes
-        }}
-      />
-      <CpuCardAnimation
-        card={animatingCard?.card ?? null}
-        phase={animatingCard?.phase ?? null}
-        capturedCardIds={animatingCard?.capturedCards.map(c => c.id) ?? []}
-        player={animatingCard?.player}
-        skipFlip={isSpectatorMode && animatingCard?.player ? spectatorHandsVisible[animatingCard.player] : false}
-      />
-      <DealingAnimation
-        isDealing={isDealing}
-        startPlayer={state.round.dealer === 'cpu' ? 'human' : 'cpu'}
-        deckPosition={deckSide(state.round.dealer === 'human', tightLeftColumn)}
-        dealMode={dealMode}
-        instant={isInstantMode}
-        onComplete={() => {
-          if (dealMode === 'table' && isRoundStartDeal) {
-            // Phase 1 complete: enter pause phase (table cards appear, no animation)
-            playSound('deal'); // Play deal sound for table cards
-            setDealMode('pause');
-          } else if (dealMode === 'pause' && isRoundStartDeal) {
-            // Pause complete: start dealing hands
-            setDealMode('hands');
-          } else {
-            // Hands phase complete (or mid-round deal): finish dealing
-            playSound('deal'); // Play deal sound for hand cards
-            setIsDealing(false);
-            setIsRoundStartDeal(false);
-          }
-        }}
-      />
+      {scene}
+      <Table3DNotice table3d={table3d} />
+      {table3d.active ? (
+        <DealingTimer stage={dealing} held={table3d.waiting || dealHeld} turnMs={turnMs} onComplete={advanceDealing} />
+      ) : (
+        <>
+          <ScopaCelebration
+            show={scopaCelebration.show}
+            player={scopaCelebration.player}
+            playerName={scopaCelebration.playerName}
+            onComplete={endScopaCelebration}
+          />
+          <SetteBelloCelebration
+            show={setteBelloCelebration.show}
+            player={setteBelloCelebration.player}
+            playerName={setteBelloCelebration.playerName}
+            onComplete={endSetteBelloCelebration}
+          />
+          <CpuCardAnimation
+            card={animatingCard?.card ?? null}
+            phase={animatingCard?.phase ?? null}
+            capturedCardIds={animatingCard?.capturedCards.map(c => c.id) ?? []}
+            player={animatingCard?.player}
+            skipFlip={isSpectatorMode && animatingCard?.player ? spectatorHandsVisible[animatingCard.player] : false}
+          />
+          <DealingAnimation
+            isDealing={isDealing}
+            startPlayer={state.round.dealer === 'cpu' ? 'human' : 'cpu'}
+            deckPosition={deckSide(state.round.dealer === 'human', tightLeftColumn)}
+            dealMode={dealMode}
+            instant={isInstantMode}
+            onComplete={advanceDealing}
+          />
+        </>
+      )}
       <SettingsModal
         isOpen={showSettings}
         onClose={() => setShowSettings(false)}
@@ -3660,6 +4013,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         onUpdateSetting={updateSetting}
         onResetSettings={resetSettings}
         onSwitchGame={switchGameProp}
+        shows3D={table3d.active}
         openrouterLogin={openrouterLogin}
       />
       {switchGameDialog}
@@ -3708,7 +4062,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         onConfirm={confirmAndStartNewGame}
         onCancel={() => setConfirmNewGame(false)}
       />
-      <GameLayout
+      {!table3d.active && <GameLayout
         scoreBoard={
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
             <ScoreBoard
@@ -3728,6 +4082,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onOpenSettings={handleOpenSettings}
               onOpenStats={handleOpenStats}
               onOpenRules={handleOpenRules}
+              onChangeView={table3d.choose}
             />
           </div>
         }
@@ -3743,7 +4098,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             }
             isHuman={false}
             showFaceUp={isSpectatorMode && spectatorHandsVisible.cpu}
-            onHandClick={isSpectatorMode ? () => setSpectatorHandsVisible(prev => ({ ...prev, cpu: !prev.cpu })) : undefined}
+            onHandClick={isSpectatorMode ? () => toggleSpectatorHand('cpu') : undefined}
           />
         }
         cpuPile={
@@ -3756,46 +4111,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               aiModel={isSpectatorMode ? spectatorModels.player2 : getModelForAI(settings.cpuAI)}
               showStats={settings.showPileStats}
             />
-            {((isSpectatorMode && isLLMAI(spectatorAIs.player2)) || (!isSpectatorMode && isLLMAI(settings.cpuAI))) && (
-              <div style={{ position: 'relative' }}>
-                {hasTokenAccounting(isSpectatorMode ? spectatorAIs.player2 : settings.cpuAI) && (
-                  <TokenStatsDisplay
-                    stats={isSpectatorMode ? player2TokenStats : tokenStats}
-                    delta={isSpectatorMode ? player2TokenDelta : tokenDelta}
-                    show
-                    mode="game"
-                    position="bottom"
-                    modelName={isSpectatorMode ? spectatorModels.player2 : getModelForAI(settings.cpuAI)}
-                    error={player2ApiError}
-                    onDismissError={() => setPlayer2ApiError(null)}
-                  />
-                )}
-                <ThinkingBubble
-                  show
-                  hasReasoning={!!lastMoveData.cpu}
-                  fallback={lastMoveData.cpu?.fallback}
-                  align={hasTokenAccounting(isSpectatorMode ? spectatorAIs.player2 : settings.cpuAI) ? 'center' : 'end'}
-                  onClick={() => {
-                    if (lastMoveData.cpu) {
-                      setReasoningModal({ isOpen: true, player: 'cpu', locked: true });
-                      if (isSpectatorMode) {
-                        setIsSpectatorPaused(true);
-                      }
-                    }
-                  }}
-                  onHoverStart={(isSpectatorMode && spectatorHandsVisible.cpu) ? () => {
-                    if (lastMoveData.cpu && !reasoningModal.locked) {
-                      setReasoningModal({ isOpen: true, player: 'cpu', locked: false });
-                    }
-                  } : undefined}
-                  onHoverEnd={(isSpectatorMode && spectatorHandsVisible.cpu) ? () => {
-                    if (!reasoningModal.locked) {
-                      setReasoningModal({ isOpen: false, player: null, locked: false });
-                    }
-                  } : undefined}
-                />
-              </div>
-            )}
+            {modelBadge('cpu', 'bottom')}
           </div>
         }
         tableCards={
@@ -3817,45 +4133,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         }
         humanPile={
           <div className="bottom-seat-pile" style={{ display: 'flex', alignItems: 'flex-end', gap: hasTokenAccounting(spectatorAIs.player1) ? '12px' : 0 }}>
-            {isSpectatorMode && isLLMAI(spectatorAIs.player1) && (
-              <div style={{ position: 'relative' }}>
-                {hasTokenAccounting(spectatorAIs.player1) && (
-                  <TokenStatsDisplay
-                    stats={player1TokenStats}
-                    delta={player1TokenDelta}
-                    show
-                    mode="game"
-                    position="top"
-                    modelName={spectatorModels.player1}
-                    error={player1ApiError}
-                    onDismissError={() => setPlayer1ApiError(null)}
-                  />
-                )}
-                <ThinkingBubble
-                  show
-                  hasReasoning={!!lastMoveData.human}
-                  fallback={lastMoveData.human?.fallback}
-                  position="bottom"
-                  align={hasTokenAccounting(spectatorAIs.player1) ? 'center' : 'start'}
-                  onClick={() => {
-                    if (lastMoveData.human) {
-                      setReasoningModal({ isOpen: true, player: 'human', locked: true });
-                      setIsSpectatorPaused(true);
-                    }
-                  }}
-                  onHoverStart={spectatorHandsVisible.human ? () => {
-                    if (lastMoveData.human && !reasoningModal.locked) {
-                      setReasoningModal({ isOpen: true, player: 'human', locked: false });
-                    }
-                  } : undefined}
-                  onHoverEnd={spectatorHandsVisible.human ? () => {
-                    if (!reasoningModal.locked) {
-                      setReasoningModal({ isOpen: false, player: null, locked: false });
-                    }
-                  } : undefined}
-                />
-              </div>
-            )}
+            {modelBadge('human', 'top')}
             <CapturedPile
               cards={activeState.players.human.captured}
               scopaCount={activeState.players.human.scopaCount}
@@ -3881,33 +4159,20 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             onCardClick={isSpectatorMode ? undefined : handleHandCardClick}
             onCardDoubleClick={isSpectatorMode ? undefined : handleHandCardDoubleClick}
             onCardDragStart={isSpectatorMode ? undefined : handleCardDragStart}
-            onCardDragEnd={isSpectatorMode ? undefined : handleCardDragEnd}
+            onCardDragEnd={isSpectatorMode ? undefined : (card, info) => handleCardDrop(card, endedOverTable(info))}
             selectedCardId={isSpectatorMode ? undefined : selectedCard?.id}
             disabled={isSpectatorMode || !isHumanTurn || isAnimationBlocking}
             showFaceUp={isSpectatorMode && spectatorHandsVisible.human}
-            onHandClick={isSpectatorMode ? () => setSpectatorHandsVisible(prev => ({ ...prev, human: !prev.human })) : undefined}
+            onHandClick={isSpectatorMode ? () => toggleSpectatorHand('human') : undefined}
             cardAnnotations={winOddsHandAnnotations}
           />
         }
-        belowHand={winOddsActive && (
-          <WinOddsPanel
-            // Last computed odds, retained while the opponent is thinking
-            // or their card is animating — so the panel doesn't blink off
-            // between turns.
-            odds={displayedWinOdds}
-            // Surface a 'simulating…' state when we have nothing to show
-            // yet (very first deal, before the first estimate arrives) so
-            // the panel is visible from the start.
-            computing={winOddsComputing || (!displayedWinOdds && !!winOddsView)}
-            metric="diff"
-            caption={t.winOddsPanel.expertCaption('Expert')}
-          />
-        )}
+        belowHand={winOddsPanel}
         controls={
           <div className="control-panel" style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '180px', marginLeft: '16px' }}>
             <span style={{ fontSize: 'calc(14px * var(--font-scale, 1))', color: 'var(--color-text-primary)' }}>
               {isSpectatorMode
-                ? `${t.game.turnOf(aiLabel(getAIForPlayer(activeState.round.currentPlayer), activeState.round.currentPlayer === 'human' ? spectatorModels.player1 : spectatorModels.player2))}${(useWorkerMode ? workerIsPaused : isSpectatorPaused) ? t.game.pausedSuffix : ''}`
+                ? `${t.game.turnOf(aiLabel(getAIForPlayer(activeState.round.currentPlayer), activeState.round.currentPlayer === 'human' ? spectatorModels.player1 : spectatorModels.player2))}${isPaused ? t.game.pausedSuffix : ''}`
                 : isHumanTurn ? t.game.yourTurn : t.game.thinking(aiLabel(settings.cpuAI))}
             </span>
 
@@ -3916,29 +4181,18 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               {/* Spectator mode pause/play controls */}
               {isSpectatorMode && (
                 <button
-                  onClick={() => {
-                    if (useWorkerMode) {
-                      // Toggle worker pause state
-                      if (workerIsPaused) {
-                        resumeSimulation();
-                      } else {
-                        pauseSimulation();
-                      }
-                    } else {
-                      setIsSpectatorPaused(prev => !prev);
-                    }
-                  }}
+                  onClick={togglePause}
                   style={{
                     padding: '8px 16px',
                     fontSize: 'calc(14px * var(--font-scale, 1))',
-                    background: (useWorkerMode ? workerIsPaused : isSpectatorPaused) ? 'var(--color-accent)' : 'rgba(255,255,255,0.1)',
-                    color: (useWorkerMode ? workerIsPaused : isSpectatorPaused) ? '#000' : 'var(--color-text-primary)',
-                    border: (useWorkerMode ? workerIsPaused : isSpectatorPaused) ? 'none' : '1px solid rgba(255,255,255,0.2)',
+                    background: isPaused ? 'var(--color-accent)' : 'rgba(255,255,255,0.1)',
+                    color: isPaused ? '#000' : 'var(--color-text-primary)',
+                    border: isPaused ? 'none' : '1px solid rgba(255,255,255,0.2)',
                     borderRadius: '6px',
                     cursor: 'pointer',
                   }}
                 >
-                  {(useWorkerMode ? workerIsPaused : isSpectatorPaused) ? `▶ ${t.game.resume}` : `⏸ ${t.game.pause}`}
+                  {isPaused ? `▶ ${t.game.resume}` : `⏸ ${t.game.pause}`}
                 </button>
               )}
 
@@ -3987,7 +4241,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             </div>
           </div>
         }
-      />
+      />}
     </DeckProvider>
   );
 }

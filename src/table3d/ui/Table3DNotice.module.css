@@ -1,0 +1,37 @@
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: calc(14px + var(--safe-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: max-content;
+  max-width: min(92vw, 34rem);
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  border: 1px solid rgba(232, 200, 140, 0.35);
+  border-radius: 12px;
+  background: rgba(24, 15, 11, 0.94);
+  color: #f6ead2;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+.notice button {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.notice button:hover {
+  background: rgba(255, 255, 255, 0.12);
+}

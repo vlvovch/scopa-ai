@@ -7,6 +7,17 @@ import { storage } from '../platform/storage';
 export type DeckType = 'napoletane' | 'siciliane' | 'sarde' | 'piacentine' | 'bergamasche' | 'romagnole';
 export type TableStyle = 'green' | 'tablecloth';
 export type AnimationSpeed = 'instant' | 'fast' | 'normal' | 'slow';
+/** '2d' = the classic table; '3d' = the opponent across a real table (src/table3d/). */
+export type TableView = '2d' | '3d';
+/** Rendering effort of the 3D table; 'auto' follows the device. */
+export type View3dQuality = 'auto' | 'low' | 'medium' | 'high';
+
+/** The cloth on the 3D table; 'place' = the one that belongs to the place. */
+export type TableCloth = 'place' | 'green' | 'wine' | 'night' | 'redCheck' | 'blueCheck' | 'lemon';
+
+export const TABLE_VIEWS: readonly TableView[] = ['2d', '3d'];
+export const TABLE_CLOTHS: readonly TableCloth[] = ['place', 'green', 'wine', 'night', 'redCheck', 'blueCheck', 'lemon'];
+export const VIEW_3D_QUALITIES: readonly View3dQuality[] = ['auto', 'low', 'medium', 'high'];
 
 /** Multiplier applied to all timer-driven animation durations.
  *  'instant' collapses everything to a tiny delay; 'normal' is baseline. */
@@ -34,6 +45,12 @@ export interface GameSettings {
   deck: DeckType;
   /** Table background style */
   tableStyle: TableStyle;
+  /** Which way to look at the table (both games) */
+  tableView: TableView;
+  /** Rendering quality of the 3D table */
+  view3dQuality: View3dQuality;
+  /** The cloth on the 3D table (tableStyle belongs to the classic one) */
+  tableCloth: TableCloth;
   /** Gemini model to use (when cpuAI is 'gemini' or 'gemini-singleturn') */
   geminiModel: string;
   /** OpenAI model to use (when cpuAI is 'openai' or 'openai-singleturn') */
@@ -109,6 +126,9 @@ const DEFAULT_SETTINGS: GameSettings = {
   briscolaCpuBot: 'heuristic',
   deck: 'napoletane',
   tableStyle: 'green',
+  tableView: '2d',
+  view3dQuality: 'auto',
+  tableCloth: 'place',
   // Balanced defaults (2026-09): the newest Flash, OpenAI's small 5.6 model,
   // Sonnet 5, and the same OpenAI model through OpenRouter. Cheap and quick
   // enough for a whole game; the pickers offer the stronger ones.
@@ -164,8 +184,19 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
       if (typeof saved === 'string' && FORMER_DEFAULT_MODELS[key][saved]) merged[key] = FORMER_DEFAULT_MODELS[key][saved];
     }
   }
+  // A value this version does not know (written by a later one, or damaged)
+  // must not leave the game without a table to draw.
+  if (!TABLE_VIEWS.includes(merged.tableView)) merged.tableView = DEFAULT_SETTINGS.tableView;
+  if (!VIEW_3D_QUALITIES.includes(merged.view3dQuality)) merged.view3dQuality = DEFAULT_SETTINGS.view3dQuality;
+  if (!TABLE_CLOTHS.includes(merged.tableCloth)) merged.tableCloth = DEFAULT_SETTINGS.tableCloth;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
+}
+
+/** The view asked for by `?table=3d` / `?table=2d`, or null. Exported for tests. */
+export function tableViewFromSearch(search: string): TableView | null {
+  const asked = new URLSearchParams(search).get('table')?.toLowerCase();
+  return TABLE_VIEWS.find((view) => view === asked) ?? null;
 }
 
 function loadSettings(): GameSettings {
@@ -284,8 +315,25 @@ function saveSettings(settings: GameSettings): void {
   }
 }
 
+// Read when the page loads: the shell cleans the address bar before a lazily
+// loaded game gets to look at it. Used once, by the first game that mounts.
+let askedTableView = typeof window === 'undefined' ? null : tableViewFromSearch(window.location.search);
+
 export function useSettings() {
-  const [settings, setSettings] = useState<GameSettings>(loadSettings);
+  const [settings, setSettings] = useState<GameSettings>(() => {
+    const loaded = loadSettings();
+    return askedTableView ? { ...loaded, tableView: askedTableView } : loaded;
+  });
+
+  // A `?table=` link chooses the view once: the choice is saved like any
+  // other, and the parameter goes, so a later choice survives a reload.
+  useEffect(() => {
+    askedTableView = null;
+    if (tableViewFromSearch(window.location.search) === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('table');
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
 
   // Save to localStorage whenever settings change
   useEffect(() => {
