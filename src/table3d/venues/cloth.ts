@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshPhysicalMaterial,
   Vector2,
+  type Object3D,
   type Texture,
   type WebGLRenderer,
 } from 'three';
@@ -21,6 +22,8 @@ export interface TableOptions {
   quality: QualityLevel;
   cloth: ClothId;
   renderer: WebGLRenderer;
+  /** Makes ready what is about to be laid on the table. */
+  prepare?(object: Object3D): Promise<void>;
 }
 
 /** Everything that changes when another cloth is chosen. */

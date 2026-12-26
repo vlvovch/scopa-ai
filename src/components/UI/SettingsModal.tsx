@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { keepOnMainThread } from './mainThreadMotion';
-import { TABLE_CLOTHS, VIEW_3D_QUALITIES, type GameSettings, type DeckType, type TableStyle, type TableView } from '../../hooks/useSettings';
+import { OPPONENT_VOICES, TABLE_CLOTHS, VIEW_3D_QUALITIES, type GameSettings, type DeckType, type TableStyle, type TableView } from '../../hooks/useSettings';
 import { validateGeminiKey, validateOpenAIKey, validateClaudeKey, validateOpenRouterKey, type ValidationStatus } from '../../ai/validateApiKey';
 import { assetUrl } from '../../assetUrl';
 import { clearApiKeyCaches } from '../../ai/apiKeyCaches';
@@ -145,15 +145,17 @@ export function SettingsModal({
   const [claudeStatus, setClaudeStatus] = useState<ValidationStatus>('idle');
   const [openrouterStatus, setOpenrouterStatus] = useState<ValidationStatus>('idle');
 
-  // The table's row above the choice of the view is higher in 3D: scroll by
+  // Some switches change the height of what is above them: the table's row is
+  // higher in 3D, and the voices get a hint while the sound is off. Scroll by
   // as much, so that the switch stays under the finger.
   const viewRow = useRef<HTMLDivElement>(null);
-  const chooseView = (view: TableView) => {
-    const row = viewRow.current!;
+  const soundRow = useRef<HTMLDivElement>(null);
+  const keepInPlace = (row: HTMLDivElement, change: () => void) => {
     const { top } = row.getBoundingClientRect();
-    flushSync(() => onUpdateSetting('tableView', view));
+    flushSync(change);
     row.parentElement!.scrollTop += row.getBoundingClientRect().top - top;
   };
+  const chooseView = (view: TableView) => keepInPlace(viewRow.current!, () => onUpdateSetting('tableView', view));
 
   // Validate API key and save validity status to settings
   const validateKey = useCallback(async (
@@ -519,7 +521,7 @@ export function SettingsModal({
               </div>
               {settings.tableView === '3d' && (
                 <>
-                  <div className={`${styles.toggleRow} ${styles.qualityRow}`}>
+                  <div className={`${styles.toggleRow} ${styles.choiceRow}`}>
                     <span className={styles.toggleLabel}>{t.table3d.quality}</span>
                     <div className={styles.compactOptions}>
                       {VIEW_3D_QUALITIES.map((quality) => (
@@ -534,6 +536,23 @@ export function SettingsModal({
                     </div>
                   </div>
                   <p className={styles.settingHint}>{t.table3d.qualityHint}</p>
+                  <div className={`${styles.toggleRow} ${styles.choiceRow}`}>
+                    <span className={styles.toggleLabel}>{t.table3d.voices}</span>
+                    <div role="group" aria-label={t.table3d.voices} className={styles.compactOptions}>
+                      {OPPONENT_VOICES.map((voice) => (
+                        <button
+                          key={voice}
+                          type="button"
+                          className={`${styles.option} ${settings.opponentVoice === voice ? styles.selected : ''}`}
+                          aria-pressed={settings.opponentVoice === voice}
+                          onClick={() => onUpdateSetting('opponentVoice', voice)}
+                        >
+                          {t.table3d.voiceOptions[voice]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {!settings.soundEnabled && <p className={styles.settingHint}>{t.table3d.voicesNeedSound}</p>}
                 </>
               )}
             </div>
@@ -558,13 +577,13 @@ export function SettingsModal({
               </p>
             </div>
 
-            <div className={styles.setting}>
+            <div ref={soundRow} className={styles.setting}>
               <label className={styles.label}>{t.settings.sound}</label>
               <div className={styles.toggleRow}>
                 <span className={styles.toggleLabel}>{t.settings.soundEffects}</span>
                 <button
                   className={`${styles.toggle} ${settings.soundEnabled ? styles.on : ''}`}
-                  onClick={() => onUpdateSetting('soundEnabled', !settings.soundEnabled)}
+                  onClick={() => keepInPlace(soundRow.current!, () => onUpdateSetting('soundEnabled', !settings.soundEnabled))}
                   title={settings.soundEnabled ? t.settings.soundOn : t.settings.soundOff}
                 >
                   <span className={styles.toggleKnob} />

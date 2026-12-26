@@ -4,7 +4,7 @@
 import { CanvasTexture, LinearFilter, type Texture, type WebGLRenderer } from 'three';
 import type { Pace } from './kit/pace';
 import { seeded } from './kit/random';
-import { shaderTexture } from './kit/shaderTexture';
+import { shaderTexture, texturesDrawn } from './kit/shaderTexture';
 import { Painter, range, type Point } from './lemonPaint';
 
 const WIDTH = 1664;
@@ -238,6 +238,6 @@ export async function createLemonPrint(renderer: WebGLRenderer, pace: Pace): Pro
         return vec4(pow(c, vec3(2.2)), d.a);
       }`,
   });
-  paint.dispose();
+  void texturesDrawn(renderer).then(() => paint.dispose());
   return print;
 }

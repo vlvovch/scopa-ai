@@ -55,7 +55,7 @@ const createStudio: VenueFactory = (options) =>
       dust: { count: 130, color: 0xdfe6ff },
       floor: { color: 0x4f2018, gap: 0x1c120c, tile: [2.2, 5] },
       props: () => [
-        books([-5.15, 0, -2.35], 0.5, [0x5a1f1a, 0x24402f]),
+        books([-6.15, 0, -2.5], 0.1, [0x5a1f1a, 0x24402f], 0.75),
         chamberstick([-6.1, 0, -0.75], { light: 6, turn: 2.4, seed: 2 }),
         inkwell([-6.25, 0, 1.75], 0.4),
         wineGlass([5.75, 0, 2.95], [LIGHTING.key.position[0] - 5.75, LIGHTING.key.position[2] - 2.95], { scale: 0.7, deep: 0x240c02, thin: 0xa85a12 }),

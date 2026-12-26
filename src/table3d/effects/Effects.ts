@@ -11,8 +11,9 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Seat } from '../contract';
-import type { CardTable } from '../cards/CardTable';
+import type { CardTable, Stack } from '../cards/CardTable';
 import { CARD_H, CARD_T, CARD_W, TABLE } from '../space';
+import { Pace } from '../venues/kit/pace';
 import { Coin, COIN } from './Coin';
 
 const COINS = 26;
@@ -54,12 +55,11 @@ const newFlying = (): Flying => ({
   angle: 0, spin: 0, delay: 0, life: 0, size: 1, rest: false,
 });
 
-/** Straw broom, bristle tips at the origin, handle up the +y axis. */
-function buildBroom(random: () => number): { group: Group; dispose: () => void } {
+/** Straw broom, bristle tips at the origin, handle up the +y axis. It takes a while to bind: the straw comes last. */
+function buildBroom(random: () => number): { group: Group; ready: Promise<void>; dispose: () => void } {
   const group = new Group();
-  const straw: BufferGeometry[] = [];
   // Bundled sorghum: strands leave the binding and flare towards the tips
-  for (let i = 0; i < 230; i++) {
+  const strands = Array.from({ length: 230 }, () => {
     const angle = random() * Math.PI * 2;
     const r = Math.sqrt(random());
     const x = Math.cos(angle) * r;
@@ -71,18 +71,26 @@ function buildBroom(random: () => number): { group: Group; dispose: () => void }
       new Vector3(x * 0.8 + (random() - 0.5) * 0.08, 0.7, z * 0.85),
       new Vector3(x * 1.0 + (random() - 0.5) * 0.16, tip, z * 1.1 + (random() - 0.5) * 0.1),
     ]);
-    const strand = new TubeGeometry(path, 7, 0.022, 4, false);
     const shade = 0.72 + random() * 0.4;
     const colour = new Color('#c9973f').multiplyScalar(shade).lerp(new Color('#8a5a24'), random() * 0.35);
-    const colours = new Float32Array(strand.getAttribute('position').count * 3);
-    for (let v = 0; v < colours.length; v += 3) colour.toArray(colours, v);
-    strand.setAttribute('color', new BufferAttribute(colours, 3));
-    straw.push(strand);
-  }
-  const strawGeometry = mergeGeometries(straw)!;
-  straw.forEach((g) => g.dispose());
+    return { path, colour };
+  });
   const strawMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
-  const bristles = new Mesh(strawGeometry, strawMaterial);
+  const bristles = new Mesh(new BufferGeometry(), strawMaterial);
+  const bind = async () => {
+    const pace = new Pace();
+    const straw: BufferGeometry[] = [];
+    for (const { path, colour } of strands) {
+      const strand = new TubeGeometry(path, 7, 0.022, 4, false);
+      const colours = new Float32Array(strand.getAttribute('position').count * 3);
+      for (let v = 0; v < colours.length; v += 3) colour.toArray(colours, v);
+      strand.setAttribute('color', new BufferAttribute(colours, 3));
+      straw.push(strand);
+      await pace.turn();
+    }
+    bristles.geometry = mergeGeometries(straw)!;
+    group.add(bristles);
+  };
 
   // Three rounds of red twine, and the stitching across the flare
   const twine: BufferGeometry[] = [2.18, 2.08, 1.98].map((y) => new TorusGeometry(0.235, 0.035, 8, 24).rotateX(Math.PI / 2).scale(1, 1, 0.75).translate(0, y, 0));
@@ -94,12 +102,13 @@ function buildBroom(random: () => number): { group: Group; dispose: () => void }
 
   const handleGeometry = new CylinderGeometry(0.075, 0.095, 4.4, 14).translate(0, 4.3, 0);
   const handleMaterial = new MeshPhysicalMaterial({ color: '#8a4f25', roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.35 });
-  group.add(bristles, new Mesh(twineGeometry, twineMaterial), new Mesh(handleGeometry, handleMaterial));
-  group.traverse((o) => { o.castShadow = true; });
+  group.add(new Mesh(twineGeometry, twineMaterial), new Mesh(handleGeometry, handleMaterial));
+  [group, bristles, ...group.children].forEach((o) => { o.castShadow = true; });
   return {
     group,
+    ready: bind(),
     dispose: () => {
-      [strawGeometry, twineGeometry, handleGeometry].forEach((g) => g.dispose());
+      [bristles.geometry, twineGeometry, handleGeometry].forEach((g) => g.dispose());
       [strawMaterial, twineMaterial, handleMaterial].forEach((m) => m.dispose());
     },
   };
@@ -140,8 +149,13 @@ function coinTexture(): CanvasTexture {
   return texture;
 }
 
+const halfWidth = ({ scale, across }: Stack) => ((across ? CARD_H : CARD_W) * scale) / 2;
+const halfHeight = ({ scale, across }: Stack) => ((across ? CARD_W : CARD_H) * scale) / 2;
+
 export class Effects {
   readonly object = new Group();
+  /** The broom is bound. */
+  readonly ready: Promise<void>;
   private readonly random = randomFrom(20);
   private readonly dispose_: Array<() => void> = [];
 
@@ -156,7 +170,7 @@ export class Effects {
   /** In the order in which they came down: the later ones lie on the earlier ones. */
   private readonly settled: Coin[] = [];
   /** Coins also land on the deck and on the piles. */
-  cards: Pick<CardTable, 'getLabelPoints'> | null = null;
+  cards: Pick<CardTable, 'getStacks'> | null = null;
 
   private readonly confettiMesh: InstancedMesh;
   private readonly confettiState = Array.from({ length: CONFETTI }, newFlying);
@@ -174,8 +188,9 @@ export class Effects {
   private readonly spot = new Vector3();
 
   constructor() {
-    const { group, dispose } = buildBroom(this.random);
+    const { group, ready, dispose } = buildBroom(this.random);
     this.broom = group;
+    this.ready = ready;
     this.dispose_.push(dispose);
 
     const coinGeometry = new CylinderGeometry(COIN.radius, COIN.radius, COIN.thickness, 28);
@@ -336,8 +351,7 @@ export class Effects {
   }
 
   private moveCoins(dt: number): void {
-    const points = this.cards?.getLabelPoints();
-    const stacks = points ? [points.deck, points.pileHuman, points.pileCpu].filter((stack) => stack !== null) : [];
+    const stacks = this.cards?.getStacks() ?? [];
     let alive = 0;
     for (let i = 0; i < this.coinsLeft; i++) {
       const c = this.coinState[i];
@@ -363,11 +377,12 @@ export class Effects {
   }
 
   /** The top of what a coin comes down on: the table, a stack of cards, other coins. */
-  private heightBelow(coin: Coin, stacks: readonly Vector3[]): number {
+  private heightBelow(coin: Coin, stacks: readonly Stack[]): number {
     const { x, z } = coin.position;
     let height = TABLE_TOP;
     for (const stack of stacks) {
-      if (Math.abs(x - stack.x) < CARD_W / 2 && Math.abs(z - stack.z) < CARD_H / 2) height = Math.max(height, stack.y);
+      const { top } = stack;
+      if (Math.abs(x - top.x) < halfWidth(stack) && Math.abs(z - top.z) < halfHeight(stack)) height = Math.max(height, top.y);
     }
     for (const other of this.settled) {
       if (other === coin) break;
@@ -378,12 +393,13 @@ export class Effects {
   }
 
   /** A coin that comes down beside a stack slides off it, instead of into it. */
-  private keepBeside({ position, size }: Coin, stack: Vector3, dt: number): void {
-    if (position.y > stack.y) return;
-    const x = position.x - stack.x;
-    const z = position.z - stack.z;
-    const depthX = CARD_W / 2 + COIN.radius * size - Math.abs(x);
-    const depthZ = CARD_H / 2 + COIN.radius * size - Math.abs(z);
+  private keepBeside({ position, size }: Coin, stack: Stack, dt: number): void {
+    const { top } = stack;
+    if (position.y > top.y) return;
+    const x = position.x - top.x;
+    const z = position.z - top.z;
+    const depthX = halfWidth(stack) + COIN.radius * size - Math.abs(x);
+    const depthZ = halfHeight(stack) + COIN.radius * size - Math.abs(z);
     if (depthX <= 0 || depthZ <= 0) return;
     if (depthX < depthZ) position.x += Math.sign(x) * Math.min(depthX, 6 * dt);
     else position.z += Math.sign(z) * Math.min(depthZ, 6 * dt);

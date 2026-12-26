@@ -246,6 +246,43 @@ loaded chunk and is reachable at `/briscola` (Scopa site) or `/scopa`
   first-visit costs are the raw sizes; adding `encode zstd gzip` to each
   site block would cut the JS/CSS transfer to roughly a quarter.
 
+## The 3D test version at /3d
+
+`npm run build:3d` (`vite build --mode 3d`, settings in `.env.3d`) writes
+`dist-3d/`: the Scopa site's build for a folder of the live site, opening
+with the 3D table (`docs/table3d.md`). It goes into the folder `3d` of the
+Scopa docroot:
+
+```bash
+npm run build:3d
+sh scripts/upload-3d.sh user@YOUR_SERVER_IP:/var/www/scopa-ai
+```
+
+The script sends the pages last and deletes nothing. A plain `rsync` sends
+`index.html` before its scripts; a script asked for in between is answered with
+the live `index.html`, which the live service worker then keeps for good.
+
+- **No change to Caddy:** the `{path}/index.html` entry of `try_files` serves
+  `/3d`, `/3d/scopa` and `/3d/briscola`, for which the build writes pages. Any
+  other path below `/3d` gets the live version, so invitations have the form
+  `/3d/?join=CODE` there (`src/platform/sitePath.ts`).
+- **Deploying the live version must keep the folder:** a deploy with
+  `rsync --delete` removes `3d/` unless it has `--exclude=/3d`.
+- **It leaves the live version alone:** no service worker, no manifest, no App
+  Store banner, `noindex` (`scripts/build/testVersionHtml.ts`), no analytics.
+  Somebody who has the live version's service worker keeps it; it stores the
+  files of `/3d` in its static cache (until `VITE_STATIC_CACHE_VER` is raised),
+  and offline `/3d` opens the live version.
+- **Shared with the live version:** the browser's storage (same origin), so
+  settings, API keys, statistics and a saved game are the same in both. The
+  live version ignores the settings of the 3D table, and that `/3d` opens in 3D
+  is not saved as the player's choice (`settingsToStore`). Online games use the
+  live servers: a player at `/3d` and one on the live version can meet.
+- **Taking it down:** delete the folder `3d` on the server, at the latest when
+  the live version gets the 3D table itself: from then on both would write
+  `tableView` into the same storage, and a visit to `/3d` would undo a 3D
+  choice made on the live site.
+
 ## Verification
 
 1. Visit `https://your-domain.com` - should load the game

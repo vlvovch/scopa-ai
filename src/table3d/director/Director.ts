@@ -11,6 +11,8 @@ import type { Character, PlayManner } from '../characters/Character';
 import type { Venue } from '../venues/Venue';
 import type { Stage } from '../stage/Stage';
 import type { Effects } from '../effects/Effects';
+import type { Speaker, Speech } from '../speech/Speaker';
+import { isLastMove } from './events';
 import { Fortune, leadOf, moodOf } from './Fortune';
 import { Grievance } from './Grievance';
 import { LINES, type Language, type LineCue } from './lines';
@@ -18,7 +20,7 @@ import { Manners } from './manner';
 import { PERSONAS, type Persona } from './personas';
 import { openTable, Plot, type Beat } from './plot';
 import { Restraint } from './Restraint';
-import { murmur, speechSeconds } from './voice';
+import { speechSeconds } from './voice';
 
 export interface SpeechLine {
   text: string;
@@ -29,6 +31,8 @@ interface DirectorDeps {
   stage: Stage;
   effects: Pick<Effects, 'scopa' | 'coinBurst' | 'confetti'>;
   say: (line: SpeechLine | null) => void;
+  /** Left out, nothing is heard (the lab). */
+  speaker?: Pick<Speaker, 'say' | 'stop'>;
 }
 
 /** What the cards tell about themselves (cards/CardTable.ts). */
@@ -57,6 +61,12 @@ const HOLD: Partial<Record<Act, number>> = {
   scopa: 2.4, oppScopa: 2.4, setteBello: 2, oppSetteBello: 2, greet: 1.8, poked: 1.4,
   robbed: 2.2, robbedAgain: 2.4, robbedDespair: 3.2, resigned: 1.4, snatched: 1.6, respect: 2, byAHair: 1.8,
 };
+
+/** The same for a remark made while it thinks: anything else that is said takes over. */
+const MUSING = 0.5;
+
+/** Seconds the bubble stays after the last word: a little more than it takes the voice to begin. */
+const AFTERWORD = 0.5;
 
 /** Acts that always come with a line; the others are up to the persona. */
 const ALWAYS_SPEAKS = new Set<Act>([
@@ -102,6 +112,7 @@ export class Director {
   table: WatchedTable | null = null;
 
   language: Language = 'en';
+  /** Off: the mouth moves, but nothing is heard. */
   sound = true;
   /** prefers-reduced-motion: the camera stays put, and nothing flies across the table. */
   calm = false;
@@ -118,7 +129,9 @@ export class Director {
   private now = 0;
   private busyUntil = 0;
   private busyWeight = -1;
+  /** When the bubble goes, and until when somebody is speaking, about what, and with which voice. */
   private speechEnds = 0;
+  private speaking: { until: number; weight: number; speech: Speech | null } | null = null;
   /** What was said last for each cue: no remark comes twice in a row. */
   private readonly lastLines = new Map<LineCue, string>();
   private waiting = 0;
@@ -170,7 +183,9 @@ export class Director {
     for (const event of events) this.handle(event, snapshot);
     for (const beat of beats) this.feel(beat, events);
     if (!this.plot.dangerFor('cpu')) this.worry = null;
-    this.accept();
+    // The closing line comes in half a second: nothing else is begun before it
+    if (events.some(({ type }) => type === 'roundEnd' || type === 'matchEnd')) this.bid = null;
+    this.accept(snapshot);
     this.applyStandingState(snapshot);
   }
 
@@ -217,14 +232,16 @@ export class Director {
     this.bid = { act, after, instead };
   }
 
-  private accept(): void {
+  private accept(snapshot: TableSnapshot): void {
     const { bid } = this;
     this.bid = null;
     if (!bid) return;
     const act = [bid.act, bid.instead].find((one) => one && this.shows(one));
     if (!act) return;
     this.grievance.shown(act);
-    this.after(bid.after, () => this.perform(act));
+    // After the last move the closing line follows within a second or two, and would cut this one off
+    const chance = isLastMove(snapshot) ? 0 : undefined;
+    this.after(bid.after, () => this.perform(act, chance));
   }
 
   private shows(act: Act): boolean {
@@ -352,7 +369,8 @@ export class Director {
     this.perform('poked');
   }
 
-  private perform(reaction: Act): void {
+  /** `chance`: how likely it comes with a line, 0..1. */
+  private perform(reaction: Act, chance = this.chanceOfLine(reaction)): void {
     if (!this.character) return;
     const weight = WEIGHT[reaction];
     if (this.now < this.busyUntil && weight < this.busyWeight) return;
@@ -363,8 +381,11 @@ export class Director {
       this.camera(CAMERA.close);
       this.after(1.9, () => this.camera(CAMERA.rest));
     }
-    const chance = ALWAYS_SPEAKS.has(reaction) ? 1 : this.persona.talkative * (weight >= 4 ? 0.9 : 0.35);
     if (Math.random() < chance) this.speak(reaction);
+  }
+
+  private chanceOfLine(act: Act): number {
+    return ALWAYS_SPEAKS.has(act) ? 1 : this.persona.talkative * (WEIGHT[act] >= 4 ? 0.9 : 0.35);
   }
 
   private ponderAloud(turn: number): void {
@@ -373,22 +394,47 @@ export class Director {
     this.after(9 + Math.random() * 6, () => this.ponderAloud(turn));
   }
 
+  /** Whether something is being said that a remark of this weight must not interrupt. */
+  private outweighed(weight: number): boolean {
+    const { speaking } = this;
+    if (!speaking || weight >= speaking.weight || this.now >= speaking.until) return false;
+    return speaking.speech?.lips.now() !== null;
+  }
+
   private speak(cue: LineCue): void {
+    const { character } = this;
     const options = LINES[this.personaId]?.[this.language][cue];
-    if (!options?.length || !this.character) return;
+    if (!options?.length || !character) return;
+    const weight = cue === 'thinking' ? MUSING : WEIGHT[cue];
+    if (this.outweighed(weight)) return;
     const text = pickOther(options, this.lastLines.get(cue));
     this.lastLines.set(cue, text);
     const voice = this.persona.voice;
-    const talking = voice ? speechSeconds(text, voice) : 1;
-    // The bubble stays long enough to be read
-    const sec = Math.max(1.7, 0.9 + text.length * 0.055);
+    const murmuring = voice ? speechSeconds(text, voice) : 1;
+    const murmured = () => {
+      character.speak(murmuring);
+      if (this.speaking) this.speaking.speech = null;
+    };
+    const speech = (this.sound && this.deps.speaker?.say(text, murmured)) || null;
+    const talking = speech?.seconds ?? murmuring;
+    this.speaking = { until: this.now + talking, weight, speech };
+    // The bubble stays long enough to be read, and as long as the voice is heard
+    const sec = Math.max(1.7, 0.9 + text.length * 0.055, speech ? speech.seconds + AFTERWORD : 0);
     this.speechEnds = this.now + sec;
     this.deps.say({ text, sec });
-    this.character.speak(talking);
-    if (this.sound && voice) murmur(text, voice);
+    character.speak(talking, speech?.lips);
   }
 
-  private hush(): void {
+  /** Not another word: someone else sits down, or nobody is there to listen any more. */
+  hush(): void {
+    this.deps.speaker?.stop();
+    // The lips of a recording end with it; a mouth that moves by itself has to be told
+    if (this.speaking && !this.speaking.speech) this.character?.speak(0);
+    this.speaking = null;
+    this.endLine();
+  }
+
+  private endLine(): void {
     this.speechEnds = 0;
     this.deps.say(null);
   }
@@ -413,7 +459,7 @@ export class Director {
         due.forEach((item) => item.run());
       }
     }
-    if (this.speechEnds && this.now >= this.speechEnds) this.hush();
+    if (this.speechEnds && this.now >= this.speechEnds) this.endLine();
     this.watchTheClock(dt);
     this.look();
   }
@@ -427,8 +473,7 @@ export class Director {
     if (this.waiting < limit || this.impatience >= 4) return;
     this.waiting = 0;
     this.impatience += 1;
-    this.perform('impatient');
-    if (this.impatience === 1) this.speak('impatient');
+    this.perform('impatient', this.impatience === 1 ? 1 : undefined);
   }
 
   /** Where the character looks. Between cues it wanders: cards, table, player. */

@@ -522,6 +522,9 @@ export const en = {
     quality: '3D Quality',
     qualities: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' },
     qualityHint: 'Auto starts from what your device can do and adjusts while you play.',
+    voices: 'Opponents’ voices',
+    voiceOptions: { speech: 'Speak', murmur: 'Murmur', off: 'Silent' },
+    voicesNeedSound: 'The sound is off: you will not hear them.',
     cloths: {
       place: 'Matches the place',
       green: 'Green felt',

@@ -77,17 +77,19 @@
   }
 }
 
-/* Phones held upright: the strip above the hand, between the pile and the
-   deck. It holds one line, and a raised card reaches up to it: a move on
-   offer takes the place of "Your turn". */
+/* Phones held upright: the strip between the cards on the table and the hand
+   (TALL_FRONT and TALL_HAND_TOP in cards/layout.ts). It holds one line, and a
+   raised card reaches up to it: a move on offer takes the place of "Your
+   turn". */
 @media (max-aspect-ratio: 1) {
   .panel {
     left: 50%;
-    bottom: 29%;
+    top: 75.4%;
+    bottom: auto;
     align-items: center;
     width: max-content;
-    max-width: 58vw;
-    transform: translateX(-50%);
+    max-width: 66vw;
+    transform: translate(-50%, -50%);
   }
 
   .panel:has(.moves) .status {

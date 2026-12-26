@@ -6,12 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
 import type { TableSnapshot } from './contract';
 import { Director } from './director/Director';
-import { acquireTableEngine, releaseEngine, type EngineOptions, type TableEngine } from './TableEngine';
+import { Speaker } from './speech/Speaker';
+import { acquireTableEngine, dismissTable, prepareTable, releaseEngine, type EngineOptions, type TableEngine } from './TableEngine';
 
 const world = vi.hoisted(() => ({
   /** What is being built: name -> let it finish, or fail. */
   building: new Map<string, { done: () => void; fail: () => void }>(),
-  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), lost: () => {}, tier: null as ((level: string) => void) | null },
+  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), start: vi.fn(), stop: vi.fn(), lost: () => {}, tier: null as ((level: string) => void) | null },
   shown: vi.fn(),
   /** Goes on while the table is being made. */
   meanwhile: () => {},
@@ -19,7 +20,13 @@ const world = vi.hoisted(() => ({
   laid: [] as string[],
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
-  cards: { made: vi.fn(), setSpeed: vi.fn() },
+  cards: { made: vi.fn(), setSpeed: vi.fn(), setDeck: vi.fn() },
+  resize: vi.fn<(width: number, height: number) => void>(),
+  startSculpting: vi.fn(),
+  stopSculpting: vi.fn(),
+  keepSculptures: vi.fn(),
+  /** Asks the server for a voice; whoever wants an answer has to give it. */
+  fetch: vi.fn<(url: string) => Promise<Response>>(() => new Promise(() => {})),
 }));
 
 const built = vi.hoisted(() => <T,>(name: string, thing: T) => new Promise<T>((resolve, reject) => {
@@ -52,9 +59,11 @@ vi.mock('./stage/Stage', () => ({
       };
     };
     onFrame = vi.fn();
-    resize = vi.fn();
-    start = vi.fn();
-    stop = vi.fn();
+    resize = world.resize;
+    start = world.stage.start;
+    stop = world.stage.stop;
+    prepare = () => Promise.resolve();
+    preparePasses = () => Promise.resolve();
     warmUp = () => Promise.resolve();
     dispose = vi.fn();
   },
@@ -71,9 +80,12 @@ vi.mock('./venues', () => ({
 }));
 vi.mock('./characters', () => ({
   createCharacter: (id: string) => built(id, {
-    id, object: new Object3D(), setSpeed: vi.fn(), setThinking: vi.fn(), setMood: vi.fn(), dispose: vi.fn(),
+    id, object: new Object3D(), setSpeed: vi.fn(), setThinking: vi.fn(), setMood: vi.fn(), react: vi.fn(), speak: vi.fn(), dispose: vi.fn(),
   }),
 }));
+vi.mock('./characters/sculpt/sculptor', () => ({ startSculpting: world.startSculpting, stopSculpting: world.stopSculpting }));
+vi.mock('./characters/sculpt/keep', () => ({ keepSculptures: world.keepSculptures }));
+vi.mock('./speech/packUrls', () => ({ packUrl: (persona: string, language: string) => `${persona}.${language}` }));
 vi.mock('./effects/Effects', () => ({ Effects: class { object = new Object3D(); dispose = vi.fn(); } }));
 vi.mock('./cards/CardTable', () => ({
   CardTable: class {
@@ -81,7 +93,7 @@ vi.mock('./cards/CardTable', () => ({
     ready = Promise.resolve();
     setActions = vi.fn();
     setSpeed = world.cards.setSpeed;
-    setDeck = vi.fn();
+    setDeck = world.cards.setDeck;
     setOpponent = vi.fn();
     cancelPointer = vi.fn();
     update = world.shown;
@@ -101,7 +113,7 @@ const round: TableSnapshot = {
 
 const options: EngineOptions = {
   opponent: 'furbo', deck: 'napoletane', tableCloth: 'place', speed: 'normal',
-  quality: 'auto', soundEnabled: false, language: 'en',
+  quality: 'auto', soundEnabled: false, voice: 'speech', language: 'en',
 };
 
 describe('TableEngine', () => {
@@ -123,8 +135,11 @@ describe('TableEngine', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('innerWidth', 1200);
+    vi.stubGlobal('innerHeight', 800);
     vi.stubGlobal('document', { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('fetch', world.fetch);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     world.building.clear();
     world.laid = [];
@@ -154,7 +169,8 @@ describe('TableEngine', () => {
     world.meanwhile = () => void engine.configure({ ...options, deck: 'sarde', tableCloth: 'night', speed: 'fast' });
     void engine.configure(options);
     await settle();
-    expect(world.cards.made).toHaveBeenCalledExactlyOnceWith('sarde');
+    expect(world.cards.made).toHaveBeenCalledOnce();
+    expect(world.cards.setDeck).toHaveBeenLastCalledWith('sarde');
     expect(world.cards.setSpeed).toHaveBeenLastCalledWith(SPEED_MULTIPLIER.fast);
     expect(world.laid).toEqual(['redCheck', 'night']);
   });
@@ -240,6 +256,7 @@ describe('TableEngine', () => {
 
   it('is ready again only when the next opponent sits there, and says how far it is', async () => {
     const steps: number[] = [];
+    attach();
     const first = engine.configure(options);
     await finish('osteria', 'furbo');
     expect(watch(first)).toEqual({ is: 'pending' });
@@ -327,6 +344,336 @@ describe('TableEngine', () => {
     expect(world.shown).toHaveBeenCalledOnce();
   });
 
+  // -- before there is a view --------------------------------------------------
+
+  const gone = () => acquireTableEngine() !== engine;
+  /** The one the page has now, for afterEach. */
+  const current = () => (engine = acquireTableEngine());
+  const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000);
+
+  it('is there at once for a view that comes up when everything is ready', async () => {
+    expect(engine.isUp).toBe(false);
+    const prepared = watch(prepareTable(options));
+    // In the shape of the window, where the view is going to be
+    expect(world.resize).toHaveBeenLastCalledWith(300, 200);
+    expect(engine.isUp).toBe(false);
+    await finish('osteria', 'furbo');
+    expect(prepared.is).toBe('up');
+    // Nothing moves without a view
+    expect(world.stage.start).not.toHaveBeenCalled();
+
+    world.building.clear();
+    const scene = engine.configure(options);
+    expect(engine.isUp).toBe(true);
+    world.stage.setFade.mockClear();
+    attach();
+    expect(world.stage.setFade).toHaveBeenCalledExactlyOnceWith(0);
+    expect(engine.configure(options)).toBe(scene);
+    await settle();
+    expect(world.building.size).toBe(0);
+    expect(world.laid).toEqual(['redCheck']);
+    // Someone else: the game has to know at once that it must wait again
+    void engine.configure({ ...options, opponent: 'esperto' });
+    expect(engine.isUp).toBe(false);
+  });
+
+  it('goes on being made for a view that comes up early, and says how far it is', async () => {
+    void prepareTable(options);
+    await finish('osteria');
+    const scene = watch(engine.configure(options));
+    attach();
+    expect(engine.isUp).toBe(false);
+    const steps: number[] = [];
+    engine.onProgress((fraction) => steps.push(fraction));
+    await finish('furbo');
+    expect(scene.is).toBe('up');
+    expect(steps).toEqual([0.525, 0.9, 1]);
+    expect(world.laid).toEqual(['redCheck']);
+  });
+
+  it('is let go when nobody comes for some minutes, but not from under a view', async () => {
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    await minutes(2.5);
+    expect(gone()).toBe(false);
+    // Another choice, another wait
+    void prepareTable({ ...options, deck: 'sarde' });
+    await minutes(2.5);
+    expect(gone()).toBe(false);
+    const leave = attach();
+    await minutes(10);
+    expect(gone()).toBe(false);
+    leave();
+    await minutes(0.4);
+    expect(gone()).toBe(false);
+    await minutes(0.2);
+    expect(gone()).toBe(true);
+    current();
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    await minutes(3.1);
+    expect(gone()).toBe(true);
+    current();
+  });
+
+  it('is not touched by a preparation that comes too late', async () => {
+    attach();
+    const scene = engine.configure(options);
+    world.resize.mockClear();
+    void prepareTable({ ...options, opponent: 'esperto' });
+    await minutes(4);
+    expect(gone()).toBe(false);
+    expect(engine.configure(options)).toBe(scene);
+    expect(world.resize).not.toHaveBeenCalled();
+    expect(world.building.has('esperto')).toBe(false);
+  });
+
+  it('stops being made when the classic table is chosen, and goes soon if it is ready', async () => {
+    const prepared = watch(prepareTable(options));
+    await settle();
+    dismissTable(false);
+    expect(world.stopSculpting).toHaveBeenCalled();
+    expect(gone()).toBe(true);
+    await finish('osteria', 'furbo');
+    expect(prepared.is).not.toBe('pending');
+    expect(console.error).not.toHaveBeenCalled();
+
+    current();
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    dismissTable(false);
+    await minutes(0.05);
+    // 3D after all
+    void prepareTable(options);
+    await minutes(1);
+    expect(gone()).toBe(false);
+    dismissTable(false);
+    await minutes(0.1);
+    expect(gone()).toBe(true);
+    current();
+    attach();
+    dismissTable(false);
+    await minutes(1);
+    expect(gone()).toBe(false);
+  });
+
+  it('stops being made for a player who gives up on the loading picture, but waits for one who has played at it', async () => {
+    const leave = attach();
+    const scene = watch(engine.configure(options));
+    await settle();
+    leave();
+    dismissTable(true);
+    expect(world.stopSculpting).toHaveBeenCalled();
+    expect(gone()).toBe(true);
+    await finish('osteria', 'furbo');
+    expect(scene.is).not.toBe('pending');
+    expect(console.error).not.toHaveBeenCalled();
+
+    current();
+    const leaveAgain = attach();
+    void engine.configure(options);
+    await finish('osteria', 'furbo');
+    leaveAgain();
+    dismissTable(true);
+    await minutes(0.4);
+    expect(gone()).toBe(false);
+    await minutes(0.2);
+    expect(gone()).toBe(true);
+    current();
+  });
+
+  it('is not ready before the deck is that was chosen last', async () => {
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    expect(engine.isUp).toBe(true);
+
+    /** The deck asked for last is printed. */
+    let print = () => {};
+    world.cards.setDeck.mockImplementation(() => new Promise((resolve) => (print = () => resolve(undefined))));
+    // For the view that comes up now, or on the start screen
+    const next = watch(engine.configure({ ...options, deck: 'piacentine' }));
+    expect(world.cards.setDeck).toHaveBeenLastCalledWith('piacentine');
+    expect(engine.isUp).toBe(false);
+    const leave = attach();
+    // The view's first snapshot comes in a microtask, too (useEngine.ts)
+    await Promise.resolve();
+    engine.update({ ...round, phase: 'dealing', dealStage: 'table' });
+    await settle();
+    expect(next.is).toBe('pending');
+    expect(world.shown).not.toHaveBeenCalled();
+    print();
+    await settle();
+    expect(next.is).toBe('up');
+    expect(world.shown).toHaveBeenCalledOnce();
+    leave();
+
+    // Together with another opponent
+    const other = watch(engine.configure({ ...options, opponent: 'esperto', deck: 'sarde' }));
+    await finish('studio', 'esperto');
+    expect(world.cards.setDeck).toHaveBeenLastCalledWith('sarde');
+    expect(other.is).toBe('pending');
+    print();
+    await settle();
+    expect(other.is).toBe('up');
+
+    // Before the eyes of the player the old one stays until the new one is printed
+    attach();
+    void engine.configure({ ...options, opponent: 'esperto', deck: 'romagnole' });
+    expect(engine.isUp).toBe(true);
+    world.cards.setDeck.mockReset();
+  });
+
+  it('spoils nothing for the view when it could not be made', async () => {
+    const prepared = watch(prepareTable(options));
+    await settle();
+    world.building.get('furbo')!.fail();
+    await settle();
+    expect(prepared.is).toBe('failed');
+    expect(gone()).toBe(true);
+    current();
+    attach();
+    const scene = watch(engine.configure(options));
+    await finish('osteria', 'furbo');
+    expect(scene.is).toBe('up');
+  });
+
+  it('does not wait for the sculpture of somebody who will not be seen', async () => {
+    void prepareTable(options);
+    await finish('osteria');
+    // As the sculptor does it: whoever waits for the figure hears that it has failed
+    world.stopSculpting.mockImplementationOnce(() => world.building.get('furbo')!.fail());
+    const next = watch(prepareTable({ ...options, opponent: 'esperto' }));
+    expect(world.stopSculpting).toHaveBeenCalledOnce();
+    expect(world.startSculpting).toHaveBeenCalledOnce();
+    await finish('studio', 'esperto');
+    expect(next.is).toBe('up');
+    expect(world.startSculpting).toHaveBeenCalledTimes(2);
+    expect(console.error).not.toHaveBeenCalled();
+    expect(gone()).toBe(false);
+    // Nobody is being sculpted now: nothing to stop
+    world.stopSculpting.mockClear();
+    void prepareTable(options);
+    expect(world.stopSculpting).not.toHaveBeenCalled();
+  });
+
+  it('is made anew for another quality, as long as nobody looks', async () => {
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    // The tier it has anyway
+    void prepareTable({ ...options, quality: 'high' });
+    expect(gone()).toBe(false);
+    void prepareTable({ ...options, quality: 'low' });
+    expect(gone()).toBe(true);
+    current();
+  });
+
+  it('performs nothing of a game whose view is gone', async () => {
+    const observe = vi.spyOn(Director.prototype, 'observe');
+    const leave = attach();
+    void engine.configure(options);
+    engine.update({ ...round, phase: 'dealing', dealStage: 'table' });
+    await settle();
+    leave();
+    void prepareTable(options);
+    await finish('osteria', 'furbo');
+    expect(engine.isUp).toBe(true);
+    expect(observe).not.toHaveBeenCalled();
+    expect(world.shown).not.toHaveBeenCalled();
+  });
+
+  it('has the sculpture kept when the table is up, not before', async () => {
+    void prepareTable(options);
+    await finish('furbo');
+    expect(world.keepSculptures).not.toHaveBeenCalled();
+    await finish('osteria');
+    expect(world.keepSculptures).toHaveBeenCalledOnce();
+  });
+
+  // -- the voice --------------------------------------------------------------
+
+  const loud: EngineOptions = { ...options, soundEnabled: true };
+  const asked = () => world.fetch.mock.calls.map(([url]) => url);
+
+  it('opens without a voice that cannot be loaded, and does not count it as a failure', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    world.fetch.mockResolvedValueOnce(new Response('<!doctype html>', { status: 200 }));
+    const scene = watch(engine.configure(loud));
+    await finish('osteria', 'furbo');
+    expect(scene.is).toBe('up');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(console.error).not.toHaveBeenCalled();
+    expect(acquireTableEngine()).toBe(engine);
+  });
+
+  it('waits a little for a voice that is late, but not long', async () => {
+    const scene = watch(engine.configure(loud));
+    // Asked for at once, not when the opponent is ready
+    expect(asked()).toEqual(['furbo.en']);
+    await finish('osteria', 'furbo');
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(scene.is).toBe('pending');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(scene.is).toBe('up');
+  });
+
+  it('does not wait for the voice of someone who will not be seen', async () => {
+    void engine.configure(loud);
+    await settle();
+    const next = watch(engine.configure({ ...loud, opponent: 'esperto', voice: 'murmur' }));
+    await finish('osteria', 'furbo');
+    // The one before is dropped at once, and the next one is being made
+    expect(world.building.has('esperto')).toBe(true);
+    await finish('studio', 'esperto');
+    expect(next.is).toBe('up');
+  });
+
+  it('asks for a voice only when it can be heard, also in mid-game', async () => {
+    const scene = engine.configure(options);
+    await finish('osteria', 'furbo');
+    void engine.configure({ ...loud, voice: 'murmur' });
+    void engine.configure({ ...loud, voice: 'off' });
+    expect(asked()).toEqual([]);
+    expect(engine.configure(loud)).toBe(scene);
+    void engine.configure({ ...loud, language: 'it' });
+    void engine.configure({ ...loud, language: 'it', deck: 'sarde' });
+    expect(asked()).toEqual(['furbo.en', 'furbo.it']);
+  });
+
+  it('is quiet when its view is gone', async () => {
+    const stop = vi.spyOn(Speaker.prototype, 'stop');
+    const leave = attach();
+    void engine.configure(options);
+    await finish('osteria', 'furbo');
+    stop.mockClear();
+    leave();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('breaks a line off when the page goes to the background', async () => {
+    const stop = vi.spyOn(Speaker.prototype, 'stop');
+    const said = vi.fn();
+    engine.onSpeech(said);
+    attach();
+    void engine.configure(options);
+    await finish('osteria', 'furbo');
+    const [, changed] = vi.mocked(document.addEventListener).mock.calls.find(([type]) => type === 'visibilitychange')!;
+    const hide = (hidden: boolean) => {
+      Object.assign(document, { hidden });
+      (changed as () => void)();
+    };
+    engine.pokeOpponent();
+    expect(said).toHaveBeenLastCalledWith({ text: expect.any(String), sec: expect.any(Number) });
+    stop.mockClear();
+    world.stage.start.mockClear();
+    hide(true);
+    expect(world.stage.stop).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+    expect(said).toHaveBeenLastCalledWith(null);
+    hide(false);
+    expect(world.stage.start).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('takes a game that went on without a view as it is, and a new one as news', async () => {
     const observe = vi.spyOn(Director.prototype, 'observe');
     const catchUp = vi.spyOn(Director.prototype, 'catchUp');
@@ -339,9 +686,27 @@ describe('TableEngine', () => {
     expect(observe).toHaveBeenCalledTimes(2);
     leave();
 
+    catchUp.mockClear();
     attach();
     engine.update({ ...round, roundKey: 'same round, new view' });
     expect(catchUp).toHaveBeenCalledOnce();
     expect(observe).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts a new match with the greeting, not with what an abandoned one left to be said', async () => {
+    const calls: string[] = [];
+    const catchUp = vi.spyOn(Director.prototype, 'catchUp').mockImplementation(() => void calls.push('clean slate'));
+    const observe = vi.spyOn(Director.prototype, 'observe').mockImplementation((_, events) => void calls.push(...events.map(({ type }) => type)));
+    const leave = attach();
+    void engine.configure(options);
+    engine.update(round);
+    await finish('osteria', 'furbo');
+    leave();
+    calls.length = 0;
+    attach();
+    engine.update({ ...round, roundKey: 'r2', phase: 'dealing', dealStage: 'table' });
+    expect(calls).toEqual(['clean slate', 'roundStart']);
+    catchUp.mockRestore();
+    observe.mockRestore();
   });
 });

@@ -1,0 +1,5 @@
+# For render.py only, on a Mac with Apple silicon, Python 3.12
+mlx-audio==0.6.13
+soundfile
+scipy
+numpy

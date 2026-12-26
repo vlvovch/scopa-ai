@@ -13,15 +13,20 @@ export const nextTask = (): Promise<void> =>
     channel.port2.postMessage(0);
   });
 
+const SLICE_MS = 14;
+
 /** Call `turn()` between pieces of work: it gives way once the time slice is used up. */
 export class Pace {
   private since = performance.now();
 
-  constructor(private readonly sliceMs = 14) {}
+  /** With the renderer it is built for, the work ends there and then when the graphics context is gone. */
+  constructor(private readonly renderer?: WebGLRenderer) {}
 
   async turn(): Promise<void> {
-    if (performance.now() - this.since < this.sliceMs) return;
+    if (performance.now() - this.since < SLICE_MS) return;
     await nextTask();
+    // The engine has been put away: nobody is going to see this, nor waits for it
+    if (this.renderer?.getContext().isContextLost()) await new Promise(() => {});
     this.since = performance.now();
   }
 }

@@ -7,6 +7,7 @@ dist-itch
 dist-itch-*
 /*-demo.zip
 dist-briscola
+dist-3d
 dist-ssr
 
 # TypeScript build info
@@ -65,3 +66,6 @@ ios/DerivedData
 ios/Signing.local.xcconfig
 # App Store Connect API key settings for ios/release.sh (never commit the .p8 either)
 ios/AppStoreConnect.local.env
+
+# Python (scripts/voices)
+__pycache__/

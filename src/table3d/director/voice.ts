@@ -1,23 +1,11 @@
-// The opponents' voices: short wordless murmurs made with Web Audio, one
+// The opponents' voices without words: short murmurs made with Web Audio, one
 // blip per syllable, tuned to the character. No recordings, nothing to
-// download, the same in every language.
+// download, the same in every language. For whoever prefers them to speech
+// (speech/Speaker.ts), and for lines whose recording is not at hand.
 
-import { getAudioContext } from '../../hooks/useSound';
 import type { VoiceSpec } from './personas';
 
 let hiss: AudioBuffer | null = null;
-
-/**
- * The one of the card sounds: Safari lets a context start only from a touch, a
- * click or a key, and useSound listens for those. A reaction is none of them.
- */
-function audio(): AudioContext | null {
-  try {
-    return getAudioContext();
-  } catch {
-    return null;
-  }
-}
 
 function hissBuffer(ctx: AudioContext): AudioBuffer {
   if (hiss) return hiss;
@@ -37,17 +25,11 @@ export function speechSeconds(text: string, voice: VoiceSpec): number {
   return Math.min(2.6, syllables(text) / voice.pace);
 }
 
-/** Say `text` as a murmur. Silent when the browser has not allowed audio yet. */
-export function murmur(text: string, voice: VoiceSpec): void {
-  const ctx = audio();
-  if (!ctx) return;
-  if (ctx.state !== 'running') {
-    void ctx.resume().catch(() => undefined);
-    return;
-  }
+/** Say `text` as a murmur into `room`; returns the seconds until its last sound. */
+export function murmur(ctx: AudioContext, room: AudioNode, text: string, voice: VoiceSpec): number {
   const out = ctx.createGain();
   out.gain.value = voice.gain * 0.16;
-  out.connect(ctx.destination);
+  out.connect(room);
   const count = Math.min(syllables(text), Math.ceil(voice.pace * 2.6));
   const step = 1 / voice.pace;
   const question = text.trimEnd().endsWith('?');
@@ -101,5 +83,5 @@ export function murmur(text: string, voice: VoiceSpec): void {
     }
     at += step;
   }
-  window.setTimeout(() => out.disconnect(), (at - ctx.currentTime + 1) * 1000);
+  return at - ctx.currentTime + 0.5 * step;
 }

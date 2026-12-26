@@ -99,8 +99,8 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
 /** How high the centre of a card must be for its lowest corner to stay above the cloth. */
-export const clearance = (pitch: number, roll: number): number =>
-  (Math.abs(Math.cos(pitch) * Math.cos(roll)) * CARD_H + Math.abs(Math.cos(pitch) * Math.sin(roll)) * CARD_W) / 2 + CARD_T / 2 + 0.003;
+export const clearance = (pitch: number, roll: number, scale = 1): number =>
+  ((Math.abs(Math.cos(pitch) * Math.cos(roll)) * CARD_H + Math.abs(Math.cos(pitch) * Math.sin(roll)) * CARD_W) / 2 + CARD_T / 2) * scale + 0.003;
 
 type Place = Pick<Spot, 'x' | 'y' | 'z' | 'turn' | 'pitch' | 'roll'>;
 

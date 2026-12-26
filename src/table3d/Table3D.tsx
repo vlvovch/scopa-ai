@@ -6,7 +6,7 @@ import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from 
 import type { GameSettings } from '../hooks/useSettings';
 import { clothIn, HOME_VENUE, type PersonaId, type TableActions, type TableSnapshot } from './contract';
 import type { TableHud } from './ui/hud';
-import { canShowTable3D, loadTableView, type TableViewComponent } from './ui/load';
+import { canShowTable3D, loadedTableView, loadTableView, type TableViewComponent } from './ui/load';
 import { LoadingTable } from './ui/LoadingTable';
 import type { Table3DControl } from './ui/useTable3D';
 import styles from './Table3D.module.css';
@@ -46,7 +46,10 @@ export function Table3D(props: Table3DProps) {
   const { opponent, settings, table3d } = props;
   const { fail } = table3d;
   // In a wrapper object: a component is a function, and state setters call functions
-  const [loaded, setLoaded] = useState<{ View: TableViewComponent } | null>(null);
+  const [loaded, setLoaded] = useState<{ View: TableViewComponent } | null>(() => {
+    const View = canShowTable3D() ? loadedTableView() : null;
+    return View && { View };
+  });
   const [progress, setProgress] = useState(0);
 
   useEffect(() => {
@@ -54,6 +57,7 @@ export function Table3D(props: Table3DProps) {
       fail('unavailable');
       return;
     }
+    if (loaded) return;
     let gone = false;
     loadTableView().then(
       (View) => {
@@ -67,7 +71,7 @@ export function Table3D(props: Table3DProps) {
     return () => {
       gone = true;
     };
-  }, [fail]);
+  }, [fail, loaded]);
 
   // Lets the games' summaries make room for the opponent (Table3D.module.css)
   useLayoutEffect(() => {

@@ -2,11 +2,13 @@ import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Act, CardValue, Seat, Suit, TableCard, TableEvent, TableSnapshot } from '../contract';
 import { otherSeat } from '../contract';
-import type { Character } from '../characters/Character';
+import type { Character, Lips } from '../characters/Character';
 import type { Stage } from '../stage/Stage';
 import { Director, type SpeechLine } from './Director';
 import { diffSnapshots } from './events';
 import { LINES } from './lines';
+import { PERSONAS } from './personas';
+import { speechSeconds } from './voice';
 
 function fakeCharacter() {
   const reactions: Act[] = [];
@@ -141,9 +143,11 @@ describe('Director', () => {
 
   it('spares a viewer who prefers less motion what flies about', () => {
     director.calm = true;
-    see([{ type: 'scopa', seat: 'cpu' }, { type: 'setteBello', seat: 'cpu' }, { type: 'matchEnd', winner: 'human' }]);
+    see([{ type: 'scopa', seat: 'cpu' }, { type: 'setteBello', seat: 'cpu' }]);
     run(3);
-    expect(cast.reactions).toContain('scopa');
+    see([{ type: 'matchEnd', winner: 'human' }]);
+    run(1);
+    expect(cast.reactions).toEqual(['scopa', 'loseMatch']);
     for (const effect of Object.values(effects)) expect(effect).not.toHaveBeenCalled();
   });
 
@@ -154,6 +158,138 @@ describe('Director', () => {
     run(2);
     expect(cast.reactions).toEqual(['scopa']);
     expect(said.filter(Boolean)).toHaveLength(0);
+  });
+
+  // -- the voice --------------------------------------------------------------
+
+  /** A director whose lines are spoken, each for `seconds`; null: the voice only murmurs. */
+  function withVoice(seconds: number | null) {
+    let mouth: ReturnType<Lips['now']> = { open: 0.5, round: 0 };
+    let fails = () => {};
+    const lips: Lips = { now: () => mouth };
+    const speaker = {
+      say: vi.fn((_: string, murmured: () => void) => {
+        fails = murmured;
+        mouth = { open: 0.5, round: 0 };
+        return seconds === null ? null : { seconds, lips };
+      }),
+      stop: vi.fn(),
+    };
+    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
+    director = new Director({ stage, effects, speaker, say: (line) => said.push(line) });
+    director.setCast('furbo', cast.character, null);
+    said.length = 0;
+    return { speaker, lips, end: () => { mouth = null; }, fail: () => fails() };
+  }
+  const lines = () => said.filter((line) => line !== null);
+
+  it('lets the mouth follow the voice, and keeps the bubble until after its last word', () => {
+    const { speaker, lips } = withVoice(3);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    const [line] = lines();
+    expect(speaker.say).toHaveBeenCalledExactlyOnceWith(line.text, expect.any(Function));
+    expect(cast.character.speak).toHaveBeenCalledExactlyOnceWith(3, lips);
+    expect(line.sec).toBeGreaterThanOrEqual(3.4);
+    run(2.7);
+    expect(last(said)).toBe(line);
+    run(0.8);
+    expect(last(said)).toBeNull();
+  });
+
+  it('moves the mouth by itself for a murmur, also when the recording turns out to be broken', () => {
+    const murmuring = (text: string) => speechSeconds(text, PERSONAS.furbo.voice!);
+    withVoice(null);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(cast.character.speak).toHaveBeenLastCalledWith(murmuring(lines()[0].text), undefined);
+
+    const { fail, lips } = withVoice(3);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(cast.character.speak).toHaveBeenLastCalledWith(3, lips);
+    fail();
+    expect(cast.character.speak).toHaveBeenLastCalledWith(murmuring(lines()[0].text));
+  });
+
+  it('does not interrupt a line for a lesser remark, but still acts', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { speaker, end } = withVoice(4);
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    // The act is over, the voice is not
+    run(3);
+    see([{ type: 'capture', seat: 'cpu', cards: [], value: 0 }]);
+    run(1);
+    expect(cast.reactions).toEqual(['scopa', 'capture']);
+    expect(speaker.say).toHaveBeenCalledOnce();
+    expect(lines()).toHaveLength(1);
+    // Of the same weight, it takes over
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(1);
+    expect(lines()).toHaveLength(2);
+    // Cut off, or over sooner than expected: now the small one is said as well
+    end();
+    run(2);
+    see([{ type: 'capture', seat: 'human', cards: [], value: 0 }]);
+    run(1);
+    expect(lines()).toHaveLength(3);
+  });
+
+  it('says nothing aloud without sound, and stops for good when it is told to', () => {
+    const { speaker } = withVoice(3);
+    director.sound = false;
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(0.5);
+    expect(lines()).toHaveLength(1);
+    expect(speaker.say).not.toHaveBeenCalled();
+    director.sound = true;
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    speaker.stop.mockClear();
+    director.hush();
+    expect(speaker.stop).toHaveBeenCalledOnce();
+    expect(last(said)).toBeNull();
+    // The end of a bubble alone does not stop a voice
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(6);
+    expect(last(said)).toBeNull();
+    expect(speaker.stop).toHaveBeenCalledOnce();
+    director.setCast('gpt', cast.character, null);
+    expect(speaker.stop).toHaveBeenCalledTimes(2);
+  });
+
+  it('goes on after it was hushed: the act, and the next line', () => {
+    const { speaker } = withVoice(3);
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(0.5);
+    director.hush();
+    // These lips end by themselves
+    expect(cast.character.speak).toHaveBeenCalledOnce();
+    run(3);
+    see([{ type: 'capture', seat: 'cpu', cards: [], value: 0 }]);
+    run(1);
+    expect(cast.reactions).toEqual(['scopa', 'capture']);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(speaker.say).toHaveBeenLastCalledWith(last(lines())!.text, expect.any(Function));
+    expect(LINES.furbo!.en.oppScopa).toContain(last(said)?.text);
+  });
+
+  it('shuts the mouth of a murmur that is hushed', () => {
+    withVoice(null);
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(0.5);
+    director.hush();
+    expect(cast.character.speak).toHaveBeenLastCalledWith(0);
+  });
+
+  it('says one thing when it grows impatient', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { speaker } = withVoice(1);
+    see([]);
+    run(17);
+    expect(cast.reactions).toEqual(['impatient']);
+    expect(speaker.say).toHaveBeenCalledOnce();
   });
 
   // -- what the moves mean ----------------------------------------------------
@@ -342,6 +478,72 @@ describe('Director', () => {
     }
     expect(shown).toBeLessThan(24);
     expect(shown).toBeGreaterThan(3);
+  });
+
+  // -- the end of a round -----------------------------------------------------
+
+  const noTrick = { lead: null, follow: null, winner: null };
+  const takes = (id: string, taken: string) => ({ human: emptyPile, cpu: { cards: cards(`${taken} ${id}`), scopaCards: [] } });
+  /** Each: how things stand before the last card is played, the moment that calls for the act, and the act. */
+  const LAST_MOVES: Array<[string, Partial<TableSnapshot>, Partial<TableSnapshot>, Act]> = [
+    ['lays the last card down', { hands: { human: [], cpu: cards('cups-4') } },
+      // Still on its way, and still in the hand
+      { play: { seat: 'cpu', card: card('cups-4'), captured: [], phase: 'moving' } }, 'noCapture'],
+    ['takes something with the last card, and others are left', { hands: { human: [], cpu: cards('coins-10') } },
+      { play: { seat: 'cpu', card: card('coins-10'), captured: cards('cups-10'), phase: 'capturing' }, hands: { human: [], cpu: [] }, table: cards('swords-10'), piles: takes('coins-10', 'cups-10'), turn: null }, 'capture'],
+    ['takes the sette bello with the last card', { hands: { human: [], cpu: cards('cups-7') }, table: cards('coins-7 swords-10') },
+      { play: { seat: 'cpu', card: card('cups-7'), captured: cards('coins-7'), phase: 'capturing' }, hands: { human: [], cpu: [] }, table: cards('swords-10'), piles: takes('cups-7', 'coins-7'), turn: null }, 'setteBello'],
+    ['loses the last trick', { game: 'briscola', trump: null, table: cards('cups-1'), hands: { human: cards('cups-3'), cpu: [] }, trick: { ...noTrick, lead: { seat: 'human', card: card('cups-1') } } },
+      // Both cards lie there a little longer
+      { hands: { human: [], cpu: [] }, table: cards('cups-1 cups-3'), trick: { lead: { seat: 'human', card: card('cups-1') }, follow: { seat: 'cpu', card: card('cups-3') }, winner: 'human' }, turn: null }, 'byAHair'],
+  ];
+
+  it.each(LAST_MOVES)('leaves the last word to the end of the round when it %s', (_, before, after, act) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { show } = game({ deckCount: 0, ...before });
+    show(after);
+    run(1.2);
+    expect(cast.reactions).toEqual([act]);
+    expect(said.filter(Boolean)).toHaveLength(0);
+    show({ play: null, hands: { human: [], cpu: [] }, phase: 'roundEnd', roundResult: { winner: 'cpu', matchWinner: null } });
+    run(1);
+    expect(cast.reactions).toEqual([act, 'winRound']);
+    expect(LINES.furbo!.en.winRound).toContain(said.find(Boolean)?.text);
+  });
+
+  it('speaks about the move before the last one, also when the last follows at once', () => {
+    const { move } = game({ deckCount: 0, table: cards('coins-7 cups-10'), hands: { human: cards('clubs-9'), cpu: cards('cups-7') } });
+    move('cpu', 'cups-7', 'coins-7');
+    run(0.1);
+    move('human', 'clubs-9');
+    run(1);
+    expect(LINES.furbo!.en.setteBello).toContain(said.find(Boolean)?.text);
+  });
+
+  it('speaks about a scopa while the last card is only being chosen', () => {
+    const { show } = game({ deckCount: 0, table: cards('cups-9'), hands: { human: cards('clubs-9'), cpu: cards('cups-7') }, turn: 'human' });
+    show({
+      hands: { human: [], cpu: cards('cups-7') }, table: [], piles: { human: { cards: cards('cups-9 clubs-9'), scopaCards: cards('clubs-9') }, cpu: emptyPile },
+      play: { seat: 'cpu', card: card('cups-7'), captured: [], phase: 'reveal' }, turn: 'cpu',
+    });
+    run(1);
+    expect(LINES.furbo!.en.oppScopa).toContain(said.find(Boolean)?.text);
+  });
+
+  it('has a last word for a match that ends before its last card', () => {
+    const { show } = game();
+    show({ phase: 'roundEnd', roundResult: { winner: 'cpu', matchWinner: 'cpu' } });
+    run(1);
+    expect(LINES.furbo!.en.winMatch).toContain(said.find(Boolean)?.text);
+  });
+
+  it.each(['roundEnd', 'matchEnd'] as const)('begins nothing else when the %s is there already', (type) => {
+    // The leftovers go to it, and the sette bello is among them
+    see([{ type: 'setteBello', seat: 'cpu' }, { type, winner: 'cpu' }]);
+    run(4);
+    expect(cast.reactions).toEqual([type === 'roundEnd' ? 'winRound' : 'winMatch']);
+    expect(said.filter(Boolean)).toHaveLength(1);
+    expect(effects.coinBurst).toHaveBeenCalledOnce();
   });
 
   it('mourns an ace that a small trump takes, and respects what cannot be helped', () => {

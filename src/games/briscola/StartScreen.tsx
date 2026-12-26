@@ -148,6 +148,8 @@ interface StartScreenProps {
   defaultBestOf: number;
   onStartGame: (bestOf: number, gameMode: BriscolaGameMode) => void;
   onStartMultiplayer: () => void;
+  /** Which kind of game is being set up: "Start" would begin that one. */
+  onShowMode: (mode: BriscolaGameMode) => void;
   /** Runtime Briscola ⇄ Scopa switch; undefined when unavailable (itch builds). */
   onSwitchGame?: (game: GameId) => void;
   /** Which view of the table the game opens in */
@@ -177,6 +179,7 @@ export function StartScreen({
   defaultBestOf,
   onStartGame,
   onStartMultiplayer,
+  onShowMode,
   onSwitchGame,
   tableView,
   onChangeTableView,
@@ -184,6 +187,7 @@ export function StartScreen({
   const t = useT();
   const [bestOf, setBestOf] = useState<number>(defaultBestOf);
   const [gameMode, setGameMode] = useState<BriscolaGameMode>('play');
+  useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
   const isPreset = (PRESET_BEST_OF as readonly number[]).includes(bestOf);
 
   useEffect(() => {

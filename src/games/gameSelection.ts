@@ -19,6 +19,7 @@
 //      its own preference).
 //   4. The deployment's build-time default.
 
+import { routePath, sitePath } from '../platform/sitePath';
 import { storage } from '../platform/storage';
 
 export type GameId = 'scopa' | 'briscola';
@@ -215,7 +216,7 @@ export function resolveGameRoute(input: GameRouteInput): GameRoute {
 export function readInitialGameRoute(): GameRoute {
   if (!GAME_SWITCH_ENABLED) return { game: DEFAULT_GAME, source: 'default' };
   return resolveGameRoute({
-    pathname: window.location.pathname,
+    pathname: routePath(window.location.pathname),
     search: window.location.search,
     stored: loadGamePreference(),
     defaultGame: DEFAULT_GAME,
@@ -229,5 +230,5 @@ export function readInitialGameRoute(): GameRoute {
  * multiplayer room, so the URL keeps naming the game that is on screen.
  */
 export function gameHomePath(game: GameId): string {
-  return game === DEFAULT_GAME ? '/' : `/${game}`;
+  return sitePath(game === DEFAULT_GAME ? '/' : `/${game}`);
 }

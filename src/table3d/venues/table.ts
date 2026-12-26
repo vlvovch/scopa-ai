@@ -8,6 +8,7 @@ import type { Dress, DressMaker, TableOptions } from './cloth';
 import { ClothChange, Crossing } from './clothChange';
 import { GREEN_FELT, NIGHT_FELT, WINE_FELT, feltDress } from './felt';
 import { Pace } from './kit/pace';
+import { texturesDrawn } from './kit/shaderTexture';
 import { lemonDress } from './lemonCloth';
 import type { TableObject } from './Venue';
 
@@ -39,7 +40,11 @@ class Table implements TableObject {
 
   constructor(options: TableOptions) {
     this.change = new ClothChange(
-      (cloth) => CLOTHS[cloth](options, this.glow, new Pace()),
+      async (cloth) => {
+        const dress = await CLOTHS[cloth](options, this.glow, new Pace(options.renderer));
+        await Promise.all([texturesDrawn(options.renderer), options.prepare?.(dress.object)]);
+        return dress;
+      },
       (dress) => this.lay(dress),
     );
     this.ready = this.change.ask(options.cloth);

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Card, GameState } from '../../games/scopa/types';
 import type { PlayerVisibleGameState, RoundScore } from '../../games/scopa/multiplayer/types';
 import { createInitialState, gameReducer } from '../../games/scopa/reducer';
+import { isLastMove } from '../director/events';
 import { pileFacts, scopaMultiplayerSnapshot, scopaSnapshot, type ScopaMultiplayerInput, type ScopaTableInput } from './scopa';
 import { personaFor } from './persona';
 
@@ -126,6 +127,24 @@ describe('scopaSnapshot', () => {
     expect(busy).toMatchObject({ phase: 'playing', roundResult: null });
     expect(busy.table).toHaveLength(1);
     expect(view(state, { leftoversLying: true })).toMatchObject({ phase: 'playing', turn: null, table: cards('clubs-9'), roundResult: null });
+  });
+
+  it('tells the last move of a round from the last one before new cards are dealt', () => {
+    const last = game({ human: [], cpu: cards('cups-7'), deck: [], table: cards('coins-7', 'clubs-9'), turn: 'cpu', lastCapture: 'human' });
+    const move = { card: card('cups-7'), capturedCards: cards('coins-7'), player: 'cpu' as const };
+    const at = (state: GameState, phase: 'reveal' | 'moving' | 'capturing') => isLastMove(view(state, { moving: { ...move, phase }, blocked: true }));
+    expect(isLastMove(view(last))).toBe(false);
+    expect([at(last, 'reveal'), at(last, 'moving')]).toEqual([false, true]);
+    const applied = gameReducer(last, {
+      type: 'PLAY_CARD',
+      payload: { move: { player: 'cpu', cardPlayed: move.card, capturedCards: move.capturedCards, isScopa: false } },
+    });
+    expect(at(applied, 'capturing')).toBe(true);
+    expect(isLastMove(view(applied, { leftoversLying: true }))).toBe(true);
+
+    // The last hands are in the state already, and shown in the deck
+    const dealt = game({ deck: [] });
+    expect(isLastMove(view(dealt, { dealing: 'hands', dealHeld: true, moving: { ...move, phase: 'capturing' }, blocked: true }))).toBe(false);
   });
 
   it('counts the leftovers with the pile as soon as they are swept', () => {

@@ -15,6 +15,7 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Pace } from './pace';
 
 export interface Placement {
   at?: readonly [number, number, number];
@@ -46,16 +47,17 @@ export class SetBuilder<Layer extends string = string> {
     else byMaterial.set(material, [geometry]);
   }
 
-  /** One group per layer. The caller owns the materials; dispose of the geometries with `disposeGroup`. */
-  build(layer: Layer): Group {
+  /** One group per layer. The caller owns the materials; dispose of the geometries with `disposeGeometries`. */
+  async build(layer: Layer, pace: Pace): Promise<Group> {
     const group = new Group();
-    this.parts.get(layer)?.forEach((list, material) => {
+    for (const [material, list] of this.parts.get(layer) ?? []) {
       const mesh = new Mesh(mergeGeometries(list), material);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       group.add(mesh);
       list.forEach((geometry) => geometry.dispose());
-    });
+      await pace.turn();
+    }
     this.parts.delete(layer);
     return group;
   }

@@ -5,28 +5,33 @@ import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEATS, type CardValue, type Seat, type Suit, type TableCard, type TableSnapshot } from '../contract';
 import type { Stage } from '../stage/Stage';
-import type { CollectPlan } from '../characters/Character';
+import type { CollectPlan, PlayCardPlan } from '../characters/Character';
+import { CARD_H, CARD_W } from '../space';
 import { CardTable } from './CardTable';
 import { gatherHand } from './gather';
-import { layoutFor } from './layout';
+import { layoutFor, scopaPose, stackY } from './layout';
 import type { Pose } from './motion';
 
 vi.mock('./cardMeshes', () => ({
   CardMeshes: class {
     object = new Object3D();
     setDeck = () => Promise.resolve();
-    write = vi.fn((index: number, pose: Pose, look: { face: number; visible: boolean }) => {
-      if (look.visible) drawn.set(index, { at: pose.position.clone(), up: new Vector3(0, 0, 1).applyQuaternion(pose.quaternion).y, face: look.face });
-      else drawn.delete(index);
+    write = vi.fn((index: number, pose: Pose, look: { face: number; glow: number; visible: boolean }) => {
+      if (!look.visible) return void drawn.delete(index);
+      const along = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(pose.quaternion).y;
+      const halo = pose.position.y - pose.scale * (Math.abs(along(CARD_W / 2 + GLOW_REACH, 0, 0)) + Math.abs(along(0, CARD_H / 2 + GLOW_REACH, 0)));
+      drawn.set(index, { at: pose.position.clone(), scale: pose.scale, up: along(0, 0, 1), face: look.face, glow: look.glow, halo });
     });
     flush = vi.fn();
     dispose = vi.fn();
   },
 }));
 
-const drawn = vi.hoisted(() => new Map<number, { at: Vector3; up: number; face: number }>());
+/** As in cardMeshes.ts. */
+const GLOW_REACH = 0.42;
+/** `halo`: the height of its lowest edge. */
+const drawn = vi.hoisted(() => new Map<number, { at: Vector3; scale: number; up: number; face: number; glow: number; halo: number }>());
 
-const ASPECT = 16 / 9;
 const card = (id: string): TableCard => {
   const [suit, value] = id.split('-');
   return { id, suit: suit as Suit, value: Number(value) as CardValue };
@@ -53,11 +58,12 @@ const captured = (seat: Seat, scopa = false): TableSnapshot => ({
   piles: { ...start.piles, [seat]: { cards: [PLAYED, ...(scopa ? LYING : TAKEN)], scopaCards: scopa ? [PLAYED] : [] } },
 });
 
-describe('CardTable takes cards', () => {
+describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards in a %s window', (_, width, height) => {
+  const ASPECT = width / height;
   let table: CardTable;
   let time = 0;
   const collect = vi.fn<(plan: CollectPlan) => void>();
-  const playCard = vi.fn();
+  const playCard = vi.fn<(plan: PlayCardPlan) => void>();
   const pile = layoutFor(ASPECT, 'scopa').pile;
 
   const run = (seconds: number) => {
@@ -73,7 +79,7 @@ describe('CardTable takes cards', () => {
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld(true);
     const stage = {
-      size: { width: 1280, height: 720, aspect: ASPECT }, quality: 'low', camera,
+      size: { width, height, aspect: ASPECT }, quality: 'low', camera,
       canvas: { style: {}, addEventListener: vi.fn(), removeEventListener: vi.fn() },
       renderer: { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } },
       onResize: () => () => {}, toScreen: () => null,
@@ -100,6 +106,17 @@ describe('CardTable takes cards', () => {
     }
   }
 
+  it('lifts a glowing card high enough for its halo to stay off the cloth', () => {
+    const chosen = { ...start, canAct: true, hands: { human: [PLAYED], cpu: [] } };
+    for (const chosenIds of [[], [LYING[0].id]]) {
+      table.update({ ...chosen, selection: { handCardId: PLAYED.id, targetIds: LYING.map(({ id }) => id), chosenIds } });
+      run(1);
+      const glowing = [...drawn.values()].filter(({ glow, up }) => glow > 0.1 && up > 0.9);
+      expect(glowing).toHaveLength(LYING.length);
+      for (const { halo } of glowing) expect(halo).toBeGreaterThan(0.01);
+    }
+  });
+
   it('gives the opponent the very movement the cards make', () => {
     table.update(captured('cpu'));
     expect(collect).toHaveBeenCalledTimes(1);
@@ -116,6 +133,110 @@ describe('CardTable takes cards', () => {
     expect(onPile('cpu')).toHaveLength(3);
     const mark = [...drawn.values()].filter(({ at, up }) => up > 0.99 && Math.abs(at.x - pile.cpu.x) > 0.4 && Math.abs(at.x - pile.cpu.x) < 1);
     expect(mark).toHaveLength(1);
+  });
+
+  it('tells the coins of a sette bello where the stacks are, and how large', () => {
+    table.update(captured('cpu'));
+    run(2.6);
+    const [deck, human, cpu] = table.getStacks();
+    expect(deck.top.y).toBeGreaterThan(cpu.top.y);
+    expect(cpu.top.y).toBeGreaterThan(human.top.y);
+    expect(human).toMatchObject({ top: { x: pile.human.x, z: pile.human.z }, scale: pile.human.scale });
+    expect(cpu).toMatchObject({ top: { x: pile.cpu.x, z: pile.cpu.z }, scale: pile.cpu.scale });
+  });
+
+  it('tells them where the cards of the scopas stick out as well, once they lie there', () => {
+    table.update(captured('cpu', true));
+    run(0.5);
+    expect(table.getStacks().some(({ across }) => across)).toBe(false);
+    run(3.5);
+    const { x, z, scale } = scopaPose(layoutFor(ASPECT, 'scopa'), 'cpu', 0, 0, PLAYED.id);
+    const [mark, ...others] = table.getStacks().filter(({ across }) => across);
+    expect(others).toHaveLength(0);
+    expect(mark).toMatchObject({ top: { x, z }, scale });
+  });
+
+  it('shows the numbers of the cards where the layout says', () => {
+    table.update({ ...captured('cpu', true), play: null });
+    run(2);
+    const { deck, pileHuman, pileCpu } = table.getLabelPoints();
+    const places = [[deck!, layoutFor(ASPECT, 'scopa').deck.cpu, 30], [pileHuman, pile.human, 0], [pileCpu, pile.cpu, 4]] as const;
+    for (const [at, { x, z, scale, label = { x: 0, z: 0 } }, cards] of places) {
+      expect(at.x).toBeCloseTo(x + label.x * scale);
+      expect(at.z).toBeCloseTo(z + label.z * scale);
+      expect(at.y).toBeCloseTo(stackY(cards, scale) + 0.02);
+    }
+  });
+
+  /** So many cards on the table; those with these numbers have been taken again. */
+  const many = (count: number, ...gone: number[]): TableSnapshot => {
+    const cards = ['cups', 'swords', 'clubs'].flatMap((suit) => [1, 2, 3, 4, 5, 6].map((value) => card(`${suit}-${value}`))).slice(0, count);
+    return { ...start, roundKey: `many ${count}`, table: cards.filter((_, i) => !gone.includes(i)) };
+  };
+  const reveal = (state: TableSnapshot, taken: TableCard[] = []): TableSnapshot => ({ ...state, play: { seat: 'cpu', card: PLAYED, captured: taken, phase: 'reveal' } });
+  /** How the opponent plays its card. */
+  const playedAs = (state: TableSnapshot) => {
+    table.update(state);
+    expect(playCard).toHaveBeenCalledTimes(1);
+    return playCard.mock.lastCall![0];
+  };
+
+  it.each([['far', 1, 'lay'], ['near', 6, height > width ? 'toss' : 'lay']])('lets the opponent lay a card down, or throw it where no arm gets to (%s row)', (_, gap, manner) => {
+    table.update(many(8));
+    run(1);
+    // On a phone the first four lie in the far row, the others in the near one
+    const state = many(8, gap);
+    table.update(state);
+    run(1);
+    expect(playedAs(reveal(state)).manner).toBe(manner);
+  });
+
+  it('lets it throw its card also on one that lies too far away to be taken', () => {
+    const state = many(12);
+    table.update(state);
+    run(1);
+    const near = state.table[10];
+    const { at } = [...drawn.values()].filter(({ up }) => up > 0.9).sort((a, b) => b.at.z - a.at.z || a.at.x - b.at.x)[0];
+    const { target, scale = 1, manner } = playedAs(reveal(state, [near]));
+    if (height < width) {
+      expect(manner).toBe('lay');
+      return;
+    }
+    expect(manner).toBe('toss');
+    // On the card itself, not on the one behind it
+    expect(at.z - target.z).toBeLessThan(0.5 * CARD_H * scale);
+    // And the hand, which is not there, has time to come
+    table.update({
+      ...captured('cpu'), roundKey: state.roundKey, table: state.table.filter((other) => other !== near),
+      play: { seat: 'cpu', card: PLAYED, captured: [near], phase: 'capturing' }, piles: { ...start.piles, cpu: { cards: [PLAYED, near], scopaCards: [] } },
+    });
+    expect(collect.mock.lastCall![0].gather.start).toBeGreaterThan(0.25);
+  });
+
+  it('gives the cards their size back when few are left, but not while some are being taken', () => {
+    const lying = () => [...drawn.values()].filter(({ up, at }) => up > 0.99 && at.y < 0.1);
+    const largest = () => Math.max(...lying().map(({ scale }) => scale));
+    const state = { ...many(12), turn: 'human' as const };
+    table.update(state);
+    run(1);
+    const before = largest();
+    const taken = state.table.slice(0, 5);
+    const after: TableSnapshot = {
+      ...state, table: state.table.slice(5), hands: { human: [], cpu: [] }, piles: { ...start.piles, human: { cards: [PLAYED, ...taken], scopaCards: [] } },
+    };
+    table.update({ ...after, play: { seat: 'human', card: PLAYED, captured: taken, phase: 'capturing' } });
+    run(2.5);
+    expect(largest()).toBeCloseTo(before, 3);
+    table.update(after);
+    run(0.1);
+    // On the way they lie at different heights, or they would go through each other
+    const heights = [...drawn.values()].filter(({ up, at }) => up > 0.9 && at.y < 0.4).map(({ at }) => at.y.toFixed(3));
+    expect(heights).toHaveLength(7);
+    if (height > width) expect(new Set(heights).size).toBe(7);
+    run(0.9);
+    expect(lying()).toHaveLength(7);
+    if (height > width) expect(largest()).toBeGreaterThan(1.15 * before);
+    else expect(largest()).toBeCloseTo(before, 3);
   });
 
   it('copes with a new event in the middle of it', () => {

@@ -519,6 +519,9 @@ export const it: Translation = {
     quality: 'Qualità 3D',
     qualities: { auto: 'Auto', low: 'Bassa', medium: 'Media', high: 'Alta' },
     qualityHint: 'Auto parte dalle capacità del dispositivo e si adatta mentre giochi.',
+    voices: 'Voci degli avversari',
+    voiceOptions: { speech: 'Parlano', murmur: 'Mormorano', off: 'Mute' },
+    voicesNeedSound: 'L’audio è disattivato: non le sentirai.',
     cloths: {
       place: 'Abbinato all’ambiente',
       green: 'Panno verde',

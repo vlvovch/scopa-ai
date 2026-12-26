@@ -2,7 +2,6 @@
 
 import {
   Color,
-  HalfFloatType,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -11,19 +10,19 @@ import {
   Vector2,
   Vector3,
   WebGLRenderer,
-  WebGLRenderTarget,
+  type Object3D,
 } from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import type { QualityLevel, QualitySetting } from '../contract';
 import { framingFor } from './framing';
-import { GradeShader } from './grade';
-import { FrameRateGovernor, levelFor, QUALITY } from './quality';
+import { Picture, type PixelSize } from './Picture';
+import { prepare, programsReady, rehearse } from './programs';
+import { FrameRateGovernor, levelFor, NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
+import { Readout } from './Readout';
 
 export type FrameCallback = (dt: number, time: number) => void;
+
+/** Pixels of the screen for one of the page's. */
+const screenRatio = () => globalThis.devicePixelRatio || 1;
 
 /** How far the picture moves to the left to make room beside it: share of the width, and seconds. */
 const ASIDE = { share: 0.24, sec: 0.9 };
@@ -43,9 +42,8 @@ export class Stage {
   /** The camera does not sway by itself (prefers-reduced-motion). */
   calm = false;
 
-  private composer: EffectComposer | null = null;
-  private bloom: UnrealBloomPass | null = null;
-  private grade: ShaderPass | null = null;
+  private readonly picture: Picture;
+  private readonly readout: Readout | null;
   private readonly callbacks = new Set<FrameCallback>();
   private readonly resizeListeners = new Set<(width: number, height: number) => void>();
   private readonly qualityListeners = new Set<(level: QualityLevel) => void>();
@@ -57,8 +55,13 @@ export class Stage {
   private readonly manual: boolean;
   private width = 1;
   private height = 1;
-  private pixelScale = 1;
-  private fade = 1;
+  /** What 'auto' does without on this device. */
+  savings: Saving = NOTHING;
+  private drawn: PixelSize = { width: 1, height: 1 };
+  /** The screen's ratio that the canvas was made for. */
+  private madeFor = 0;
+  /** The canvas is black, as a new one is. */
+  private dark = true;
   time = 0;
 
   // Camera: a base pose from the framing, plus small eased offsets.
@@ -76,13 +79,15 @@ export class Stage {
   private aside = 0;
   private wantedAside = 0;
   private offsetRate = 2.4;
+  private offsetShare = 1;
 
   constructor(options: StageOptions = {}) {
     this.manual = options.manual ?? false;
     const setting = options.quality ?? 'auto';
     this.quality = levelFor(setting);
     this.renderer = new WebGLRenderer({
-      antialias: false, // the composer's multisampled target does it
+      antialias: false, // Picture's multisampled target does it
+      depth: false, // and has the depth: the canvas only gets the finished picture
       powerPreference: 'high-performance',
       stencil: false,
     });
@@ -93,66 +98,65 @@ export class Stage {
     this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    // Asking for errors waits for each program (programs.ts)
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.scene.background = new Color(0x120c0a);
     this.governor = this.governorFor(setting);
-    this.buildComposer();
+    this.picture = new Picture(this.renderer, this.scene, this.camera);
+    this.picture.configure(QUALITY[this.quality]);
+    this.picture.settle();
+    this.readout = Readout.asked ? new Readout(this) : null;
   }
 
   /** The player's setting. A tier stays as chosen; only 'auto' follows the frame rate. */
   choose(setting: QualitySetting): void {
     this.governor = this.governorFor(setting);
-    this.setQuality(levelFor(setting), 1);
+    this.setQuality(levelFor(setting), NOTHING);
   }
 
   /** Off while the scene is built: those frame times say nothing about the device. */
   measure(on: boolean): void {
     this.measuring = on;
-    if (on) this.governor?.restart();
+    if (!on) return;
+    this.governor?.restart();
+    // The place may be a new one, which knows only the tier it was made for
+    this.tellShadows();
   }
 
   private governorFor(setting: QualitySetting): FrameRateGovernor | null {
     if (setting !== 'auto' || this.manual) return null;
-    return new FrameRateGovernor(levelFor(setting), (level, scale) => this.setQuality(level, scale));
+    return new FrameRateGovernor((saving) => this.save(saving));
   }
 
-  private setQuality(level: QualityLevel, pixelScale: number): void {
-    const changed = level !== this.quality;
+  /** Whether that leaves less to draw. */
+  private save(saving: Saving): boolean {
+    const { extras } = this.savings;
+    const less = this.ratios(saving).drawn / this.ratios(this.savings).drawn;
+    if (saving.extras === extras && Math.abs(less - 1) < 0.06) return false;
+    // The lowest tier has no extras
+    if (saving.extras !== extras && !QUALITY[this.quality].bloom) return false;
+    this.setQuality(this.quality, saving);
+    return true;
+  }
+
+  private setQuality(level: QualityLevel, saving: Saving): void {
     this.quality = level;
-    this.pixelScale = pixelScale;
-    if (changed) this.buildComposer();
+    this.savings = saving;
+    const { samples, bloom } = QUALITY[level];
+    this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false } : { samples, bloom });
     this.resize(this.width, this.height);
-    if (changed) this.qualityListeners.forEach((fn) => fn(level));
+    this.tellShadows();
   }
 
-  /** For what depends on the tier outside the stage: the venue's shadows. */
+  private tellShadows(): void {
+    const level = this.savings.extras ? 'low' : this.quality;
+    this.qualityListeners.forEach((fn) => fn(level));
+  }
+
+  /** For what depends on the tier outside the stage: the venue's shadows, which may be those of a lower one. */
   onQuality(fn: (level: QualityLevel) => void): () => void {
     this.qualityListeners.add(fn);
     return () => this.qualityListeners.delete(fn);
-  }
-
-  private disposeComposer(): void {
-    // The composer frees its own targets only; the bloom has a dozen more
-    this.composer?.passes.forEach((pass) => pass.dispose());
-    this.composer?.dispose();
-    this.composer = null;
-  }
-
-  private buildComposer(): void {
-    this.disposeComposer();
-    const q = QUALITY[this.quality];
-    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: q.samples });
-    const composer = new EffectComposer(this.renderer, target);
-    composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = null;
-    if (q.bloom) {
-      this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.32, 0.7, 1.0);
-      composer.addPass(this.bloom);
-    }
-    composer.addPass(new OutputPass());
-    this.grade = new ShaderPass(GradeShader);
-    this.grade.uniforms.fade.value = this.fade;
-    composer.addPass(this.grade);
-    this.composer = composer;
   }
 
   // -- size -----------------------------------------------------------------
@@ -161,20 +165,40 @@ export class Stage {
     if (width < 2 || height < 2) return;
     this.width = width;
     this.height = height;
-    const q = QUALITY[this.quality];
-    const ratio = Math.min(globalThis.devicePixelRatio || 1, q.maxPixelRatio) * this.pixelScale;
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(width, height, false);
-    this.composer?.setPixelRatio(ratio);
-    this.composer?.setSize(width, height);
+    this.fitPixels();
     const framing = framingFor(width / height);
     this.camera.aspect = width / height;
     this.camera.fov = framing.fov;
+    this.offsetShare = framing.moves;
     this.basePosition.fromArray(framing.position);
     this.baseTarget.fromArray(framing.target);
     this.camera.updateProjectionMatrix();
     this.applyCamera(0);
     this.resizeListeners.forEach((fn) => fn(width, height));
+  }
+
+  private ratios(saving = this.savings) {
+    return pixelRatios(this.quality, saving, this.width, this.height, screenRatio());
+  }
+
+  /** The canvas gets the screen's own pixels, and the scene as many of them as the device can draw. */
+  private fitPixels(): void {
+    const { drawn, shown } = this.ratios();
+    this.madeFor = screenRatio();
+    // The place in the page need not be whole CSS pixels wide, and one device pixel more or less would blur all
+    const box = this.canvas.getBoundingClientRect();
+    const exact = (size: number, there: number) => (Math.abs(size - there) < 1 ? there : size);
+    const width = Math.round(exact(this.width, box.width) * shown);
+    const height = Math.round(exact(this.height, box.height) * shown);
+    this.renderer.setDrawingBufferSize(width, height, 1);
+    const scale = drawn / shown;
+    this.drawn = scale > 0.99 ? { width, height } : { width: Math.round(width * scale), height: Math.round(height * scale) };
+    this.picture.setSize(this.drawn, { width, height });
+  }
+
+  /** Pixels with which the scene is drawn; the canvas may have more. */
+  get drawnSize(): PixelSize {
+    return this.drawn;
   }
 
   onResize(fn: (width: number, height: number) => void): () => void {
@@ -222,14 +246,14 @@ export class Stage {
     const sway = this.calm ? 0 : 0.035;
     this.camera.position
       .copy(this.basePosition)
-      .add(this.offsetPosition);
+      .addScaledVector(this.offsetPosition, this.offsetShare);
     this.camera.position.x += this.parallax.x * 0.55 + Math.sin(t * 0.31) * sway;
     this.camera.position.y += this.parallax.y * 0.3 + Math.sin(t * 0.43 + 1) * sway;
     if (this.shakeAmount > 0.001) {
       this.camera.position.x += Math.sin(t * 61) * this.shakeAmount * 0.12;
       this.camera.position.y += Math.sin(t * 73 + 2) * this.shakeAmount * 0.12;
     }
-    this.lookTarget.copy(this.baseTarget).add(this.offsetTarget);
+    this.lookTarget.copy(this.baseTarget).addScaledVector(this.offsetTarget, this.offsetShare);
     this.camera.lookAt(this.lookTarget);
     this.camera.updateMatrixWorld();
     this.applyAside(dt);
@@ -258,13 +282,24 @@ export class Stage {
 
   /** 0 = black, 1 = the full picture. */
   setFade(value: number): void {
-    this.fade = value;
-    if (this.grade) this.grade.uniforms.fade.value = value;
+    this.picture.fade = value;
   }
 
-  /** Compile shaders and upload textures ahead of the first visible frame. */
+  /** Starts the programs of everything that is done to a picture once the scene is drawn. */
+  preparePasses(): Promise<void> {
+    return rehearse(this.renderer, () => this.picture.rehearse());
+  }
+
+  /** Starts the programs of what is going to be in the scene, for the light in `lit`. */
+  prepare(object: Object3D, lit: Scene = this.scene): Promise<void> {
+    return prepare(this.renderer, object, this.camera, lit);
+  }
+
+  /** Makes programs and uploads textures ahead of the first visible frame, for what does not show yet as well. */
   async warmUp(): Promise<void> {
-    await this.renderer.compileAsync(this.scene, this.camera);
+    await Promise.all([this.preparePasses(), this.prepare(this.scene)]);
+    // Most have been started long before, by those who made what is in the scene
+    await programsReady(this.renderer);
     this.render();
   }
 
@@ -283,8 +318,11 @@ export class Stage {
       const raw = (now - this.last) / 1000;
       this.last = now;
       if (this.measuring) this.governor?.sample(raw);
+      // On another screen the window may have the same size in the page's pixels, and then nobody tells
+      if (this.madeFor !== screenRatio()) this.resize(this.width, this.height);
       // After a pause (background tab) carry on from where we were.
       this.step(Math.min(raw, 0.05));
+      this.readout?.frame(raw, performance.now() - now);
     };
     this.raf = requestAnimationFrame(loop);
   }
@@ -297,7 +335,9 @@ export class Stage {
   /** Advance by dt seconds and draw one frame. */
   step(dt: number): void {
     this.advance(dt);
-    this.render();
+    this.picture.settle(dt);
+    // What nobody sees is not drawn: it may be half built, and its programs would be made for nothing
+    if (this.picture.fade > 0 || !this.dark) this.render();
   }
 
   /** Advance without drawing (the lab uses it to fast-forward). */
@@ -308,8 +348,8 @@ export class Stage {
   }
 
   render(): void {
-    if (this.grade) this.grade.uniforms.time.value = this.time % 100;
-    this.composer?.render();
+    this.picture.render(this.time);
+    this.dark = this.picture.fade === 0;
   }
 
   dispose(): void {
@@ -317,7 +357,8 @@ export class Stage {
     this.callbacks.clear();
     this.resizeListeners.clear();
     this.qualityListeners.clear();
-    this.disposeComposer();
+    this.picture.dispose();
+    this.readout?.dispose();
     this.renderer.dispose();
     // Otherwise the browser keeps the context, and its memory, until the next garbage collection
     this.renderer.forceContextLoss();

@@ -57,7 +57,7 @@ const createOsteria: VenueFactory = (options) =>
       dust: { count: 130, color: 0xffd9a8 },
       floor: { color: 0x6b3a22, gap: 0x2c160c, tile: [2.6, 2.6] },
       props: () => [
-        wineGlass([-4.95, 0, -2.45], [LIGHTING.key.position[0] + 4.95, LIGHTING.key.position[2] + 2.45]),
+        wineGlass([-6, 0, -2.85], [LIGHTING.key.position[0] + 6, LIGHTING.key.position[2] + 2.85]),
         candle([-6.05, 0, -1.35], { light: 6 }),
         olives([-6.2, 0, 1.75], 0.74),
         espresso([5.75, 0, 3.1], -0.7, 0.92),

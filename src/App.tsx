@@ -14,6 +14,7 @@ import {
   type GameId,
   type GameRoute,
 } from './games/gameSelection';
+import { invitePath } from './platform/sitePath';
 import {
   GameLoadBoundary,
   GameLoadErrorScreen,
@@ -107,7 +108,7 @@ function App() {
       if (options.remember !== false) saveGamePreference(target);
       // With a join code the other game mounts into its join lobby: its
       // getInitialJoinCode reads the URL exactly as for an invite link.
-      const nextPath = options.joinCode ? `/join/${options.joinCode}` : gameHomePath(target);
+      const nextPath = options.joinCode ? invitePath(options.joinCode) : gameHomePath(target);
       if (window.location.pathname !== nextPath || window.location.search) {
         window.history.replaceState({}, '', nextPath);
       }

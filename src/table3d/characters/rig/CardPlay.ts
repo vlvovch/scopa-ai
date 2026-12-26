@@ -21,8 +21,8 @@ export const smooth = (x: number) => {
   return t * t * (3 - 2 * t);
 };
 
-/** Where on the card it is held, and where the fingertips push it: from its centre towards the top edge. */
-const GRIP = CARD_H / 2 - 0.16;
+/** Where on a card of this scale it is held, and where the fingertips push it: from its centre towards the top edge. */
+const grip = (scale: number) => (CARD_H / 2) * scale - 0.16;
 const PUSH = 0.56;
 /** The fingertips rest on the card, not in it. */
 const SKIN = 0.06;
@@ -115,6 +115,9 @@ export class CardPlay {
   /** The card's frame, seat space. */
   readonly card = new Vector3();
   readonly cardRotation = new Quaternion();
+  /** It lies on the table larger than it was in the fan, and grows on its way there. */
+  cardScale = 1;
+  private laidScale = 1;
   readonly state: CardWorkState = {
     weight: 0, gone: false, drift: new Vector3(), wrist: new Vector3(), hand: new Quaternion(), shape: 'relaxed', press: 0, offer: 0, reaching: 0, body: upright(), crossing: 0, lean: 0, nod: 0, looking: null,
   };
@@ -129,6 +132,7 @@ export class CardPlay {
     this.count = count;
     const { manner, seed, taking, from } = plan;
     const sec = Math.max(0.02, plan.sec);
+    this.laidScale = plan.scale ?? 1;
     Object.assign(this.plan, { manner, seed, sec, taking, shoulder, racked: !this.body });
     Object.assign(this.plan.target, { x: target.x, y: target.y, z: target.z, yaw: plan.yaw ?? 0 });
     Object.assign(this.plan.showAt, { x: showAt.x, y: showAt.y, z: showAt.z });
@@ -169,6 +173,7 @@ export class CardPlay {
       if (this.knots.length === 0) this.knots = playPath(this.plan, this.inFan);
     }
     this.placeCard(t, now, this.card, this.cardRotation);
+    this.cardScale = this.scaleAt(t);
 
     state.looking = null;
     for (const [from, look] of this.looks) if (t >= from) state.looking = look;
@@ -245,9 +250,14 @@ export class CardPlay {
     inFan.side = reachSide(inFan, this.plan.shoulder);
   }
 
+  private scaleAt(time: number): number {
+    const { times: { out, laid }, laidScale } = this;
+    return 1 + (laidScale - 1) * smooth((time - out) / (laid - out));
+  }
+
   private placeCard(time: number, at: Spot, card: Vector3, rotation: Quaternion): void {
     along(this.knots, time, at);
-    card.set(at.x, Math.max(at.y, clearance(at.pitch, at.roll)), at.z);
+    card.set(at.x, Math.max(at.y, clearance(at.pitch, at.roll, this.scaleAt(time))), at.z);
     rotation.setFromAxisAngle(Y, at.turn).multiply(q.setFromAxisAngle(X, -at.pitch)).multiply(q.setFromAxisAngle(Z, at.roll));
   }
 
@@ -256,6 +266,7 @@ export class CardPlay {
     time: number, { tilt: held, side }: Spot, card: Vector3, cardRotation: Quaternion, points: HandPoints, wrist: Vector3, hand: Quaternion,
   ): number {
     const { times } = this;
+    const scale = this.scaleAt(time), edge = grip(scale);
     const press = time > times.press ? smooth((time - times.press) / (times.pressed - times.press)) : 0;
     const tilt = held + (PUSH_TILT - held) * press;
     // Fingers down the card and through its plane, the palm towards them; it turns over with the thumb up
@@ -264,7 +275,7 @@ export class CardPlay {
       .multiply(q.setFromAxisAngle(X, tilt))
       .multiply(q.setFromAxisAngle(Z, Math.PI))
       .multiply(q.setFromAxisAngle(Y, -Math.PI * press));
-    wrist.set(0, GRIP + (PUSH - GRIP) * press, SKIN * press + 0.2 * Math.sin(Math.PI * press)).applyQuaternion(cardRotation).add(card);
+    wrist.set(0, edge + (PUSH * scale - edge) * press, SKIN * press + 0.2 * Math.sin(Math.PI * press)).applyQuaternion(cardRotation).add(card);
     wrist.sub(touch.lerpVectors(points.pinch, points.push, press).applyQuaternion(hand));
     return press;
   }

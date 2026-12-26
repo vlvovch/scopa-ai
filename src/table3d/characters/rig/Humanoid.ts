@@ -19,11 +19,11 @@
 // playing cards < talking) -> springs -> spine and head -> eyes -> hands and
 // arms -> things that trail. Everything is worked out in seat space.
 
-import { Euler, Group, Matrix4, Object3D, Quaternion, SkinnedMesh, Vector3, type MeshStandardMaterial } from 'three';
+import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type MeshStandardMaterial, type SkinnedMesh } from 'three';
 import type { Act, Mood, PersonaId } from '../../contract';
 import { CHARACTER } from '../../space';
 import { QUALITY } from '../../stage/quality';
-import type { Character, CharacterOptions, CollectPlan, PlayCardPlan } from '../Character';
+import type { Character, CharacterOptions, CollectPlan, Lips, PlayCardPlan } from '../Character';
 import { Eyes, type EyeLook } from '../face/Eyes';
 import { Gaze, type Glance } from '../face/Gaze';
 import { surfaceMaterial } from '../sculpt/materials';
@@ -38,6 +38,7 @@ import { CardTake } from './CardTake';
 import { ClipPlayer, Pose } from './ClipPlayer';
 import { CLIPS, QUIET } from './clips';
 import { Dangle } from './Dangle';
+import { FigureMesh } from './FigureMesh';
 import { fingerPose, indexTip } from './hand';
 import { MOODS } from './moods';
 import { CHANNEL_COUNT, channelIndex, CHANNELS, HANDS, type Channel, type ChannelValues, type Clip, type HandPose } from './pose';
@@ -45,6 +46,7 @@ import { Repertoire, type Takes } from './Repertoire';
 import { RigSkeleton, type BoneDef, type RigBone } from './skeleton';
 import { SpringBank } from './spring';
 import { upright, type Stoop } from './stoop';
+import { MOUTH_SPRING, Talk } from './Talk';
 import { THINKING, type ThinkingName } from './thinking';
 
 export interface Temperament {
@@ -202,7 +204,7 @@ export class Humanoid implements Character {
   private countBefore = 0;
   private countChangedAt = -1;
   private pondered = 0;
-  private talk = 0;
+  private readonly talk = new Talk();
   private haste = 1;
   private readonly headCentre = new Vector3();
   private readonly headRest: Vector3;
@@ -233,7 +235,7 @@ export class Humanoid implements Character {
     this.material = surfaceMaterial(options.quality);
     this.object.add(skeleton.root);
     for (const [name, geometry] of Object.entries(sculpture)) {
-      const mesh = new SkinnedMesh(geometry, this.material);
+      const mesh = new FigureMesh(geometry, this.material);
       mesh.name = `${spec.id}-${name}`;
       // With a matrix given, three.js keeps the skeleton's own rest pose
       mesh.bind(skeleton.skeleton, new Matrix4());
@@ -340,6 +342,7 @@ export class Humanoid implements Character {
     if (on && !this.pondering.active) {
       const loops: readonly Clip[] = typeof thinking === 'string' ? [THINKING[thinking]] : 'map' in thinking ? thinking : [thinking];
       this.pondering.play(loops[this.pondered++ % loops.length], true);
+      this.talk.turn();
     }
     else if (!on) this.pondering.stop();
   }
@@ -350,17 +353,23 @@ export class Humanoid implements Character {
 
   react(act: Act, take?: number): void {
     const clip = this.repertoire.choose(act, take);
-    if (clip) this.reaction.play(clip);
+    if (clip) this.perform(clip);
   }
 
   /** Nothing asked of it at the moment: time for a habit of its own (SPEC.frame() may perform() one). */
   get idle(): boolean {
-    return !(this.reaction.active || this.pondering.active || this.play.active || this.take.active || this.talk > 0);
+    return !(this.reaction.active || this.pondering.active || this.atCards || this.talk.active);
+  }
+
+  /** The hand that plays is on its way with cards, whatever a performance asks of it. */
+  get atCards(): boolean {
+    return this.play.active || this.take.active;
   }
 
   /** Any clip, in the place of a reaction. */
   perform(clip: Clip): void {
     this.reaction.play(clip);
+    this.talk.turn();
   }
 
   playCard(plan: PlayCardPlan): void {
@@ -375,8 +384,8 @@ export class Humanoid implements Character {
     this.take.begin(plan, this.free.position.value, this.free.rotation.value);
   }
 
-  speak(sec: number): void {
-    this.talk = Math.max(this.talk, sec);
+  speak(sec: number, lips?: Lips): void {
+    this.talk.begin(sec, lips);
   }
 
   private toSeat(world: Vector3, out: Vector3): Vector3 {
@@ -400,6 +409,7 @@ export class Humanoid implements Character {
   update(realDt: number): void {
     const dt = realDt * this.speed;
     this.clock += dt;
+    this.talk.update(realDt);
     this.layPose(dt);
     this.springs.step(dt, this.haste);
     this.swing(dt);
@@ -434,10 +444,8 @@ export class Humanoid implements Character {
       c[channelIndex.lean] += this.play.state.lean;
       c[channelIndex.nod] += this.play.state.nod;
     }
-    if (this.talk > 0) {
-      this.talk -= dt;
-      this.talkOver(c);
-    }
+    if (this.talk.fade > 0) this.talkOver(pose);
+    this.talk.rest(pose);
     this.springs.target.set(c);
     const { across, forward } = this.stooped;
     this.risen.lerp(v1.set(across, 0, forward).multiplyScalar(smooth(this.stooping)), 1 - Math.exp(-9 * dt));
@@ -459,13 +467,18 @@ export class Humanoid implements Character {
     this.pose.haste = Math.max(this.pose.haste, 1 + share);
   }
 
-  /** Mouth, brows and nods while speaking: uneven syllables rather than a steady flap. */
-  private talkOver(c: Float64Array): void {
-    const t = this.clock;
-    const fade = Math.min(1, this.talk * 5);
-    const syllable = Math.max(0, Math.sin(t * 21 + 2.4 * Math.sin(t * 5.3))) * (0.55 + 0.45 * noise3(t * 3.1, 4, 0, 3));
-    c[channelIndex.jaw] = Math.max(c[channelIndex.jaw], syllable * 0.62 * fade);
-    c[channelIndex.pucker] += Math.max(0, noise3(t * 4.3, 9, 0, 3)) * 0.7 * fade;
+  /** Mouth, brows and nods while speaking. */
+  private talkOver(pose: Pose): void {
+    const { clock: t, talk } = this;
+    const { fade } = talk;
+    const c = pose.channels;
+    if (talk.voiced) talk.lead(pose, 0.62, 0.7);
+    else {
+      // Uneven syllables rather than a steady flap
+      const syllable = Math.max(0, Math.sin(t * 21 + 2.4 * Math.sin(t * 5.3))) * (0.55 + 0.45 * noise3(t * 3.1, 4, 0, 3));
+      c[channelIndex.jaw] = Math.max(c[channelIndex.jaw], syllable * 0.62 * fade);
+      c[channelIndex.pucker] += Math.max(0, noise3(t * 4.3, 9, 0, 3)) * 0.7 * fade;
+    }
     c[channelIndex.nod] += noise3(t * 2.2, 1, 0, 3) * 6 * fade;
     c[channelIndex.tilt] += noise3(t * 1.1, 2, 0, 3) * 7 * fade;
     c[channelIndex.browL] += noise3(t * 1.7, 5, 0, 3) * 0.4 * fade;
@@ -668,6 +681,7 @@ export class Humanoid implements Character {
     if (play.active) {
       this.pinchAnchor.position.copy(play.card);
       this.pinchAnchor.quaternion.copy(play.cardRotation);
+      this.pinchAnchor.scale.setScalar(play.cardScale);
     }
     this.object.updateMatrixWorld(true);
   }
@@ -692,7 +706,7 @@ export class Humanoid implements Character {
     set(['lean', 'sway', 'twist', 'rise'], 1.35, loose);
     set(['shrugL', 'shrugR', 'pushL', 'pushR'], 2.2, loose);
     set(['nod', 'turn', 'tilt', 'headOut'], 1.7, loose);
-    set(['jaw', 'pucker'], 6.5, 0.8);
+    set(['jaw', 'pucker'], MOUTH_SPRING.frequency, MOUTH_SPRING.damping);
     set(['lidL', 'lidR', 'lidLow', 'lidTilt'], 5, 0.95);
     set(['browL', 'browR', 'browTilt'], 4, 0.7);
     set(['earBackL', 'earBackR', 'earDrop'], 3, 0.6);

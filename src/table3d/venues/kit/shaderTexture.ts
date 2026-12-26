@@ -1,6 +1,7 @@
 // Procedural textures drawn once by the GPU: a fragment shader is rendered
 // into a texture (with mipmaps). Much faster than a canvas for wood, wool and
-// brick, and nothing blocks the page.
+// brick, and nothing blocks the page: the programs of all textures are made
+// side by side, and each is drawn when its own is ready.
 
 import {
   LinearFilter,
@@ -18,6 +19,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { rehearse } from '../../stage/programs';
 
 /** Hashes without sin() (exact on every GPU) and noise that repeats after `period` cells. */
 const NOISE = /* glsl */ `
@@ -94,6 +96,15 @@ export interface ShaderTextureSpec {
   repeat?: boolean;
 }
 
+/** The textures that are still empty. */
+const waiting = new WeakMap<WebGLRenderer, Set<Promise<void>>>();
+
+/** Resolves when all textures asked for so far are drawn: whoever shows them waits for this. */
+export async function texturesDrawn(renderer: WebGLRenderer): Promise<void> {
+  await Promise.all(waiting.get(renderer) ?? []);
+}
+
+/** The texture is there at once, its picture a little later (texturesDrawn). */
 export function shaderTexture(renderer: WebGLRenderer, spec: ShaderTextureSpec): Texture {
   const { width, height, kind = 'color', repeat = true } = spec;
   const target = new WebGLRenderTarget(width, height, {
@@ -130,13 +141,25 @@ export function shaderTexture(renderer: WebGLRenderer, spec: ShaderTextureSpec):
     depthWrite: false,
   });
   const quad = new FullScreenQuad(material);
-  const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  quad.render(renderer);
-  renderer.setRenderTarget(previous);
-  quad.dispose();
-  material.dispose();
+  const draw = () => {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    renderer.setRenderTarget(previous);
+  };
+  let wanted = true;
+  const drawn = rehearse(renderer, draw).then(() => {
+    if (wanted) draw();
+    quad.dispose();
+    material.dispose();
+    others.delete(drawn);
+  });
+  const others = waiting.get(renderer) ?? new Set();
+  waiting.set(renderer, others.add(drawn));
   // Whoever owns the texture disposes of it as of any other.
-  target.texture.addEventListener('dispose', () => target.dispose());
+  target.texture.addEventListener('dispose', () => {
+    wanted = false;
+    target.dispose();
+  });
   return target.texture;
 }

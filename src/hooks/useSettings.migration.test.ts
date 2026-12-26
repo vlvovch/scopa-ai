@@ -3,7 +3,7 @@
 // the current default of their provider (only those, and only once: the
 // settings version records that it happened, so a chosen model stays).
 import { describe, it, expect } from 'vitest';
-import { migrateStoredSettings, tableViewFromSearch } from './useSettings';
+import { migrateStoredSettings, settingsToStore, tableViewFromSearch } from './useSettings';
 
 describe('migrateStoredSettings', () => {
   it('moves the former default models to the current defaults', () => {
@@ -46,17 +46,21 @@ describe('migrateStoredSettings', () => {
     expect(s.view3dQuality).toBe('auto');
     expect(s.tableStyle).toBe('tablecloth');
     expect(s.tableCloth).toBe('place');
+    expect(s.opponentVoice).toBe('speech');
   });
 
-  it('keeps the chosen table view, quality and cloth, and replaces values it does not know', () => {
-    const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon' });
+  it('keeps the chosen table view, quality, cloth and voices, and replaces values it does not know', () => {
+    const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon', opponentVoice: 'murmur' });
     expect(kept.tableView).toBe('3d');
     expect(kept.view3dQuality).toBe('low');
     expect(kept.tableCloth).toBe('lemon');
-    const damaged = migrateStoredSettings({ tableView: 'vr', view3dQuality: 7, tableCloth: 'velvet' });
+    expect(kept.opponentVoice).toBe('murmur');
+    expect(migrateStoredSettings({ opponentVoice: 'off' }).opponentVoice).toBe('off');
+    const damaged = migrateStoredSettings({ tableView: 'vr', view3dQuality: 7, tableCloth: 'velvet', opponentVoice: true });
     expect(damaged.tableView).toBe('2d');
     expect(damaged.view3dQuality).toBe('auto');
     expect(damaged.tableCloth).toBe('place');
+    expect(damaged.opponentVoice).toBe('speech');
     expect(migrateStoredSettings({ tableCloth: null }).tableCloth).toBe('place');
   });
 });
@@ -67,5 +71,24 @@ describe('tableViewFromSearch', () => {
     expect(tableViewFromSearch('?join=SCOPA-ABCD&table=2D')).toBe('2d');
     expect(tableViewFromSearch('?table=4d')).toBeNull();
     expect(tableViewFromSearch('')).toBeNull();
+  });
+});
+
+describe('settingsToStore', () => {
+  it('saves everything on the real site, the default view too', () => {
+    for (const tableView of ['2d', '3d']) {
+      const settings = migrateStoredSettings({ tableView });
+      expect(settingsToStore(settings, '2d')).toEqual(settings);
+    }
+  });
+
+  it('does not save the view the 3D test version opens with as a choice, but saves the other one', () => {
+    const settings = migrateStoredSettings({ tableView: '3d', tableCloth: 'lemon' });
+    const stored = settingsToStore(settings, '3d');
+    expect(stored).not.toHaveProperty('tableView');
+    expect({ ...stored, tableView: '3d' }).toEqual(settings);
+    // The real site, which reads the same storage
+    expect(migrateStoredSettings(stored).tableView).toBe('2d');
+    expect(settingsToStore({ ...settings, tableView: '2d' }, '3d').tableView).toBe('2d');
   });
 });

@@ -36,6 +36,10 @@ const without = (cards: readonly TableCard[], known: readonly TableCard[]) => {
 const isUnderWay = (snapshot: TableSnapshot, cardId: string) =>
   snapshot.play?.card.id === cardId && snapshot.play.phase !== 'reveal';
 
+/** The last card of the round has been played. On its way it is still listed in the hand it came from. */
+export const isLastMove = (snapshot: TableSnapshot) =>
+  snapshot.deckCount === 0 && SEATS.every((seat) => snapshot.hands[seat].every((card) => isUnderWay(snapshot, card.id)));
+
 /** Cards that are neither in a hand nor in the deck, with who brought them there where that is known. */
 function playedCards(prev: TableSnapshot, next: TableSnapshot): Array<{ seat: Seat; card: TableCard }> {
   const played: Array<{ seat: Seat; card: TableCard }> = [];

@@ -29,7 +29,7 @@ import styles from './StartScreen.module.css';
 // Check if running in itch.io mode (API keys disabled)
 const ITCH_MODE = import.meta.env.VITE_ITCH_MODE === 'true';
 
-type GameModeOption = 'play' | 'watch' | 'multiplayer';
+export type StartMode = 'play' | 'watch' | 'multiplayer';
 type OpponentCategory = 'cpu' | 'free-ai' | 'device-ai' | 'ai';
 type CPUType = 'random' | 'heuristic' | 'expert';
 // AI provider (base type without mode suffix)
@@ -40,6 +40,8 @@ type ConversationMode = 'conversation' | 'singleturn';
 interface StartScreenProps {
   onStartGame: (targetScore: number, gameMode: GameMode) => void;
   onStartMultiplayer: () => void;
+  /** Which kind of game is being set up: "Start" would begin that one. */
+  onShowMode: (mode: StartMode) => void;
   selectedAI: ExtendedAIType;
   onSelectAI: (ai: ExtendedAIType) => void;
   spectatorAIs: { player1: ExtendedAIType; player2: ExtendedAIType };
@@ -129,6 +131,7 @@ function getExtendedAIType(provider: AIProvider, mode: ConversationMode): Extend
 export function StartScreen({
   onStartGame,
   onStartMultiplayer,
+  onShowMode,
   selectedAI,
   onSelectAI,
   spectatorAIs,
@@ -155,7 +158,8 @@ export function StartScreen({
 }: StartScreenProps) {
   const t = useT();
   const [selectedScore, setSelectedScore] = useState<number>(defaultTargetScore);
-  const [gameMode, setGameMode] = useState<GameModeOption>('play');
+  const [gameMode, setGameMode] = useState<StartMode>('play');
+  useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
   const [geminiModels, setGeminiModels] = useState<GeminiModelInfo[]>([]);
   const [openaiModels, setOpenAIModels] = useState<OpenAIModelInfo[]>([]);
   const [claudeModels, setClaudeModels] = useState<ClaudeModelInfo[]>([]);

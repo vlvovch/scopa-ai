@@ -29,6 +29,8 @@ export interface PlayCardPlan {
   target: Vector3;
   /** The card's turn around the vertical axis on the table, radians. */
   yaw?: number;
+  /** How large it lies there, 1 = as in the fan; it grows on its way. */
+  scale?: number;
   /** Which card of the fan is taken, counted from the viewer's left. */
   slot: number;
   manner: PlayManner;
@@ -49,6 +51,12 @@ export interface CollectPlan {
   pace: number;
   /** Only put the hand on the first card, and leave it there until the next plan. */
   waits?: boolean;
+}
+
+/** The mouth of a recorded voice, in time with what is heard. */
+export interface Lips {
+  /** Mouth right now: open 0..1, round 0..1 (o, u); null when the voice is over or was cut off. */
+  now(): { open: number; round: number } | null;
 }
 
 export interface Character {
@@ -91,8 +99,11 @@ export interface Character {
   playCard(plan: PlayCardPlan): void;
   /** Draw the taken cards to the pile, the hand on them all the way. */
   collect(plan: CollectPlan): void;
-  /** Moves its mouth (or lights) for about this long, with a speech bubble. */
-  speak(sec: number): void;
+  /**
+   * Speaks for about this long, with a speech bubble: the mouth follows `lips`
+   * and stops with them. Without them the figure moves it by itself.
+   */
+  speak(sec: number, lips?: Lips): void;
   dispose(): void;
 }
 

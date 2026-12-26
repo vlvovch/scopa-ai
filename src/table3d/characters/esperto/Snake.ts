@@ -9,19 +9,22 @@
 // The cards stand in a holder on the table; the tail's end picks them out
 // along the path the shared CardPlay lays out (rig/CardPlay.ts).
 
-import { Euler, Group, Matrix4, Object3D, Quaternion, SkinnedMesh, Vector3, type BufferGeometry, type MeshPhysicalMaterial, type MeshStandardMaterial, type Mesh } from 'three';
+import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type BufferGeometry, type MeshPhysicalMaterial, type MeshStandardMaterial, type Mesh, type SkinnedMesh } from 'three';
 import type { Act, Mood } from '../../contract';
 import type { Pose as CardPose } from '../../cards/motion';
+import { CARD_H } from '../../space';
 import { QUALITY } from '../../stage/quality';
-import type { Character, CharacterOptions, CollectPlan, PlayCardPlan } from '../Character';
+import type { Character, CharacterOptions, CollectPlan, Lips, PlayCardPlan } from '../Character';
 import { Eyes, type EyeLook } from '../face/Eyes';
 import { Gaze, type Glance } from '../face/Gaze';
 import { CardPlay } from '../rig/CardPlay';
 import { ClipPlayer, Pose } from '../rig/ClipPlayer';
+import { FigureMesh } from '../rig/FigureMesh';
 import { CHANNEL_COUNT, channelIndex, CHANNELS, type Channel, type HandPose } from '../rig/pose';
 import { Repertoire } from '../rig/Repertoire';
 import { RigSkeleton, type RigBone } from '../rig/skeleton';
 import { SpringBank, SpringVector } from '../rig/spring';
+import { Talk } from '../rig/Talk';
 import { surfaceMaterial } from '../sculpt/materials';
 import { noise3 } from '../sculpt/noise';
 import { sculpt } from '../sculpt/sculptor';
@@ -82,6 +85,8 @@ const ON_BRIDGE: Grip = [[0.0, 0.14, 0.13], [-0.12, 0.02, 0.25], [-0.31, -0.08, 
 /** In the card's frame: hooked over its upper edge from behind, and lying flat on its face. */
 const ON_CARD: Grip = [[0, 0.8, 0.055], [0, 0.99, 0.09], [-0.03, 1.07, -0.1], [-0.16, 0.92, -0.25], [-0.44, 0.76, -0.36]];
 const FLAT_ON_CARD: Grip = [[0, 0.55, 0.045], [0, 0.75, 0.075], [0, 0.97, 0.115], [0, 1.22, 0.2], [0, 1.55, 0.38]];
+/** The upper edge of a larger card is so much further from its centre. */
+const beyond = (scale: number) => (scale - 1) * (CARD_H / 2);
 
 export class Snake implements Character {
   readonly id = 'esperto';
@@ -119,7 +124,7 @@ export class Snake implements Character {
   /** Count before the last card left, for a play that is announced just after. */
   private countBefore = 0;
   private countChangedAt = -1;
-  private talk = 0;
+  private readonly talk = new Talk();
   private haste = 1;
   private readonly headCentre = new Vector3(...HEAD);
   /** The head's shift from its place, and the parts of the body that come after it. */
@@ -238,8 +243,8 @@ export class Snake implements Character {
     this.sweep.begin(plan);
   }
 
-  speak(sec: number): void {
-    this.talk = Math.max(this.talk, sec);
+  speak(sec: number, lips?: Lips): void {
+    this.talk.begin(sec, lips);
   }
 
   private toSeat(world: Vector3, out: Vector3): Vector3 {
@@ -256,6 +261,7 @@ export class Snake implements Character {
   update(realDt: number): void {
     const dt = realDt * this.speed;
     this.clock += dt;
+    this.talk.update(realDt);
     this.layPose(dt);
     this.springs.step(dt, this.haste);
     this.swing(dt);
@@ -271,6 +277,7 @@ export class Snake implements Character {
     if (this.play.active) {
       this.pinchAnchor.position.copy(this.play.card);
       this.pinchAnchor.quaternion.copy(this.play.cardRotation);
+      this.pinchAnchor.scale.setScalar(this.play.cardScale);
     }
     this.object.updateMatrixWorld(true);
   }
@@ -290,12 +297,15 @@ export class Snake implements Character {
       c[channelIndex.nod] += reaching * 5;
     }
     this.taste(dt, c);
-    if (this.talk > 0) {
-      this.talk -= dt;
-      const t = this.clock, fade = Math.min(1, this.talk * 5);
-      // Hardly opens his mouth: he murmurs, and lets the head do the talking
-      const syllable = Math.max(0, Math.sin(t * 15 + 2.2 * Math.sin(t * 3.7))) * (0.6 + 0.4 * noise3(t * 2.3, 4, 0, 3));
-      c[channelIndex.jaw] = Math.max(c[channelIndex.jaw], syllable * 0.36 * fade);
+    const { fade } = this.talk;
+    if (fade > 0) {
+      const t = this.clock;
+      // Hardly opens his mouth, and lets the head do the talking
+      if (this.talk.voiced) this.talk.lead(pose, 0.27, 0);
+      else {
+        const syllable = Math.max(0, Math.sin(t * 15 + 2.2 * Math.sin(t * 3.7))) * (0.6 + 0.4 * noise3(t * 2.3, 4, 0, 3));
+        c[channelIndex.jaw] = Math.max(c[channelIndex.jaw], syllable * 0.36 * fade);
+      }
       c[channelIndex.nod] += noise3(t * 1.5, 1, 0, 3) * 7 * fade;
       c[channelIndex.tilt] += noise3(t * 0.8, 2, 0, 3) * 8 * fade;
       c[channelIndex.browL] += noise3(t * 1.3, 5, 0, 3) * 0.4 * fade;
@@ -310,7 +320,7 @@ export class Snake implements Character {
     this.nextTaste -= dt;
     if (this.nextTaste <= 0) {
       this.nextTaste = 6.5 + 5 * (0.5 + 0.5 * noise3(this.clock, 3, 0, 12));
-      if (this.talk <= 0) this.tasting = 0.6;
+      if (!this.talk.active) this.tasting = 0.6;
     }
     this.tasting -= dt;
     if (this.tasting > 0) c[channelIndex[TRICKS.tongue]] = 1;
@@ -530,20 +540,21 @@ export class Snake implements Character {
     const hooked = play.state.weight * (1 - Math.max(play.state.press, lies));
     // It comes from his right, whichever way the card is turned
     const way = v2.set(1, 0, 0).applyQuaternion(play.cardRotation).x;
+    const further = beyond(play.cardScale);
     for (let i = 0; i < ARC_POINTS; i++) {
       const a = FLAT_ON_CARD[i], b = ON_CARD[i];
-      pinned[i].set(mix(a[0], b[0] * way, hooked), mix(a[1], b[1], hooked), mix(a[2], b[2], hooked))
+      pinned[i].set(mix(a[0], b[0] * way, hooked), mix(a[1], b[1], hooked) + further, mix(a[2], b[2], hooked))
         .applyQuaternion(play.cardRotation).add(play.card);
     }
   }
 
   /** From around the packet to the upper edge of the card on it. */
-  private holdUp({ position, quaternion }: CardPose, hooked: number): void {
+  private holdUp({ position, quaternion, scale }: CardPose, hooked: number): void {
     const { pinned } = this.tail;
     const way = v2.set(1, 0, 0).applyQuaternion(quaternion).x;
     for (let i = 0; i < ARC_POINTS; i++) {
       const [x, y, z] = ON_CARD[i];
-      pinned[i].lerp(v1.set(x * way, y, z).applyQuaternion(quaternion).add(position).sub(this.object.position), hooked);
+      pinned[i].lerp(v1.set(x * way, y + beyond(scale), z).applyQuaternion(quaternion).add(position).sub(this.object.position), hooked);
     }
   }
 
@@ -589,7 +600,7 @@ export async function createSnake(options: CharacterOptions): Promise<Snake> {
     { name: 'face', geometry: sculpture.face, material: scaly },
     { name: 'wear', geometry: sculpture.wear, material: plain },
   ].map(({ name, geometry, material }) => {
-    const mesh = new SkinnedMesh(geometry, material);
+    const mesh = new FigureMesh(geometry, material);
     mesh.name = `esperto-${name}`;
     // With a matrix given, three.js keeps the skeleton's own rest pose
     mesh.bind(skeleton.skeleton, new Matrix4());

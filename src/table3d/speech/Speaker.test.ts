@@ -1,0 +1,329 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MOUTH_LAG } from '../characters/rig/Talk';
+import { writePack } from './pack';
+import { Speaker, type Casting } from './Speaker';
+
+const world = vi.hoisted(() => ({ ctx: null as unknown }));
+vi.mock('../../hooks/useSound', () => ({ getAudioContext: () => world.ctx }));
+vi.mock('./packUrls', () => ({
+  packUrl: (persona: string, language: string) => (persona === 'maschera' ? null : `/assets/${persona}.${language}.voice`),
+}));
+
+const RATE = 8000;
+
+/** Just enough of Web Audio to hear what is played. */
+function fakeContext() {
+  const node = () => ({ context: { currentTime: 10 }, connect: vi.fn((next: unknown) => next), disconnect: vi.fn() });
+  const param = () => ({ value: 1, setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
+  interface Source {
+    buffer: AudioBuffer;
+    start: ReturnType<typeof vi.fn>;
+    stop: ReturnType<typeof vi.fn>;
+    onended: (() => void) | null;
+    endsAt: number;
+  }
+  const sources: Source[] = [];
+  const murmurs: unknown[] = [];
+  const gains: Array<{ gain: ReturnType<typeof param>; disconnect: ReturnType<typeof vi.fn> }> = [];
+  const buffer = (length: number, sampleRate: number) => {
+    const data = new Float32Array(length);
+    return { duration: length / sampleRate, sampleRate, getChannelData: () => data };
+  };
+  const recordings = new Set<unknown>();
+  /** Whose clips were decoded. */
+  const voices: string[] = [];
+  /** One second: loud, then silent. */
+  const recording = () => {
+    const made = buffer(RATE, RATE);
+    recordings.add(made);
+    made.getChannelData().forEach((_, i, data) => (data[i] = i < RATE / 2 ? 0.5 * Math.sin((2 * Math.PI * 1000 * i) / RATE) : 0));
+    return made;
+  };
+  const ctx = {
+    state: 'running', currentTime: 10, sampleRate: RATE, baseLatency: 0, outputLatency: 0, destination: node(),
+    resume: vi.fn(() => Promise.resolve()),
+    createGain: () => {
+      const made = { ...node(), gain: param() };
+      gains.push(made);
+      return made;
+    },
+    createConvolver: vi.fn(() => ({ ...node(), buffer: null })),
+    createBiquadFilter: () => ({ ...node(), frequency: param(), Q: param() }),
+    createOscillator: () => {
+      const made = { ...node(), frequency: param(), start: vi.fn(), stop: vi.fn() };
+      murmurs.push(made);
+      return made;
+    },
+    createBufferSource: () => {
+      const made: Source & ReturnType<typeof node> = {
+        ...node(), buffer: null as unknown as AudioBuffer, onended: null, endsAt: Infinity,
+        start: vi.fn(() => { made.endsAt = ctx.currentTime + made.buffer.duration; }),
+        stop: vi.fn((at: number) => { made.endsAt = Math.min(made.endsAt, at); }),
+      };
+      sources.push(made);
+      return made;
+    },
+    createBuffer: (_: number, length: number, sampleRate: number) => buffer(length, sampleRate),
+    decodeAudioData: vi.fn((data: ArrayBuffer) => {
+      if (!data.byteLength) return Promise.reject(new Error('detached'));
+      voices.push(new TextDecoder().decode(data));
+      // As the real one does: the buffer is gone afterwards
+      structuredClone(data, { transfer: [data] });
+      return Promise.resolve(recording());
+    }),
+    /** Time goes on. A source says that it has ended as soon as all of it has left the context, heard or not. */
+    runTo: (time: number) => {
+      ctx.currentTime = time;
+      for (const source of sources) {
+        if (source.endsAt > time) continue;
+        source.endsAt = Infinity;
+        source.onended?.();
+      }
+    },
+    sources, murmurs, gains, recordings, voices,
+  };
+  return ctx;
+}
+
+const furbo: Casting = { persona: 'furbo', language: 'en', venue: 'osteria', voice: 'speech' };
+const LINE = 'Such a line.';
+/** Everybody has the same two lines; the sound of them is their name. */
+const packOf = (persona: string, language: 'en' | 'it') =>
+  writePack({ persona, language, made: 'a test' }, ['Before.', LINE].map((text) => ({ text, mp3: new TextEncoder().encode(`${persona}.${language}`), seconds: 1 })));
+
+describe('Speaker', () => {
+  let ctx: ReturnType<typeof fakeContext>;
+  let speaker: Speaker;
+  let page: { hidden: boolean };
+  let warn: ReturnType<typeof vi.spyOn>;
+  const fetched = vi.fn<(url: string) => Promise<Response>>();
+  const murmured = vi.fn();
+  const heard = () => ({
+    spoken: ctx.sources.filter(({ buffer, start }) => ctx.recordings.has(buffer) && start.mock.calls.length > 0).length,
+    murmured: ctx.murmurs.length > 0,
+  });
+  const settled = () => vi.advanceTimersByTimeAsync(0);
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    world.ctx = ctx = fakeContext();
+    page = { hidden: false };
+    vi.stubGlobal('window', globalThis);
+    vi.stubGlobal('document', page);
+    vi.stubGlobal('fetch', fetched);
+    fetched.mockImplementation((url) => {
+      const [, persona, language] = /(\w+)\.(en|it)\.voice$/.exec(url)!;
+      return Promise.resolve(new Response(packOf(persona, language as 'en' | 'it')));
+    });
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    speaker = new Speaker();
+  });
+
+  afterEach(() => {
+    speaker.dispose();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fetched.mockReset();
+    murmured.mockReset();
+  });
+
+  it('says a line, and tells the mouth what is heard of it at the moment', async () => {
+    ctx.baseLatency = 0.02;
+    ctx.outputLatency = 0.1;
+    speaker.cast(furbo);
+    await speaker.ready;
+    const speech = speaker.say(LINE, murmured)!;
+    expect(speech.seconds).toBe(1);
+    expect(speech.lips.now()).toEqual({ open: 0, round: 0 });
+    await settled();
+    expect(heard()).toEqual({ spoken: 1, murmured: false });
+
+    // Decoding took a while; the voice begins now, and is heard 0.12 s later
+    const mouthAt = (sec: number) => {
+      ctx.runTo(10 + 0.12 + sec);
+      return speech.lips.now();
+    };
+    expect(mouthAt(-0.1)!.open).toBe(0);
+    expect(mouthAt(0.25)!.open).toBeGreaterThan(0.8);
+    // A little ahead of the sound, for the jaw follows with a delay
+    expect(mouthAt(0.5 - MOUTH_LAG / 2)!.open).toBeLessThan(0.5);
+    expect(mouthAt(0.99)).toEqual({ open: 0, round: 0 });
+    expect(mouthAt(1.01)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('moves the mouth to the last word that is heard, however late the loudspeaker is', async () => {
+    ctx.outputLatency = 0.4;
+    speaker.cast(furbo);
+    await speaker.ready;
+    const speak = async () => {
+      const from = ctx.currentTime;
+      const { lips } = speaker.say(LINE, murmured)!;
+      await settled();
+      return { lips, at: (sec: number) => ctx.runTo(from + sec) };
+    };
+    const first = await speak();
+    // All of it has left the context, and 0.4 s of it are still to be heard
+    first.at(1.05);
+    expect(ctx.gains[2].disconnect).toHaveBeenCalledOnce();
+    expect(first.lips.now()).not.toBeNull();
+    first.at(1.38);
+    expect(first.lips.now()).not.toBeNull();
+    first.at(1.41);
+    expect(first.lips.now()).toBeNull();
+
+    // The clock stands still when the browser holds the sound up: that is the end as well
+    const second = await speak();
+    second.at(1.05);
+    ctx.state = 'suspended';
+    expect(second.lips.now()).toBeNull();
+    speaker.stop();
+    expect(ctx.sources[1].stop).not.toHaveBeenCalled();
+  });
+
+  it('can say the same line again: decoding must not use the pack up', async () => {
+    speaker.cast(furbo);
+    await speaker.ready;
+    for (let i = 0; i < 2; i++) {
+      speaker.say(LINE, murmured);
+      await settled();
+    }
+    expect(heard()).toEqual({ spoken: 2, murmured: false });
+  });
+
+  it('lets a new line fade the old one out', async () => {
+    speaker.cast(furbo);
+    await speaker.ready;
+    const first = speaker.say(LINE, murmured)!;
+    await settled();
+    const [source] = ctx.sources;
+    speaker.say('Before.', murmured);
+    expect(source.stop).toHaveBeenCalledExactlyOnceWith(10.06);
+    expect(first.lips.now()).toBeNull();
+    // And one that is cut off before it was decoded never begins
+    speaker.stop();
+    await settled();
+    expect(heard().spoken).toBe(1);
+  });
+
+  it.each([
+    ['is not on the server', () => Promise.resolve(new Response('', { status: 404 }))],
+    ['is a page of the game', () => Promise.resolve(new Response('<!doctype html><title>Scopa</title>'))],
+    ['is somebody else’s', () => Promise.resolve(new Response(packOf('gpt', 'en')))],
+    ['cannot be fetched', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('murmurs when the voice %s, and asks for it again with the next change, not with every line', async (_, answer) => {
+    fetched.mockImplementationOnce(answer);
+    speaker.cast(furbo);
+    await expect(speaker.ready).resolves.toBeUndefined();
+    for (let i = 0; i < 3; i++) expect(speaker.say(LINE, murmured)).toBeNull();
+    await settled();
+    expect(heard()).toEqual({ spoken: 0, murmured: true });
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+    // The same cast, for another option has changed or a view has come up; two in a row ask once
+    speaker.cast({ ...furbo });
+    speaker.cast({ ...furbo });
+    await speaker.ready;
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(speaker.say(LINE, murmured)).not.toBeNull();
+  });
+
+  it('murmurs what this browser cannot decode', async () => {
+    ctx.decodeAudioData.mockRejectedValue(new Error('no MP3 here'));
+    speaker.cast(furbo);
+    await speaker.ready;
+    const speech = speaker.say(LINE, murmured)!;
+    await settled();
+    expect(speech.lips.now()).toBeNull();
+    expect(murmured).toHaveBeenCalledOnce();
+    expect(heard()).toEqual({ spoken: 0, murmured: true });
+    // Asking for it again would not help
+    speaker.cast({ ...furbo });
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(speaker.say(LINE, murmured)).toBeNull();
+    await settled();
+    expect(ctx.decodeAudioData).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('forgets a voice that arrives after somebody else has sat down', async () => {
+    let late: (answer: Response) => void = () => {};
+    fetched.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+    speaker.cast(furbo);
+    speaker.cast({ ...furbo, persona: 'gpt', venue: 'terrazza' });
+    await speaker.ready;
+    late(new Response(packOf('furbo', 'en')));
+    await settled();
+    speaker.say(LINE, murmured);
+    await settled();
+    expect(ctx.voices).toEqual(['gpt.en']);
+    speaker.cast({ ...furbo, persona: 'gpt', venue: 'terrazza', language: 'it' });
+    await speaker.ready;
+    expect(fetched.mock.calls.map(([url]) => url)).toEqual(['/assets/furbo.en.voice', '/assets/gpt.en.voice', '/assets/gpt.it.voice']);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fetches nothing as long as nobody wants to hear it, and then once', async () => {
+    speaker.cast({ ...furbo, voice: 'off' });
+    speaker.cast({ ...furbo, voice: 'murmur' });
+    speaker.cast({ ...furbo, persona: 'maschera', venue: 'piazza' });
+    expect(fetched).not.toHaveBeenCalled();
+    expect(speaker.say(LINE, murmured)).toBeNull();
+    speaker.cast(furbo);
+    await speaker.ready;
+    // Sound off and on again: the voice is still there
+    speaker.cast({ ...furbo, voice: 'off' });
+    speaker.cast(furbo);
+    await speaker.ready;
+    expect(fetched).toHaveBeenCalledOnce();
+    expect(speaker.say(LINE, murmured)).not.toBeNull();
+  });
+
+  it('is silent at once when it is switched off, and says nothing more', async () => {
+    speaker.cast(furbo);
+    await speaker.ready;
+    const speech = speaker.say(LINE, murmured)!;
+    await settled();
+    const [room, echo] = ctx.gains;
+    speaker.cast({ ...furbo, voice: 'off' });
+    expect(ctx.sources[0].stop).toHaveBeenCalledOnce();
+    // The echo as well
+    expect(echo.gain.linearRampToValueAtTime).toHaveBeenCalledExactlyOnceWith(0, 10.12);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(room.disconnect).toHaveBeenCalledOnce();
+    expect(speech.lips.now()).toBeNull();
+    expect(speaker.say(LINE, murmured)).toBeNull();
+    await settled();
+    expect(heard()).toEqual({ spoken: 1, murmured: false });
+  });
+
+  it('waits for the browser to allow sound, and does not begin in a hidden tab', async () => {
+    speaker.cast(furbo);
+    await speaker.ready;
+    ctx.state = 'suspended';
+    expect(speaker.say(LINE, murmured)).toBeNull();
+    expect(ctx.resume).toHaveBeenCalledOnce();
+    ctx.state = 'running';
+    page.hidden = true;
+    expect(speaker.say(LINE, murmured)).toBeNull();
+    page.hidden = false;
+    speaker.say(LINE, murmured);
+    page.hidden = true;
+    await settled();
+    expect(heard()).toEqual({ spoken: 0, murmured: false });
+  });
+
+  it('has one room for all lines of a place, and gives it back', async () => {
+    speaker.cast({ ...furbo, voice: 'murmur' });
+    speaker.say(LINE, murmured);
+    speaker.say(LINE, murmured);
+    expect(ctx.createConvolver).toHaveBeenCalledOnce();
+    const [room] = ctx.gains;
+    speaker.cast({ ...furbo, persona: 'esperto', venue: 'studio', voice: 'murmur' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(room.disconnect).toHaveBeenCalledOnce();
+    speaker.say(LINE, murmured);
+    expect(ctx.createConvolver).toHaveBeenCalledTimes(2);
+  });
+});

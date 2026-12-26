@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n/LanguageContext';
 import type { ClothId, Suit } from '../contract';
 import { SuitIcon } from './SuitIcon';
@@ -32,13 +32,22 @@ export function LoadingTable({ cloth, fraction, done, onGiveUp }: {
   const t = useT();
   const [slow, setSlow] = useState(false);
   const [gone, setGone] = useState(false);
+  // At a table that was ready before the first picture there is nothing to fade away
+  const seen = useRef(false);
+  useEffect(() => {
+    if (done) return;
+    const frame = requestAnimationFrame(() => {
+      seen.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [done]);
   useEffect(() => {
     setGone(false);
     setSlow(false);
     const timer = setTimeout(() => (done ? setGone(true) : setSlow(true)), done ? FADE_MS : PATIENCE_MS);
     return () => clearTimeout(timer);
   }, [done]);
-  if (done && gone) return null;
+  if (done && (gone || !seen.current)) return null;
   const latest = Math.min(SUITS.length - 1, Math.floor(fraction * SUITS.length));
   return (
     <div className={`${styles.screen} ${done ? styles.leaving : ''}`} data-testid="table3d-loading">

@@ -7,7 +7,7 @@ import { Effects } from '../effects/Effects';
 import { TABLE } from '../space';
 import type { LabContext } from './main';
 
-export default function effectsLab({ stage, params, button }: LabContext) {
+export default async function effectsLab({ stage, params, button }: LabContext) {
   const { scene, renderer } = stage;
   scene.environment = new PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture;
   scene.environmentIntensity = 0.5;
@@ -24,7 +24,8 @@ export default function effectsLab({ stage, params, button }: LabContext) {
   scene.add(slab);
 
   const effects = new Effects();
-  effects.setViewHeight(renderer.domElement.height);
+  await effects.ready;
+  effects.setViewHeight(stage.drawnSize.height);
   scene.add(effects.object);
   stage.onFrame((dt) => effects.tick(dt));
   const seat = (params.get('seat') as Seat | null) ?? 'human';

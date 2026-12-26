@@ -192,7 +192,7 @@ export class CardInput {
 
 // ---------------------------------------------------------------------------
 
-/** Height above the table at which a dragged card floats. */
+/** Height above the table at which a dragged card floats; larger ones higher, as they do not lie quite flat. */
 const FLOAT_Y = 0.85;
 /** It does not go further to the side. */
 const SIDE = TABLE.halfW - CARD_W / 2;
@@ -317,8 +317,8 @@ export class DragMotion {
     this.overTable = false;
   }
 
-  /** Writes the card's pose; `depth` and `scale` are those of the player's hand. */
-  update(dt: number, depth: number, handScale: number, out: Pose): void {
+  /** Writes the card's pose; `depth` and `handScale` are those of the player's hand, `tableScale` that of the cards on the table. */
+  update(dt: number, depth: number, handScale: number, out: Pose, tableScale = 1): void {
     const { camera, origin, direction } = this;
     // A finger that keeps still for a moment throws the card no more
     this.now += dt * 1000;
@@ -327,9 +327,10 @@ export class DragMotion {
     this.aim();
     // Over the table, but not off its edges
     const farZ = (TABLE.centerZ - TABLE.halfD + 0.4 - origin.z) / direction.z;
-    const down = direction.y < 0 ? (FLOAT_Y - origin.y) / direction.y : Infinity;
+    const floatY = FLOAT_Y * Math.max(1, tableScale);
+    const down = direction.y < 0 ? (floatY - origin.y) / direction.y : Infinity;
     over.copy(direction).multiplyScalar(Math.min(down, farZ)).add(origin);
-    over.y = FLOAT_Y;
+    over.y = floatY;
     over.x = Math.max(-SIDE, Math.min(SIDE, over.x));
     camera.getWorldDirection(lean);
     wanted.copy(direction).multiplyScalar(depth / Math.max(0.3, direction.dot(lean))).add(origin);
@@ -354,7 +355,7 @@ export class DragMotion {
     const angle = this.tilt.length();
     if (angle > 1e-4) out.quaternion.premultiply(turn.setFromAxisAngle(lean.copy(this.tilt).divideScalar(angle), angle));
     out.position.copy(this.position);
-    out.scale = (handScale * this.fromHand + (1 - this.fromHand)) * 1.04;
+    out.scale = (handScale * this.fromHand + tableScale * (1 - this.fromHand)) * 1.04;
     out.bend = 0.035 + 0.05 * clamp01(angle * 1.6);
     out.held = 0.35 + 0.65 * this.fromHand;
 

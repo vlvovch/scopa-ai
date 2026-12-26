@@ -6,15 +6,17 @@
 //
 // Website only: inside the packaged app the page would replace the game with no
 // way back, and the itch.io builds run from a subpath where it does not exist.
+// Not in a test version either: the page's play buttons lead to the live one.
 
 import { useLanguage } from '../../i18n/LanguageContext';
 import { GAME_NAMES, type GameId } from '../../games/gameSelection';
 import { RULES_PAGES } from '../../platform/links';
 import { IS_NATIVE_BUILD } from '../../platform/native';
+import { SITE_FOLDER } from '../../platform/sitePath';
 
 export function RulesPageLink({ game }: { game: GameId }) {
   const { language, t } = useLanguage();
-  if (IS_NATIVE_BUILD || import.meta.env.VITE_ITCH_MODE === 'true') return null;
+  if (IS_NATIVE_BUILD || SITE_FOLDER || import.meta.env.VITE_ITCH_MODE === 'true') return null;
   return (
     <>
       {' | '}

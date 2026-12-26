@@ -17,7 +17,7 @@ import { faceIndex } from './cardTextures';
 import { firstToTake, Gather } from './gather';
 import { CardInput, DragMotion, type Hit, type InputTarget, type PointerRay } from './input';
 import {
-  deckPose, fanPose, handPose, type HeldPose, layoutFor, LONELY_FAN, type LyingPose, pilePose, scopaPose, stackY, type TableLayout,
+  beyondReach, deckPose, fanPose, handPose, type HeldPose, layoutFor, LONELY_FAN, type LyingPose, pilePose, scopaPose, stackY, type TableLayout,
   tablePose, TableSlots, takingPose, trickPose, trumpPose,
 } from './layout';
 import { approach, carry, clamp01, type Flight, MovingCard, Pose, smooth, toss } from './motion';
@@ -44,6 +44,16 @@ export interface LabelPoints {
   pileCpu: Vector3;
 }
 
+/** The middle of its top card, and the scale of its cards. */
+export interface Stack {
+  top: Vector3;
+  scale: number;
+  /** A single card that sticks out of a pile crosswise. */
+  across?: boolean;
+}
+
+/** Just above a stack of so many cards. */
+const topOf = (cards: number, scale: number) => stackY(cards, scale) + 0.02;
 const DECK_SIZE = 40;
 /** A few more than the deck, in case a snapshot has cards nobody has accounted for. */
 const CAPACITY = DECK_SIZE + 8;
@@ -53,9 +63,12 @@ const INSTANT = 0.05;
 const REACHES_BEFORE = 0.55;
 /** Where the opponent holds up the card of a scopa: over the table, on the way to its pile, so that the arm stays below the face. */
 const HELD_UP = { x: 0.4, y: 1.32, z: -1.1 } as const;
+/** How large the card of a scopa is then, at most; closer to the eye it needs no more. */
+const SHOWN = 1.25;
 /**
- * How far a chosen hand card comes up, in card heights: less in a wide window
- * with a second row on the table, which begins right above the hand.
+ * How far a chosen hand card comes up, in card heights: less where the cards
+ * on the table begin right above the hand, in a tall window and with two rows
+ * in a wide one.
  */
 const LIFT = { high: 0.17, low: 0.07 } as const;
 /** A card on its way into the hand can be taken when it has done this share of the way and its face is turned this far to the player (cosine). */
@@ -247,19 +260,35 @@ export class CardTable implements InputTarget {
     return body?.motion.pose.position ?? null;
   }
 
-  /** Where the counters of the deck and the piles belong: the top cards' centres. */
+  /** The deck, if there is one, the two piles, and the cards of the scopas in them. */
+  getStacks(): Stack[] {
+    const { layout, snapshot } = this;
+    const deckCards = this.countDeck();
+    const stack = ({ x, z, scale }: TableLayout['deck'][Seat], cards: number): Stack => ({ top: new Vector3(x, topOf(cards, scale), z), scale });
+    return [
+      ...(deckCards > 0 ? [stack(layout.deck[snapshot?.dealer ?? 'cpu'], deckCards)] : []),
+      ...SEATS.map((seat) => stack(layout.pile[seat], snapshot?.piles[seat].cards.length ?? 0)),
+      ...this.bodies.filter(({ where, motion }) => where.zone === 'scopa' && !motion.busy).map(({ rest: { position, scale } }): Stack => (
+        { top: position.clone().setY(position.y + CARD_T * scale), scale, across: true }
+      )),
+    ];
+  }
+
+  /** Where the counters of the deck and the piles belong: on the top cards. */
   getLabelPoints(): LabelPoints {
     const { layout, labels, snapshot } = this;
-    const dealer = snapshot?.dealer ?? 'cpu';
-    let deckCards = 0;
-    for (const body of this.bodies) if (body.where.zone === 'deck' || body.where.zone === 'trump') deckCards += 1;
-    const height = (cards: number) => stackY(cards) + 0.02;
-    labels.deck.set(layout.deck[dealer].x, height(deckCards), layout.deck[dealer].z);
-    for (const seat of SEATS) {
-      const at = seat === 'human' ? labels.pileHuman : labels.pileCpu;
-      at.set(layout.pile[seat].x, height(snapshot?.piles[seat].cards.length ?? 0), layout.pile[seat].z);
-    }
+    const deckCards = this.countDeck();
+    const above = (at: Vector3, { x, z, scale, label = { x: 0, z: 0 } }: TableLayout['deck'][Seat], cards: number) => (
+      at.set(x + label.x * scale, topOf(cards, scale), z + label.z * scale)
+    );
+    above(labels.deck, layout.deck[snapshot?.dealer ?? 'cpu'], deckCards);
+    above(labels.pileHuman, layout.pile.human, snapshot?.piles.human.cards.length ?? 0);
+    above(labels.pileCpu, layout.pile.cpu, snapshot?.piles.cpu.cards.length ?? 0);
     return { deck: deckCards > 0 ? labels.deck : null, pileHuman: labels.pileHuman, pileCpu: labels.pileCpu };
+  }
+
+  private countDeck(): number {
+    return this.bodies.reduce((sum, { where }) => sum + (where.zone === 'deck' || where.zone === 'trump' ? 1 : 0), 0);
   }
 
   // -- places -----------------------------------------------------------------
@@ -302,7 +331,7 @@ export class CardTable implements InputTarget {
     if (slot) return tablePose(this.slots.grid, slot, id);
     // More cards than places: on top of the last row
     const pose = tablePose(this.slots.grid, { row: this.slots.grid.rows - 1, col: 0 }, id);
-    return { ...pose, y: stackY(3), z: pose.z + 0.3 };
+    return { ...pose, y: stackY(3, pose.scale), z: pose.z + 0.3 };
   }
 
   /** Where the card being played will lie. */
@@ -333,8 +362,8 @@ export class CardTable implements InputTarget {
     out.copy(body.rest);
     if (where.zone === 'deck') out.position.y += this.deckHop;
     if (body.raise > 0.001) {
-      out.position.y += body.raise * 0.5;
-      // Leans towards the player
+      // Leans towards the player; the larger it is, the higher, or its lower edge and the glow around it sink into the cloth
+      out.position.y += body.raise * 0.5 * out.scale;
       out.quaternion.premultiply(turn.setFromEuler(euler.set(body.raise * 0.3, 0, 0)));
     }
   }
@@ -441,7 +470,10 @@ export class CardTable implements InputTarget {
     });
     const { play } = snapshot;
     const lands = play && play.phase !== 'capturing' && !snapshot.trick && play.captured.length === 0 ? [play.card.id] : [];
-    this.slots.assign([...placement.table, ...lands]);
+    // On a deep table the opponent would hardly reach the row in front of the player
+    this.slots.assign([...placement.table, ...lands], this.layout.wide ? 'human' : play?.seat);
+    // Not while cards are being played or taken
+    const relaxed = !play && this.slots.relax();
 
     const first = otherSeat(snapshot.dealer);
     const taken = matchCards(this.bodies.filter((b) => b.where.zone !== 'away').map(describe), placement, first);
@@ -460,6 +492,10 @@ export class CardTable implements InputTarget {
       body.where = place;
     }
     this.stackDeck(this.bodies.filter((body) => !used.has(body)), placement.deckCount, snapshot.dealStage !== null);
+    if (relaxed) {
+      // Each hops a little higher than the last: they slide over each other, not through
+      this.bodies.filter(({ where }) => where.zone === 'table').forEach(({ motion }, i) => motion.push(spot.set(0, 0.8 * (i + 1), 0)));
+    }
     for (const body of this.bodies) this.settleAfter(body, moves);
     // Watch mode: a hand that is opened shows its faces, though no card moves
     for (const seat of SEATS) {
@@ -668,8 +704,8 @@ export class CardTable implements InputTarget {
   /** Briscola: the card is turned up beside the deck, then pushed under it. */
   private turnUpTrump(body: Body, wait: number): void {
     const beside = new Pose().copy(body.rest);
-    const { x } = this.layout.deck[this.snapshot!.dealer];
-    beside.position.x -= Math.sign(x) * 1.15;
+    const { x, scale } = this.layout.deck[this.snapshot!.dealer];
+    beside.position.x -= Math.sign(x) * 1.15 * scale;
     this.fly(body, {
       wait, sec: 0.5, via: beside, lift: 0.9, flip: [0.1, 0.8], bend: 0.08,
       begin: () => this.showFace(body),
@@ -716,17 +752,19 @@ export class CardTable implements InputTarget {
     const snapshot = this.snapshot!;
     const target = this.landingPose(body.id!);
     const lying = this.bodies.filter(({ where }) => where.zone === 'table' || where.zone === 'trick').map(({ rest }) => rest.position);
-    const start = slideFrom(target, lying, this.slots.grid.scale, vary());
+    const start = slideFrom(target, lying, target.scale, vary());
     let manner = this.manner?.(snapshot) ?? 'lay';
     // Not over the cards that lie there
     if (manner === 'slide' && !start) manner = 'lay';
+    // Where no arm gets to it is thrown
+    if (beyondReach(target)) manner = 'toss';
     // The game asks for the length of the move when it begins
     playsIn(manner);
     const sec = seconds(TURN_MS_3D.reveal + moveMs()) * speed;
     const taking = snapshot.play!.captured.length > 0;
     const seed = this.seed();
     opponent.playCard({
-      target: new Vector3(target.x, target.y, target.z), yaw: target.yaw, slot, manner, seed, sec, taking,
+      target: new Vector3(target.x, target.y, target.z), yaw: target.yaw, scale: target.scale, slot, manner, seed, sec, taking,
       from: start ? new Vector3(start.x, target.y, start.z) : undefined,
     });
     const times = playTimes(manner, sec, taking, seed);
@@ -755,6 +793,7 @@ export class CardTable implements InputTarget {
           anchor.matrixWorld.decompose(anchorAt, anchorTurn, anchorScale);
           out.position.copy(anchorAt);
           out.quaternion.copy(anchorTurn);
+          out.scale = anchorScale.x;
           if (open) {
             turnedBy ??= turnOf(anchorTurn);
             const share = smooth((clock - times.grip) / (times.laid - times.grip));
@@ -773,13 +812,13 @@ export class CardTable implements InputTarget {
 
   /** A card smacked down makes those around it hop by a hair. */
   private jolt(by: Body): void {
-    const { x, z } = by.rest.position;
+    const { position: { x, z }, scale } = by.rest;
     for (const { where, motion, rest } of this.bodies) {
       if (motion === by.motion || motion.busy || (where.zone !== 'table' && where.zone !== 'trick')) continue;
       const across = Math.abs(rest.position.x - x), along = Math.abs(rest.position.z - z);
       const near = 1 - Math.hypot(across, along) / 4.5;
       // What it has landed on is pinned down
-      if (near <= 0 || (across < CARD_W && along < CARD_H)) continue;
+      if (near <= 0 || (across < CARD_W * scale && along < CARD_H * scale)) continue;
       motion.push(spot.set(0, 2.6 * near, 0));
       motion.detach();
       motion.nudge(0.5 * near, 0);
@@ -833,13 +872,13 @@ export class CardTable implements InputTarget {
     const { play, trick, dealer } = this.snapshot!;
     const pile = layout.pile[seat];
     const first = moves.findIndex(({ body }) => body.id === play?.card.id);
-    const caught = moves.filter((_, i) => i !== first).map(({ body }) => body.rest.position);
+    const caught = moves.filter((_, i) => i !== first).map(({ body }) => new Pose().copy(body.rest));
     const lay = moves.map(({ body, from }) => {
       if (from.zone !== 'hand') return new Pose().copy(body.rest);
       // The game skipped the way to the table
       if (body.id !== play?.card.id || caught.length === 0) return lying(trickPose(layout, from.seat, false, dealer, body.id!), new Pose());
-      const { x, y, z } = caught[firstToTake(caught, pile)];
-      return lying(takingPose({ x, y, z, yaw: 0, scale: 1, faceUp: true }, seat, body.id!), new Pose());
+      const { position: { x, y, z }, scale } = caught[firstToTake(caught.map((pose) => ({ x: pose.position.x, z: pose.position.z, scale: pose.scale })), pile)];
+      return lying(takingPose({ x, y, z, yaw: 0, scale, faceUp: true }, seat, body.id!), new Pose());
     });
     const skipped = moves.some(({ from }) => from.zone === 'hand');
     for (const { body } of moves) {
@@ -848,9 +887,11 @@ export class CardTable implements InputTarget {
       body.motion.interrupt();
     }
 
+    // A card that was thrown lies away from the hand
+    const thrown = seat === 'cpu' && first >= 0 && beyondReach({ z: lay[first].position.z, scale: lay[first].scale });
     let reach = 0.05;
     if (skipped) reach = 0.4;
-    else if (seat === 'cpu' && play) reach = 0.13;
+    else if (seat === 'cpu' && play) reach = thrown ? 0.3 : 0.13;
     else if (seat === 'cpu' && this.untilReach > 0) reach = 0.34;
     const isTrick = trick !== null;
     const marked = first >= 0 && moves[first].place.zone === 'scopa' && moves.length > 1;
@@ -858,7 +899,7 @@ export class CardTable implements InputTarget {
     const gather = new Gather({
       seat, reach, cards: lay, rest: moves.map(({ body }) => body.rest),
       first: first < 0 ? undefined : first,
-      held: first >= 0,
+      held: first >= 0 && !thrown,
       others: this.bodies.filter(({ where }) => where.zone === 'table').map(({ rest }) => rest.position),
       sec: (isTrick ? 0.72 : seconds(TURN_MS_3D.capture) * 0.96) - reach,
       relish: isTrick ? 0 : clamp01(0.28 * (moves.length - 2) + (settebello ? 0.45 : 0) + 0.2 * Math.random()),
@@ -928,6 +969,7 @@ export class CardTable implements InputTarget {
       high.position.y += 0.35;
     }
     high.quaternion.copy(camera.quaternion).multiply(turn.setFromEuler(euler.set(-0.25, 0, 0.06)));
+    high.scale = Math.min(from.scale, SHOWN);
     high.held = 0.8;
     high.bend = 0.05;
     return high;
@@ -951,7 +993,7 @@ export class CardTable implements InputTarget {
     this.opponent?.collect({
       gather: new Gather({
         seat: 'cpu', reach: 0.42, sec: 0.7, relish: 0, seed: 0, others: [],
-        cards: won.map(({ rest }) => rest),
+        cards: won.map(({ rest }) => new Pose().copy(rest)),
         rest: won.map(({ id }, i) => lying(pilePose(layout, 'cpu', below + i, id!), new Pose())),
       }),
       pace: this.speed,
@@ -966,7 +1008,7 @@ export class CardTable implements InputTarget {
     const { snapshot } = this;
     const quick = 1 / Math.max(0.35, this.speed);
     this.attention = approach(this.attention, snapshot?.canAct ? 1 : 0, 5 * quick, dt);
-    this.lift = approach(this.lift, this.layout.wide && this.slots.grid.rows > 1 ? LIFT.low : LIFT.high, 8, dt);
+    this.lift = approach(this.lift, !this.layout.wide || this.slots.grid.rows > 1 ? LIFT.low : LIFT.high, 8, dt);
     this.deckHop = approach(this.deckHop, this.wantedDeckHop, 16 * quick, dt);
     this.dropGlow = approach(this.dropGlow, this.drag.overTable ? 1 : 0, 10, dt);
     this.updateDrop(dt);
@@ -1061,8 +1103,9 @@ export class CardTable implements InputTarget {
 
   private updateDrop(dt: number): void {
     if (this.drag.active && this.dragged) {
-      const { hand } = this.layout;
-      this.drag.update(dt, hand.depth, hand.scale, this.dragged.motion.pose);
+      const { hand, trick } = this.layout;
+      const onTable = this.snapshot?.trick ? trick.scale : this.slots.grid.lines[0].scale;
+      this.drag.update(dt, hand.depth, hand.scale, this.dragged.motion.pose, onTable);
     }
     if (!this.dropped) return;
     this.dropped.patience -= dt;
@@ -1139,12 +1182,12 @@ export class CardTable implements InputTarget {
     let best: Hit | null = null;
     let nearest = Infinity;
     const test = (body: Body, hit: Hit) => {
-      const { position, quaternion } = body.motion.pose;
+      const { position, quaternion, scale } = body.motion.pose;
       const t = (position.y - ray.origin.y) / ray.direction.y;
       spot.copy(ray.direction).multiplyScalar(t).add(ray.origin).sub(position);
       const distance = spot.length() - position.y;
       spot.applyQuaternion(turn.copy(quaternion).invert());
-      if (Math.abs(spot.x) > CARD_W / 2 + slack || Math.abs(spot.y) > CARD_H / 2 + slack || distance >= nearest) return;
+      if (Math.abs(spot.x) > (CARD_W / 2) * scale + slack || Math.abs(spot.y) > (CARD_H / 2) * scale + slack || distance >= nearest) return;
       nearest = distance;
       best = hit;
     };

@@ -122,6 +122,7 @@ export class CardMeshes {
   private readonly uniforms: CardUniforms;
   private textures: DeckTextures | null = null;
   private wantedDeck: DeckType | null = null;
+  private printing: Promise<void> = Promise.resolve();
   private disposed = false;
 
   constructor(readonly capacity: number, private readonly fine: boolean, private readonly anisotropy: number) {
@@ -167,10 +168,16 @@ export class CardMeshes {
     this.object.name = 'cards';
   }
 
-  /** Shows another deck; the old one stays until the new one is printed. */
-  async setDeck(deck: DeckType): Promise<void> {
-    if (this.wantedDeck === deck) return;
-    this.wantedDeck = deck;
+  /** Shows another deck; the old one stays until the new one is printed. Resolves when it is. */
+  setDeck(deck: DeckType): Promise<void> {
+    if (this.wantedDeck !== deck) {
+      this.wantedDeck = deck;
+      this.printing = this.print(deck);
+    }
+    return this.printing;
+  }
+
+  private async print(deck: DeckType): Promise<void> {
     const textures = await loadDeckTextures(deck, { fine: this.fine, anisotropy: this.anisotropy });
     if (this.disposed || this.wantedDeck !== deck) {
       textures.dispose();

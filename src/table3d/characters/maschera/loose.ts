@@ -3,7 +3,8 @@
 // plume, and the cape, which opens like wings when the arms go up.
 //
 // The performances steer it through two channels:
-//   prop    1 = the hat is in the hand that plays, 0 = on the head
+//   prop    1 = the hat is in the hand that plays, unless that is busy with
+//           cards; 0 = on the head
 //   prop2   plume: 1 = perked up, -1 = hanging sadly
 
 import { Euler, Quaternion, Vector3 } from 'three';
@@ -59,6 +60,8 @@ class Hat {
   private readonly left = { position: new Vector3(), rotation: new Quaternion() };
   private taken = false;
   private back = 1;
+  /** The cards called the hand away: the hat stays on for the rest of the performance. */
+  private missed = false;
 
   constructor(private readonly figure: Humanoid) {
     const { skeleton } = figure;
@@ -73,7 +76,9 @@ class Hat {
 
   update(dt: number): void {
     const { bone, head, hand, position, rotation, inHand, hold, left } = this;
-    const wanted = this.figure.value('prop') > 0.5;
+    const asked = this.figure.value('prop') > 0.5;
+    this.missed = asked && (this.missed || this.figure.atCards);
+    const wanted = asked && !this.missed;
     if (wanted && !this.taken) {
       q1.copy(hand.rotation).invert();
       inHand.position.subVectors(this.position, hand.position).applyQuaternion(q1);

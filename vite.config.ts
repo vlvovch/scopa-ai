@@ -1,12 +1,14 @@
 /// <reference types="vitest" />
 import { defineConfig, configDefaults } from 'vitest/config'
-import { loadEnv } from 'vite'
+import { loadEnv, type HtmlTagDescriptor, type IndexHtmlTransformContext } from 'vite'
 import react from '@vitejs/plugin-react'
-import { copyFileSync, existsSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import { execSync, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { stripWebOnlyBlocks } from './scripts/build/webOnlyHtml'
+import { testVersionHtml } from './scripts/build/testVersionHtml'
+import { table3dFiles } from './scripts/build/table3dFiles'
 import { withGameHead } from './scripts/build/gamePageHead'
 
 /**
@@ -101,6 +103,34 @@ function stripWebOnlyHtml(native: boolean) {
 }
 
 /**
+ * Vite plugin (a test version in a folder of the live site only, see
+ * .env.3d): keep its page away from the live site's service worker, app
+ * identity and search entries (scripts/build/testVersionHtml.ts), and drop
+ * the files that mean something only at a site's root. The server answers a
+ * path it finds no page for with the live version, so /scopa gets its own.
+ */
+function testVersion(folder: string | undefined) {
+  let outDir = 'dist'
+  return {
+    name: 'briscola-scopa:test-version',
+    configResolved(config: { build: { outDir: string } }) {
+      outDir = config.build.outDir
+    },
+    transformIndexHtml(html: string) {
+      return folder ? testVersionHtml(html) : html
+    },
+    closeBundle() {
+      if (!folder) return
+      for (const file of ['manifest.json', 'robots.txt', 'sitemap.xml', '_redirects', '.well-known']) {
+        rmSync(path.join(outDir, file), { recursive: true, force: true })
+      }
+      mkdirSync(path.join(outDir, 'scopa'), { recursive: true })
+      copyFileSync(path.join(outDir, 'index.html'), path.join(outDir, 'scopa', 'index.html'))
+    },
+  }
+}
+
+/**
  * Vite plugin: after the build is written, replace the __TOKENS__ in
  * `<outDir>/sw.js` with the game name, icon, a build id, and the actual
  * content-hashed /assets/* file list. The service worker must precache
@@ -108,7 +138,7 @@ function stripWebOnlyHtml(native: boolean) {
  * failure mode), and only the finished build knows their hashed names.
  * Throws if a token is missing so an unpatched sw.js can never ship.
  */
-function injectSwPrecache(game: string | undefined, iconPath: string | undefined, staticVer: string | undefined, native = false) {
+function injectSwPrecache(game: string | undefined, iconPath: string | undefined, staticVer: string | undefined, noWorker = false) {
   let outDir = 'dist'
   return {
     name: 'briscola-scopa:inject-sw-precache',
@@ -116,9 +146,10 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
       outDir = config.build.outDir
     },
     closeBundle() {
-      if (native) {
-        // The packaged app registers no service worker (see stripWebOnlyHtml);
-        // don't ship one at all so it can never be picked up by accident.
+      if (noWorker) {
+        // The packaged app and a test version register no service worker (see
+        // stripWebOnlyHtml and testVersion); don't ship one at all so it can
+        // never be picked up by accident.
         const swPath = path.join(outDir, 'sw.js')
         if (existsSync(swPath)) unlinkSync(swPath)
         return
@@ -129,11 +160,11 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
       const swPath = path.join(outDir, 'sw.js')
       let sw = readFileSync(swPath, 'utf8')
       const assets = readdirSync(path.join(outDir, 'assets')).sort()
-      // The scripts of the 3D table (scriptName below) and its stylesheet
-      // (named after TableView.tsx) are not worth everybody's install: sw.js
-      // caches them when the 3D table is first opened, like any other file
-      // under /assets/.
-      const precached = assets.filter((f) => !f.startsWith('table3d-') && !/^TableView-.*\.css$/.test(f))
+      // The scripts of the 3D table (scriptName below), its stylesheet (named
+      // after TableView.tsx) and its opponents' voices are not worth
+      // everybody's install: sw.js caches them when the 3D table first asks for
+      // them, like any other file under /assets/.
+      const precached = assets.filter((f) => !f.startsWith('table3d-') && !/^TableView-.*\.css$/.test(f) && !f.endsWith('.voice'))
       for (const file of precached) {
         // An app that needed one of them to start would not start offline
         if (file.endsWith('.js') && /(from|import)\s*"\.\/table3d-/.test(readFileSync(path.join(outDir, 'assets', file), 'utf8'))) {
@@ -173,7 +204,7 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
  * the itch.io uploads and the packaged app do not. See
  * scripts/build/gamePageHead.ts.
  */
-function otherGamePage(game: string | undefined, siteUrl: string | undefined, skip: boolean) {
+function otherGamePage(game: string | undefined, siteUrl: string | undefined, skip: boolean, folder = '') {
   const other = 'briscola'
   let outDir = 'dist'
   return {
@@ -200,8 +231,8 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
         description,
         themeColor,
         url: `${siteUrl}/${other}`,
-        icons,
-        svgIcon: `${icons}/${path.basename(iconPath)}`,
+        icons: folder + icons,
+        svgIcon: `${folder}${icons}/${path.basename(iconPath)}`,
       })
       mkdirSync(path.join(outDir, other), { recursive: true })
       writeFileSync(path.join(outDir, other, 'index.html'), page)
@@ -209,9 +240,32 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
   }
 }
 
-/** Names of the lazy chunks and workers. Those only the 3D table needs get a prefix, by which injectSwPrecache knows them. */
+/**
+ * Vite plugin: write into the page which files each part of the 3D table
+ * consists of (scripts/build/table3dFiles.ts), for src/table3d/ui/load.ts.
+ * The packaged app has its files at hand and needs no list.
+ */
+function listTable3dFiles(native: boolean) {
+  return {
+    name: 'briscola-scopa:list-table3d-files',
+    transformIndexHtml: {
+      order: 'post' as const,
+      handler(_html: string, { bundle }: IndexHtmlTransformContext): HtmlTagDescriptor[] {
+        if (native || !bundle) return []
+        const children = JSON.stringify(table3dFiles(bundle))
+        return [{ tag: 'script', attrs: { type: 'application/json', id: 'table3d-files' }, children, injectTo: 'body' }]
+      },
+    },
+  }
+}
+
+/**
+ * Names of the lazy chunks and workers. Those only the 3D table needs get a
+ * prefix, by which injectSwPrecache knows them. The hash is also what tells
+ * whether a stored sculpture is still good (src/table3d/characters/sculpt/keep.ts).
+ */
 function scriptName({ moduleIds }: { moduleIds: string[] }) {
-  const only3d = moduleIds.every((id) => /\/src\/table3d\/|\/node_modules\/three\//.test(id))
+  const only3d = moduleIds.every((id) => /\/src\/table3d\/|\/src\/platform\/computedCache|\/node_modules\/three\//.test(id))
   return `assets/${only3d ? 'table3d-' : ''}[name]-[hash].js`
 }
 
@@ -220,6 +274,8 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
   // `vite build --mode ios` → the Capacitor-packaged app (see .env.ios).
   const native = env.VITE_NATIVE === 'true'
+  // `vite build --mode 3d` → the 3D test version in a folder of the live site (see .env.3d).
+  const folder = env.VITE_SITE_FOLDER
   // Version shown in the start-screen footer so a device's running build
   // is verifiable at a glance: v1.<commit count> (date) — monotonic and
   // maintenance-free. The tooltip carries build time UTC + git commit.
@@ -236,8 +292,8 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), stripWebOnlyHtml(native), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true')],
-  base: '/',  // Use absolute paths for SPA routing with /join/CODE paths
+  plugins: [react(), stripWebOnlyHtml(native), listTable3dFiles(native), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), testVersion(folder)],
+  base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {
       // Runtime game switch code-splitting seam (see src/App.tsx): the game

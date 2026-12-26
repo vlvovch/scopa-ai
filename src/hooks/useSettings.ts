@@ -15,9 +15,13 @@ export type View3dQuality = 'auto' | 'low' | 'medium' | 'high';
 /** The cloth on the 3D table; 'place' = the one that belongs to the place. */
 export type TableCloth = 'place' | 'green' | 'wine' | 'night' | 'redCheck' | 'blueCheck' | 'lemon';
 
+/** What is heard of the 3D table's opponents: their lines spoken, a murmur without words, or nothing. */
+export type OpponentVoice = 'speech' | 'murmur' | 'off';
+
 export const TABLE_VIEWS: readonly TableView[] = ['2d', '3d'];
 export const TABLE_CLOTHS: readonly TableCloth[] = ['place', 'green', 'wine', 'night', 'redCheck', 'blueCheck', 'lemon'];
 export const VIEW_3D_QUALITIES: readonly View3dQuality[] = ['auto', 'low', 'medium', 'high'];
+export const OPPONENT_VOICES: readonly OpponentVoice[] = ['speech', 'murmur', 'off'];
 
 /** Multiplier applied to all timer-driven animation durations.
  *  'instant' collapses everything to a tiny delay; 'normal' is baseline. */
@@ -51,6 +55,8 @@ export interface GameSettings {
   view3dQuality: View3dQuality;
   /** The cloth on the 3D table (tableStyle belongs to the classic one) */
   tableCloth: TableCloth;
+  /** The voices of the 3D table's opponents (soundEnabled off silences them too) */
+  opponentVoice: OpponentVoice;
   /** Gemini model to use (when cpuAI is 'gemini' or 'gemini-singleturn') */
   geminiModel: string;
   /** OpenAI model to use (when cpuAI is 'openai' or 'openai-singleturn') */
@@ -126,9 +132,11 @@ const DEFAULT_SETTINGS: GameSettings = {
   briscolaCpuBot: 'heuristic',
   deck: 'napoletane',
   tableStyle: 'green',
-  tableView: '2d',
+  // The 3D test version (.env.3d) opens in 3D
+  tableView: import.meta.env.VITE_TABLE_VIEW === '3d' ? '3d' : '2d',
   view3dQuality: 'auto',
   tableCloth: 'place',
+  opponentVoice: 'speech',
   // Balanced defaults (2026-09): the newest Flash, OpenAI's small 5.6 model,
   // Sonnet 5, and the same OpenAI model through OpenRouter. Cheap and quick
   // enough for a whole game; the pickers offer the stronger ones.
@@ -189,6 +197,7 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
   if (!TABLE_VIEWS.includes(merged.tableView)) merged.tableView = DEFAULT_SETTINGS.tableView;
   if (!VIEW_3D_QUALITIES.includes(merged.view3dQuality)) merged.view3dQuality = DEFAULT_SETTINGS.view3dQuality;
   if (!TABLE_CLOTHS.includes(merged.tableCloth)) merged.tableCloth = DEFAULT_SETTINGS.tableCloth;
+  if (!OPPONENT_VOICES.includes(merged.opponentVoice)) merged.opponentVoice = DEFAULT_SETTINGS.opponentVoice;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
 }
@@ -307,9 +316,21 @@ export function isOpenRouterKeyValid(): boolean {
   return !!import.meta.env.VITE_OPENROUTER_API_KEY;
 }
 
+/**
+ * What is saved. The 3D test version shares its storage with the live site,
+ * and opens in 3D by itself: that must not become the player's choice there.
+ * Exported for tests.
+ */
+export function settingsToStore(settings: GameSettings, defaultView: TableView = DEFAULT_SETTINGS.tableView): Partial<GameSettings> {
+  if (defaultView === '2d' || settings.tableView !== defaultView) return settings;
+  const chosen: Partial<GameSettings> = { ...settings };
+  delete chosen.tableView;
+  return chosen;
+}
+
 function saveSettings(settings: GameSettings): void {
   try {
-    storage.set(STORAGE_KEY, JSON.stringify(settings));
+    storage.set(STORAGE_KEY, JSON.stringify(settingsToStore(settings)));
   } catch (e) {
     console.warn('Failed to save settings to localStorage:', e);
   }

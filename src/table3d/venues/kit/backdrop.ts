@@ -34,7 +34,9 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import type { QualityLevel } from '../../contract';
 import { framingFor } from '../../stage/framing';
+import { prepare, rehearse } from '../../stage/programs';
 import { gpuCaughtUp, nextTask } from './pace';
+import { texturesDrawn } from './shaderTexture';
 
 /** The game camera in a wide window: where the picture has the right perspective. */
 const VIEW = new Vector3(...framingFor(16 / 9).position);
@@ -42,6 +44,7 @@ const VIEW = new Vector3(...framingFor(16 / 9).position);
 const PLANE_Z = -18;
 const REACH = VIEW.z - PLANE_Z;
 const WINDOW = { halfW: 25, bottom: -11, top: 7 } as const;
+const HALF_TAN = WINDOW.halfW / REACH;
 /** World height, on that plane, of the set camera's eye level. */
 const EYE_LINE = -1.5;
 
@@ -91,23 +94,30 @@ const QUAD_VERTEX = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec
 export class Backdrop {
   readonly object = new Group();
   private readonly gain = { value: 1 };
-  private readonly targets: WebGLRenderTarget[] = [];
+  private readonly pictures: WebGLRenderTarget[];
 
   /** Brightness of the whole place (1 = as photographed). */
   setGain(value: number): void {
     this.gain.value = value;
   }
 
-  static async bake(spec: BackdropSpec): Promise<Backdrop> {
-    const backdrop = new Backdrop();
-    for (const [index, layer] of spec.layers.entries()) {
-      layer.objects.forEach((object) => spec.set.add(object));
-      const target = await photograph(spec, index === 0);
-      layer.objects.forEach((object) => spec.set.remove(object));
-      backdrop.targets.push(target);
-      backdrop.object.add(backdrop.screen(target, layer.z, index));
+  /** The screens are there at once, with nothing on them. */
+  constructor(private readonly spec: BackdropSpec) {
+    this.pictures = spec.layers.map(() => film(spec.quality));
+    this.pictures.forEach((picture, i) => this.object.add(this.screen(picture, spec.layers[i].z, i)));
+  }
+
+  /** Takes the pictures: this needs the set. */
+  async bake(): Promise<void> {
+    const { set, layers } = this.spec;
+    const camera = new Camera(this.spec);
+    await camera.ready;
+    for (const [index, { objects }] of layers.entries()) {
+      objects.forEach((object) => set.add(object));
+      await camera.photograph(this.pictures[index], index === 0);
+      objects.forEach((object) => set.remove(object));
     }
-    return backdrop;
+    camera.dispose();
   }
 
   private screen(target: WebGLRenderTarget, z: number, index: number): Mesh {
@@ -150,7 +160,7 @@ export class Backdrop {
   }
 
   dispose(): void {
-    this.targets.forEach((target) => target.dispose());
+    this.pictures.forEach((picture) => picture.dispose());
     this.object.traverse((node) => {
       if (node instanceof Mesh) {
         node.geometry.dispose();
@@ -161,122 +171,166 @@ export class Backdrop {
   }
 }
 
-/** Renders what is in the set now, averaged over the lens. Premultiplied alpha, linear light. */
-async function photograph(spec: BackdropSpec, opaque: boolean): Promise<WebGLRenderTarget> {
-  const { renderer, set, eye, blur, focus = 1.6 } = spec;
-  const { width, samples } = TIER[spec.quality];
-  const height = Math.round((width * (WINDOW.top - WINDOW.bottom)) / (2 * WINDOW.halfW));
-  const options = { type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping };
-  const shot = new WebGLRenderTarget(width, height, options);
-  const sum = new WebGLRenderTarget(width, height, { ...options, depthBuffer: false });
-  const result = new WebGLRenderTarget(width, height, { ...options, depthBuffer: false });
-
-  const camera = new PerspectiveCamera();
-  const near = 0.5;
-  const halfTan = WINDOW.halfW / REACH;
-  const topTan = (WINDOW.top - EYE_LINE) / REACH;
-  const bottomTan = (WINDOW.bottom - EYE_LINE) / REACH;
-  // blur(d) = lens * (1/focus - 1/d); the far limit is what the recipe asks for
-  const lens = blur * focus;
-  const pixel = (2 * halfTan) / width;
-
-  const add = new ShaderMaterial({
-    uniforms: { tDiffuse: { value: shot.texture }, weight: { value: 1 / samples } },
-    vertexShader: QUAD_VERTEX,
-    fragmentShader: 'uniform sampler2D tDiffuse; uniform float weight; varying vec2 vUv; void main() { gl_FragColor = min(texture2D(tDiffuse, vUv), vec4(400.0)) * weight; }',
-    blending: CustomBlending,
-    blendEquation: AddEquation,
-    blendSrc: OneFactor,
-    blendDst: OneFactor,
-    depthTest: false,
-    depthWrite: false,
+function film(quality: QualityLevel, depthBuffer = false): WebGLRenderTarget {
+  const { width } = TIER[quality];
+  return new WebGLRenderTarget(width, Math.round((width * (WINDOW.top - WINDOW.bottom)) / (2 * WINDOW.halfW)), {
+    type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping, depthBuffer,
   });
-  const quad = new FullScreenQuad(add);
+}
 
-  // Shadows are drawn once per layer, not once per lens point.
-  set.traverse((node) => {
-    const shadow = node instanceof Light && node.castShadow ? (node as Light & { shadow?: LightShadow }).shadow : undefined;
-    if (!shadow) return;
-    shadow.autoUpdate = false;
-    shadow.needsUpdate = true;
-  });
-  // Programs differ between the screen and a texture: compile for the latter.
-  const current = renderer.getRenderTarget();
-  renderer.setRenderTarget(shot);
-  const compiled = renderer.compileAsync(set, camera);
-  renderer.setRenderTarget(current);
-  await compiled;
+/** The camera with its fast lens, and the darkroom behind it. */
+class Camera {
+  /** The programs for all layers can be used, and what the set is painted with is there. */
+  readonly ready: Promise<void>;
+  /** Width of a pixel at a distance of 1. */
+  private readonly pixel: number;
+  private readonly view = new PerspectiveCamera();
+  private readonly shot: WebGLRenderTarget;
+  private readonly sum: WebGLRenderTarget;
+  /** Adds one picture to the sum. */
+  private readonly add: FullScreenQuad;
+  /** The lens points are a finite pattern: a small blur, as wide as the gaps between them, closes it. */
+  private readonly finish: FullScreenQuad;
 
-  const clearColor = new Color();
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  let first = true;
-  for (let i = 0; i < samples; ) {
-    // The page may be drawing the table in between: leave the renderer as it was.
-    const target = renderer.getRenderTarget();
-    const autoClear = renderer.autoClear;
-    const clearAlpha = renderer.getClearAlpha();
-    renderer.getClearColor(clearColor);
-    renderer.setClearColor(0x000000, opaque ? 1 : 0);
-    const started = performance.now();
-    do {
-      const radius = lens * Math.sqrt((i + 0.5) / samples);
-      const x = Math.cos(i * golden) * radius;
-      const y = Math.sin(i * golden) * radius;
-      const shiftX = x / focus + pixel * (((i * 0.618034) % 1) - 0.5);
-      const shiftY = y / focus + pixel * (((i * 0.754878) % 1) - 0.5);
-      camera.position.set(x, eye + y, 0);
-      camera.projectionMatrix.makePerspective(
-        (-halfTan - shiftX) * near,
-        (halfTan - shiftX) * near,
-        (topTan - shiftY) * near,
-        (bottomTan - shiftY) * near,
-        near,
-        80,
-      );
-      camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
-      renderer.autoClear = true;
-      renderer.setRenderTarget(shot);
-      renderer.render(set, camera);
-      renderer.autoClear = false;
-      renderer.setRenderTarget(sum);
-      if (first) renderer.clear();
-      first = false;
-      quad.render(renderer);
-      i++;
-    } while (i < samples && performance.now() - started < 10);
-    renderer.setRenderTarget(target);
-    renderer.autoClear = autoClear;
-    renderer.setClearColor(clearColor, clearAlpha);
-    if (i % 24 < 6) await gpuCaughtUp(renderer, sum);
-    else await nextTask();
+  constructor(private readonly spec: BackdropSpec) {
+    const { renderer, set, blur } = spec;
+    const { samples } = TIER[spec.quality];
+    this.shot = film(spec.quality, true);
+    this.sum = film(spec.quality);
+    const { width, height } = this.sum;
+    this.pixel = (2 * HALF_TAN) / width;
+    this.add = new FullScreenQuad(
+      new ShaderMaterial({
+        uniforms: { tDiffuse: { value: this.shot.texture }, weight: { value: 1 / samples } },
+        vertexShader: QUAD_VERTEX,
+        fragmentShader: 'uniform sampler2D tDiffuse; uniform float weight; varying vec2 vUv; void main() { gl_FragColor = min(texture2D(tDiffuse, vUv), vec4(400.0)) * weight; }',
+        blending: CustomBlending,
+        blendEquation: AddEquation,
+        blendSrc: OneFactor,
+        blendDst: OneFactor,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    const gap = (blur / this.pixel) * Math.sqrt(Math.PI / samples);
+    this.finish = new FullScreenQuad(
+      new ShaderMaterial({
+        uniforms: { tDiffuse: { value: this.sum.texture }, step: { value: new Vector2(gap / width, gap / height) } },
+        vertexShader: QUAD_VERTEX,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D tDiffuse; uniform vec2 step; varying vec2 vUv;
+          void main() {
+            vec4 c = vec4(0.0);
+            for (int i = 0; i < 32; i++) {
+              float r = sqrt((float(i) + 0.5) / 32.0), a = float(i) * 2.399963;
+              c += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * step * 1.25);
+            }
+            gl_FragColor = c / 32.0;
+          }`,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    this.ready = Promise.all([
+      texturesDrawn(renderer),
+      ...spec.layers.map(({ objects }) => {
+        objects.forEach((object) => set.add(object));
+        const prepared = prepare(renderer, set, this.view, set);
+        objects.forEach((object) => set.remove(object));
+        return prepared;
+      }),
+      rehearse(renderer, () => {
+        this.into(this.sum, this.add);
+        this.into(this.sum, this.finish);
+      }),
+    ]).then(() => {});
   }
 
-  // The lens points are a finite pattern: a small blur, as wide as the gaps between them, closes it.
-  const gap = (blur / pixel) * Math.sqrt(Math.PI / samples);
-  quad.material = new ShaderMaterial({
-    uniforms: { tDiffuse: { value: sum.texture }, step: { value: new Vector2(gap / width, gap / height) } },
-    vertexShader: QUAD_VERTEX,
-    fragmentShader: /* glsl */ `
-      uniform sampler2D tDiffuse; uniform vec2 step; varying vec2 vUv;
-      void main() {
-        vec4 c = vec4(0.0);
-        for (int i = 0; i < 32; i++) {
-          float r = sqrt((float(i) + 0.5) / 32.0), a = float(i) * 2.399963;
-          c += texture2D(tDiffuse, vUv + vec2(cos(a), sin(a)) * r * step * 1.25);
-        }
-        gl_FragColor = c / 32.0;
-      }`,
-    depthTest: false,
-    depthWrite: false,
-  });
-  const before = renderer.getRenderTarget();
-  renderer.setRenderTarget(result);
-  quad.render(renderer);
-  renderer.setRenderTarget(before);
-  (quad.material as ShaderMaterial).dispose();
-  add.dispose();
-  quad.dispose();
-  shot.dispose();
-  sum.dispose();
-  return result;
+  private into(target: WebGLRenderTarget, quad: FullScreenQuad): void {
+    const { renderer } = this.spec;
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    renderer.setRenderTarget(before);
+  }
+
+  /** Renders what is in the set now, averaged over the lens. Premultiplied alpha, linear light. */
+  async photograph(picture: WebGLRenderTarget, opaque: boolean): Promise<void> {
+    const { shot, sum, add, view, pixel } = this;
+    const { renderer, set, eye, blur, focus = 1.6 } = this.spec;
+    const { samples } = TIER[this.spec.quality];
+    const near = 0.5;
+    const topTan = (WINDOW.top - EYE_LINE) / REACH;
+    const bottomTan = (WINDOW.bottom - EYE_LINE) / REACH;
+    // blur(d) = lens * (1/focus - 1/d); the far limit is what the recipe asks for
+    const lens = blur * focus;
+
+    // Shadows are drawn once per layer, not once per lens point.
+    set.traverse((node) => {
+      const shadow = node instanceof Light && node.castShadow ? (node as Light & { shadow?: LightShadow }).shadow : undefined;
+      if (!shadow) return;
+      shadow.autoUpdate = false;
+      shadow.needsUpdate = true;
+    });
+
+    const clearColor = new Color();
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    let first = true;
+    let sliceBefore = Promise.resolve();
+    for (let i = 0; i < samples; ) {
+      // The page may be drawing the table in between: leave the renderer as it was.
+      const target = renderer.getRenderTarget();
+      const autoClear = renderer.autoClear;
+      const clearAlpha = renderer.getClearAlpha();
+      renderer.getClearColor(clearColor);
+      renderer.setClearColor(0x000000, opaque ? 1 : 0);
+      const started = performance.now();
+      do {
+        const radius = lens * Math.sqrt((i + 0.5) / samples);
+        const x = Math.cos(i * golden) * radius;
+        const y = Math.sin(i * golden) * radius;
+        const shiftX = x / focus + pixel * (((i * 0.618034) % 1) - 0.5);
+        const shiftY = y / focus + pixel * (((i * 0.754878) % 1) - 0.5);
+        view.position.set(x, eye + y, 0);
+        view.projectionMatrix.makePerspective(
+          (-HALF_TAN - shiftX) * near,
+          (HALF_TAN - shiftX) * near,
+          (topTan - shiftY) * near,
+          (bottomTan - shiftY) * near,
+          near,
+          80,
+        );
+        view.projectionMatrixInverse.copy(view.projectionMatrix).invert();
+        renderer.autoClear = true;
+        renderer.setRenderTarget(shot);
+        renderer.render(set, view);
+        renderer.autoClear = false;
+        renderer.setRenderTarget(sum);
+        if (first) renderer.clear();
+        first = false;
+        add.render(renderer);
+        i++;
+      } while (i < samples && performance.now() - started < 10);
+      renderer.setRenderTarget(target);
+      renderer.autoClear = autoClear;
+      renderer.setClearColor(clearColor, clearAlpha);
+      // Far ahead of the GPU the page would be held up in the middle of a drawing call. In a hidden page
+      // that harms nobody, and asking takes long there.
+      const slice = document.hidden ? Promise.resolve() : gpuCaughtUp(renderer, sum);
+      // Nobody waits for the last one
+      slice.catch(() => {});
+      await Promise.all([sliceBefore, nextTask()]);
+      sliceBefore = slice;
+    }
+    this.into(picture, this.finish);
+  }
+
+  dispose(): void {
+    for (const quad of [this.add, this.finish]) {
+      (quad.material as ShaderMaterial).dispose();
+      quad.dispose();
+    }
+    this.shot.dispose();
+    this.sum.dispose();
+  }
 }

@@ -25,9 +25,10 @@ export function useEngine(
   const configure = useCallback((target: TableEngine, options: EngineOptions) => {
     const scene = target.configure(options);
     if (scene === awaited.current) return;
-    // Also for another opponent at a table that was up already: the game waits again
+    // Also for another opponent at a table that was up already: the game waits again.
+    // It does not at all for a scene that was made on the start screen
     awaited.current = scene;
-    setReady(false);
+    setReady(target.isUp);
     scene.then(
       () => {
         if (scene === awaited.current) setReady(true);
@@ -44,7 +45,8 @@ export function useEngine(
     );
   }, [setReady, fail]);
 
-  useEffect(() => {
+  // Before anything is painted: at a table that is ready no loading picture shall flash up
+  useLayoutEffect(() => {
     let current: TableEngine;
     try {
       current = acquireTableEngine();
@@ -77,10 +79,10 @@ export function useEngine(
   }, [container, latest, configure, setReady, fail, onProgress]);
 
   const { options, actions, snapshot } = feed;
-  const { opponent, deck, tableCloth, speed, quality, soundEnabled, language, calm } = options;
+  const { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm } = options;
   useEffect(() => {
-    if (engine) configure(engine, { opponent, deck, tableCloth, speed, quality, soundEnabled, language, calm });
-  }, [engine, configure, opponent, deck, tableCloth, speed, quality, soundEnabled, language, calm]);
+    if (engine) configure(engine, { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm });
+  }, [engine, configure, opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm]);
 
   useLayoutEffect(() => {
     engine?.setActions(actions);

@@ -80,6 +80,8 @@ export async function studioSet(renderer: WebGLRenderer, pace: Pace): Promise<St
     lamps.push({ at: new Vector3(...at), layer: 0, color: 0xffb870, size: 1, live: 'glint' });
   }
 
+  await pace.turn();
+
   // -- wall, window, curtains ------------------------------------------------
 
   build.add('near', plaster, wallWithOpenings(-6, 6, -0.1, 4.2, 0.35, [WINDOW]), { at: [0, 0, WALL_Z], tint: 0x255745 });
@@ -97,6 +99,7 @@ export async function studioSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   }
   build.add('near', metal, unitTube(), { at: [0, 2.62, WALL_Z + 0.2], turn: [0, 0, Math.PI / 2], scale: [0.02, 3.1, 0.02], tint: 0xb8873a });
 
+  await pace.turn();
   // a strip of green wall between curtain and books, with a sconce and a small picture on each side
   for (const side of [-1, 1]) {
     const x = side * 1.72;
@@ -123,6 +126,7 @@ export async function studioSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   lamp([-1.78, 1.24, -3.95], 0.9, 0xffd29a, 'lamp', 0.9);
   papers(build, matte, leather, random);
 
+  await pace.turn();
   desk(build, wood, 2.05);
   globe(build, { metal, matte, wood }, 1.56, 1.02, -4.0);
   candelabra(build, { metal, matte, flame }, 2.0, 1.02, -4.0);
@@ -132,6 +136,7 @@ export async function studioSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   onGlobe.position.set(1.25, 1.75, -3.45);
   set.add(onGlobe);
 
+  await pace.turn();
   // picture lamps wash the upper shelves
   for (const [x, strength] of [[-2.35, 24], [2.5, 22]] as const) {
     const wash = new SpotLight(LAMPLIGHT, strength, 0, 0.85, 0.9, 2);
@@ -150,7 +155,7 @@ export async function studioSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   moonlight.shadow.mapSize.set(1024, 1024);
   set.add(moonlight, moonlight.target);
 
-  const layers = [build.build('far'), build.build('near')];
+  const layers = [await build.build('far', pace), await build.build('near', pace)];
   releaseSetPieces();
   await pace.turn();
   return {

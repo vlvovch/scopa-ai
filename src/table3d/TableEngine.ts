@@ -4,21 +4,25 @@
 // survives the summary screens between rounds, and goes away by itself a
 // little after the last view has left.
 
-import { Color, Raycaster, Vector2, Vector3 } from 'three';
+import { Color, Raycaster, Vector2, Vector3, type Object3D, type Scene } from 'three';
 import {
   clothIn, type AnimationSpeed, type ClothId, type DeckType, type PersonaId, type QualitySetting, type TableActions,
   type TableCloth, type TableSnapshot, type VenueId,
 } from './contract';
-import { SPEED_MULTIPLIER } from '../hooks/useSettings';
+import { SPEED_MULTIPLIER, type OpponentVoice } from '../hooks/useSettings';
 import { CardTable } from './cards/CardTable';
 import { createCharacter } from './characters';
 import type { Character } from './characters/Character';
+import { keepSculptures } from './characters/sculpt/keep';
+import { startSculpting, stopSculpting } from './characters/sculpt/sculptor';
 import { Director, type SpeechLine } from './director/Director';
 import { Effects } from './effects/Effects';
 import { diffSnapshots } from './director/events';
 import type { Language } from './director/lines';
 import { PERSONAS } from './director/personas';
 import { OPPONENT_SEAT } from './space';
+import { Speaker } from './speech/Speaker';
+import { levelFor } from './stage/quality';
 import { Stage } from './stage/Stage';
 import { createTable, createVenue } from './venues';
 import type { TableObject, Venue } from './venues/Venue';
@@ -30,6 +34,8 @@ export interface EngineOptions {
   speed: AnimationSpeed;
   quality: QualitySetting;
   soundEnabled: boolean;
+  /** How the opponent is heard; without sound, not at all. */
+  voice: OpponentVoice;
   language: Language;
   /** The viewer prefers reduced motion: the camera stays still, nothing flies about. */
   calm?: boolean;
@@ -55,8 +61,17 @@ type Listener<T> = (value: T) => void;
 /** How fast the opponent moves; "instant" still has to be a movement. */
 const playbackRate = (speed: AnimationSpeed) => 1 / Math.max(0.2, SPEED_MULTIPLIER[speed]);
 
-/** How long an engine without a view is kept before its memory is released. */
-const LINGER_MS = 30_000;
+/**
+ * How long an engine without a view is kept before its memory is released:
+ * after a match, made ready on the start screen, and after the player has
+ * turned to the classic table there.
+ */
+const LINGER_MS = { left: 30_000, prepared: 180_000, dismissed: 5000 };
+/** Without a view the scene is drawn once, to have it warm: this share of the window will do, and is quick. */
+const UNSEEN_SIZE = 1 / 4;
+
+/** How long a finished scene waits for the opponent's voice, so that the greeting is not murmured. */
+const VOICE_MS = 2000;
 
 class Emitter<T> {
   private readonly listeners = new Set<Listener<T>>();
@@ -76,8 +91,11 @@ export class TableEngine {
   private cloth: ClothId | null = null;
   private venue: Venue | null = null;
   private leaveVenue: (() => void) | null = null;
+  /** The scene with the light that falls on everything: known long before the place is there. */
+  private light: Promise<Scene> = new Promise(() => {});
   private character: Character | null = null;
   private cards: CardTable | null = null;
+  private readonly speaker = new Speaker();
   private readonly director: Director;
   private readonly effects = new Effects();
 
@@ -94,6 +112,10 @@ export class TableEngine {
    * waits has to let go of the engine.
    */
   private ready: Promise<void> = Promise.resolve();
+  /** Scene changes that have been asked for and are not done. */
+  private pending = 0;
+  /** Who is being sculpted. */
+  private making: PersonaId | null = null;
 
   private readonly progress = new Emitter<number>();
   private readonly labels = new Emitter<TableLabels>();
@@ -118,8 +140,10 @@ export class TableEngine {
     this.stage.measure(false);
     this.stage.scene.add(this.effects.object);
     this.stage.onQuality((level) => this.venue?.setQuality(level));
-    this.stage.onResize(() => this.effects.setViewHeight(this.stage.canvas.height));
-    this.director = new Director({ stage: this.stage, effects: this.effects, say: (line) => this.speech.emit(line) });
+    this.stage.onResize(() => this.effects.setViewHeight(this.stage.drawnSize.height));
+    this.director = new Director({
+      stage: this.stage, effects: this.effects, speaker: this.speaker, say: (line) => this.speech.emit(line),
+    });
     this.stage.onFrame((dt, time) => this.frame(dt, time));
     const canvas = this.stage.canvas;
     canvas.addEventListener('pointermove', this.onPointerMove);
@@ -140,12 +164,20 @@ export class TableEngine {
     this.container = container;
     // What went on without a view is no news: the opponent takes it as it is
     this.shown = null;
+    // The scene may be there already: it comes up out of the dark all the same
+    this.fade = 0;
+    this.stage.setFade(0);
     container.appendChild(this.stage.canvas);
     const fit = () => this.stage.resize(container.clientWidth, container.clientHeight);
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(container);
-    const visibility = () => (document.hidden ? this.stage.stop() : this.stage.start());
+    const visibility = () => {
+      if (!document.hidden) return this.stage.start();
+      this.stage.stop();
+      // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
+      this.director.hush();
+    };
     document.addEventListener('visibilitychange', visibility);
     visibility();
     return () => {
@@ -155,10 +187,49 @@ export class TableEngine {
       if (this.container !== container) return;
       this.container = null;
       this.stage.stop();
+      this.director.hush();
       this.cards?.cancelPointer();
       this.stage.canvas.remove();
-      this.lingerTimer = window.setTimeout(() => releaseEngine(this), LINGER_MS);
+      // Nobody plays that game here any more: a scene that is ready only now must not perform it
+      this.snapshot = null;
+      this.linger(LINGER_MS.left);
     };
+  }
+
+  private linger(ms: number): void {
+    window.clearTimeout(this.lingerTimer);
+    this.lingerTimer = window.setTimeout(() => releaseEngine(this), ms);
+  }
+
+  /** Make the scene ready before there is a view, and keep it for a while. A view that comes up finds it with configure(). */
+  prepare(options: EngineOptions): Promise<void> {
+    // There is one after all, and it knows better
+    if (this.container) return this.ready;
+    this.linger(LINGER_MS.prepared);
+    // The same picture as in the view, only smaller: what is outside of it would not be warm
+    this.stage.resize(window.innerWidth * UNSEEN_SIZE, window.innerHeight * UNSEEN_SIZE);
+    return this.configure(options);
+  }
+
+  /**
+   * The classic table has been chosen: what is not finished stops. A finished
+   * scene goes soon, but in the middle of a match (`inMatch`) as late as after
+   * one: the player may well turn back to it.
+   */
+  dismiss(inMatch: boolean): void {
+    if (this.container) return;
+    if (!this.isUp) releaseEngine(this);
+    else if (!inMatch) this.linger(LINGER_MS.dismissed);
+  }
+
+  /** Nobody looks, and the scene was made for another quality: opponent and place would keep their geometry. */
+  isOutdated({ quality }: EngineOptions): boolean {
+    return !this.container && this.options !== null && quality !== this.options.quality && levelFor(quality) !== this.stage.quality;
+  }
+
+  /** The scene that was asked for last is there, now and not only in a moment. */
+  get isUp(): boolean {
+    return this.live && this.pending === 0;
   }
 
   setActions(actions: TableActions): void {
@@ -172,6 +243,10 @@ export class TableEngine {
     this.options = next;
     this.director.language = next.language;
     this.director.sound = next.soundEnabled;
+    // At once: the voice is on its way while the opponent is being made
+    this.speaker.cast({
+      persona: next.opponent, language: next.language, venue: this.venueFor(next), voice: next.soundEnabled ? next.voice : 'off',
+    });
     const calm = next.calm ?? false;
     this.director.calm = calm;
     this.stage.calm = calm;
@@ -186,11 +261,16 @@ export class TableEngine {
     else if (next.opponent !== prev.opponent || next.venue !== prev.venue) {
       // At once: the view that comes up now would show the scene before it as done
       this.setProgress(0);
+      // The next one need not wait for somebody nobody is going to see
+      if (this.making && this.making !== next.opponent) {
+        this.making = null;
+        stopSculpting();
+      }
       this.enqueue(() => this.recast());
-    } else if (this.isCast() && this.clothFor(next) !== this.cloth) {
+    } else if (this.isCast()) {
       // Before the eyes of the player at once; a view that is only coming up waits for it
       if (this.container) this.changeCloth();
-      else {
+      else if (this.clothFor(next) !== this.cloth || next.deck !== prev.deck) {
         this.setProgress(0);
         this.enqueue(() => this.relay());
       }
@@ -234,7 +314,11 @@ export class TableEngine {
   // -- building -----------------------------------------------------------------
 
   private enqueue(job: () => Promise<void>): void {
-    this.ready = this.ready.then(job);
+    this.pending++;
+    this.ready = this.ready.then(job).then(() => {
+      this.pending--;
+      if (this.isUp) keepSculptures();
+    });
     this.ready.catch((error: unknown) => {
       if (this.disposed) return;
       console.error('3D table:', error);
@@ -262,9 +346,7 @@ export class TableEngine {
 
   private async build(): Promise<void> {
     this.setProgress(0.05);
-    await this.layTable();
-    if (this.disposed) return;
-    // The settings may have changed in the meantime; cast() sees to the cloth
+    void this.stage.preparePasses();
     const options = this.options!;
     this.cards = new CardTable({ stage: this.stage, deck: options.deck, manner: (snapshot) => this.director.mannerFor(snapshot) });
     this.cards.setActions(this.actions);
@@ -272,31 +354,47 @@ export class TableEngine {
     this.stage.scene.add(this.cards.object);
     this.director.table = this.cards;
     this.effects.cards = this.cards;
-    await Promise.all([this.cards.ready, this.cast()]);
+    await Promise.all([this.cards.ready, this.effects.ready, this.cast()]);
+    if (this.disposed) return;
+    // The player may have chosen another one in the meantime
+    await this.cards.setDeck(this.options!.deck);
     if (this.disposed) return;
     await this.stage.warmUp();
+    await this.findVoice();
     this.open();
   }
 
   /** Another opponent sits down (watch mode, a new game against someone else). */
   private async recast(): Promise<void> {
-    if (this.isCast()) {
-      this.changeCloth();
-      return this.open();
-    }
+    // Back before anyone else came: cloth and cards may be others by now
+    if (this.isCast()) return this.relay();
     this.setLive(false);
     await new Promise((resolve) => window.setTimeout(resolve, 260));
     if (this.disposed) return;
     await this.cast();
     if (this.disposed) return;
+    await this.cards!.setDeck(this.options!.deck);
+    if (this.disposed) return;
     await this.stage.warmUp();
+    await this.findVoice();
     this.open();
   }
 
-  /** Another cloth for the next match, chosen while nobody looked. */
+  /** A scene never fails for want of a voice, and does not wait long for it either. */
+  private async findVoice(): Promise<void> {
+    // Someone else has been asked for meanwhile: this scene is not going to open
+    if (this.disposed || !this.isCast()) return;
+    let timer = 0;
+    await Promise.race([this.speaker.ready, new Promise<void>((resolve) => (timer = window.setTimeout(resolve, VOICE_MS)))]);
+    window.clearTimeout(timer);
+  }
+
+  /** Another cloth or other cards for the next match, chosen while nobody looked. */
   private async relay(): Promise<void> {
     this.setLive(false);
     await this.layTable();
+    if (this.disposed) return;
+    await this.cards!.setDeck(this.options!.deck);
     if (this.disposed) return;
     await this.stage.warmUp();
     this.open();
@@ -330,7 +428,9 @@ export class TableEngine {
       const cloth = this.clothFor(this.options!);
       this.table?.dispose();
       this.table = null;
-      const table = await createTable({ quality: this.stage.quality, cloth, renderer: this.stage.renderer });
+      const table = await createTable({
+        quality: this.stage.quality, cloth, renderer: this.stage.renderer, prepare: (object) => this.startPrograms(object),
+      });
       if (this.disposed) return table.dispose();
       this.table = table;
       this.cloth = cloth;
@@ -372,26 +472,47 @@ export class TableEngine {
     this.director.setCast(id, this.character, this.venue);
   }
 
+  /** Resolves when what is going to be in the scene can be drawn in its light without waiting. */
+  private async startPrograms(object: Object3D): Promise<void> {
+    await this.stage.prepare(object, await this.light);
+  }
+
   private async openVenue(id: VenueId, accent: Color): Promise<void> {
     this.removeVenue();
-    const venue = await createVenue(id, { renderer: this.stage.renderer, quality: this.stage.quality, accent });
+    let lit!: (scene: Scene) => void;
+    this.light = new Promise((resolve) => (lit = resolve));
+    // Cards, effects, and whoever and whatever stays
+    void this.startPrograms(this.stage.scene);
+    const venue = await createVenue(id, { renderer: this.stage.renderer, quality: this.stage.quality, accent, lit });
     if (this.disposed) return venue.dispose();
     // The tier may have changed in the meantime
     venue.setQuality(this.stage.quality);
     this.venue = venue;
     this.leaveVenue = venue.enter(this.stage.scene);
     this.stage.scene.add(venue.object);
+    this.light = Promise.resolve(this.stage.scene);
   }
 
   private async seat(id: PersonaId): Promise<void> {
     this.removeCharacter();
-    const character = await createCharacter(id, { quality: this.stage.quality, speed: playbackRate(this.options!.speed) });
+    this.making = id;
+    startSculpting();
+    let character: Character;
+    try {
+      character = await createCharacter(id, { quality: this.stage.quality, speed: playbackRate(this.options!.speed) });
+    } catch (error) {
+      // Stopped for someone else (configure): the next job makes that one
+      if (!this.making) return;
+      throw error;
+    }
+    this.making = null;
     if (this.disposed) return character.dispose();
     // The setting may have changed in the meantime
     character.setSpeed(playbackRate(this.options!.speed));
     this.character = character;
     character.object.position.set(OPPONENT_SEAT.x, OPPONENT_SEAT.y, OPPONENT_SEAT.z);
     this.stage.scene.add(character.object);
+    void this.startPrograms(character.object);
     this.cards!.setOpponent(character);
   }
 
@@ -416,13 +537,14 @@ export class TableEngine {
 
   private show(snapshot: TableSnapshot): void {
     if (snapshot === this.shown) return;
-    const joined = !this.shown && snapshot.phase !== 'dealing';
+    const first = !this.shown;
     const events = diffSnapshots(this.shown, snapshot);
     this.shown = snapshot;
     this.cards?.update(snapshot, document.hidden);
-    // Nobody watches and time stands still: a performance would pile up until the return
-    if (document.hidden || joined) this.director.catchUp(snapshot);
-    else this.director.observe(snapshot, events);
+    // Hidden: nobody watches and time stands still, a performance would pile up until the return.
+    // At first sight: what an abandoned match left to be performed is over.
+    if (document.hidden || first) this.director.catchUp(snapshot);
+    if (!document.hidden && (!first || snapshot.phase === 'dealing')) this.director.observe(snapshot, events);
   }
 
   private frame(dt: number, time: number): void {
@@ -514,7 +636,9 @@ export class TableEngine {
     if (this.disposed) return;
     this.disposed = true;
     window.clearTimeout(this.lingerTimer);
+    stopSculpting();
     this.stage.stop();
+    this.speaker.dispose();
     this.removeCharacter();
     this.removeVenue();
     this.cards?.dispose();
@@ -530,6 +654,17 @@ let shared: TableEngine | null = null;
 export function acquireTableEngine(): TableEngine {
   shared ??= new TableEngine();
   return shared;
+}
+
+/** Make the page's engine ready for a match that has not begun. Fails like a scene does: the engine is gone then. */
+export async function prepareTable(options: EngineOptions): Promise<void> {
+  if (shared?.isOutdated(options)) releaseEngine(shared);
+  await acquireTableEngine().prepare(options);
+}
+
+/** The player has chosen the classic table. */
+export function dismissTable(inMatch: boolean): void {
+  shared?.dismiss(inMatch);
 }
 
 /** Drop an engine: nobody looks at it any more, or its graphics context is lost. */

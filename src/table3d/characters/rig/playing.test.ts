@@ -3,7 +3,7 @@
 
 import { Quaternion, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { OPPONENT_SEAT } from '../../space';
+import { CARD_H, CARD_W, OPPONENT_SEAT } from '../../space';
 import type { PlayManner } from '../Character';
 import { BROW, EAR, EYE, headParts as furbo, JAW } from '../furbo/head';
 import { headParts as scimmietta } from '../scimmietta/head';
@@ -96,6 +96,27 @@ describe.each(Object.keys(FACES))('%s plays a card', (name) => {
       expect(quickest).toBeLessThan(180 * DT);
     }
   });
+});
+
+it.each(MANNERS)('(%s) a card that lies on the table larger than it was in the fan', (manner) => {
+  const { figure, run } = seated(FACES.furbo.plan, 3);
+  const target = new Vector3(-1.2, 0.015, -0.4);
+  figure.playCard({ target, yaw: 0, scale: 1.7, slot: 1, manner, seed: 0.4, sec: 1.2, taking: false });
+  const at = new Vector3(), corner = new Vector3(), size = new Vector3(), turned = new Quaternion();
+  let lowest = Infinity, before = 1, jump = 0;
+  run(1.6, () => {
+    figure.pinchAnchor.matrixWorld.decompose(at, turned, size);
+    // The last frames of the gesture: the anchor stays where the card lies
+    for (const x of [-1, 1]) for (const y of [-1, 1]) {
+      lowest = Math.min(lowest, corner.set(x * CARD_W / 2, y * CARD_H / 2, 0).multiplyScalar(size.x).applyQuaternion(turned).add(at).y);
+    }
+    jump = Math.max(jump, Math.abs(size.x - before));
+    before = size.x;
+  });
+  expect(at.distanceTo(target)).toBeLessThan(0.02);
+  expect(size.x).toBeCloseTo(1.7, 3);
+  expect(jump).toBeLessThan(0.06);
+  expect(lowest).toBeGreaterThan(0);
 });
 
 it('the last card stays in the hand that holds it until it is drawn out', () => {

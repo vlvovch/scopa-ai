@@ -31,6 +31,7 @@ import { BriscolaTable3D } from '../../table3d/ui/BriscolaTable3D';
 import { Table3DNotice } from '../../table3d/ui/Table3DNotice';
 import { useLatest } from '../../table3d/ui/useLatest';
 import { useMoveInTurn } from '../../table3d/ui/useMoveInTurn';
+import { usePreparedTable } from '../../table3d/ui/usePreparedTable';
 import { useTable3D, type Table3DControl } from '../../table3d/ui/useTable3D';
 import dealStyles from '../../components/UI/DealingAnimation.module.css';
 import { GameLayout } from '../../components/Layout/GameLayout';
@@ -143,6 +144,7 @@ import { useWinOdds } from './hooks/useWinOdds';
 import { WinOddsPanel } from '../../components/Analysis/WinOddsPanel';
 import { useSound } from '../../hooks/useSound';
 import type { Card as BriscolaCard, GameState, GameStatus, Move, PlayerId } from './types';
+import { invitePath, isInvitePath } from '../../platform/sitePath';
 import { storage } from '../../platform/storage';
 import { noteGameFinished } from '../../platform/review';
 
@@ -761,9 +763,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // exitMultiplayer scrubs it when the user explicitly leaves.
   useEffect(() => {
     if (multiplayer.roomCode) {
-      const joinPath = `/join/${multiplayer.roomCode}`;
-      if (window.location.pathname !== joinPath) {
-        window.history.replaceState({}, '', joinPath);
+      if (!isInvitePath(multiplayer.roomCode)) {
+        window.history.replaceState({}, '', invitePath(multiplayer.roomCode));
       }
     } else if (
       initialJoinCode === undefined &&
@@ -1090,12 +1091,20 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // of the 2D animations; it is null in 2D, where they stay as they are.
   // Online 3D runs at normal speed, whatever the setting, as Scopa does.
   const table3dSpeed = multiplayer.gameState ? 'normal' : settings.animationSpeed;
+  const matchIsOn = state.status !== 'idle' || multiplayer.gameState !== null;
   const table3d = useTable3D(
     settings.tableView,
     table3dSpeed,
-    state.status !== 'idle' || multiplayer.gameState !== null,
+    matchIsOn,
     useCallback((view) => updateSetting('tableView', view), [updateSetting]),
   );
+  // Until then the 3D table is made for whoever would sit there
+  const [startMode, setStartMode] = useState<BriscolaGameMode>('play');
+  const nextOpponent = () => {
+    if (inMultiplayer || startMode === 'multiplayer') return 'multiplayer';
+    return startMode === 'watch' ? watchOpponents.player2 : opponentName;
+  };
+  usePreparedTable(matchIsOn ? null : nextOpponent(), settings);
   const { turnMs, whenLaid } = table3d;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -1195,7 +1204,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     } catch {
       try { storage.remove(MP_SESSION_KEY); } catch { /* ignore */ }
     }
-    window.history.replaceState({}, '', `/join/${code}`);
+    window.history.replaceState({}, '', invitePath(code));
     setInitialJoinCode(code);
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, inMultiplayer, exitMultiplayer, state.status]);
@@ -2290,6 +2299,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             // createRoom/joinRoom is called from the lobby.
             setIsMultiplayerMode(true);
           }}
+          onShowMode={setStartMode}
           onSwitchGame={switchGameProp}
           tableView={settings.tableView}
           onChangeTableView={table3d.choose}

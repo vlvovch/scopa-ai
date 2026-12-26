@@ -1,8 +1,9 @@
 // Puts a venue together from its parts: a lighting recipe, a photographed
 // set, props on the table and a little life in the air.
 
-import { Color, Group, type ColorRepresentation, type Object3D, type Scene, type WebGLRenderer } from 'three';
+import { Color, Group, PerspectiveCamera, Scene, type ColorRepresentation, type Object3D, type WebGLRenderer } from 'three';
 import type { VenueId } from '../../contract';
+import { prepare } from '../../stage/programs';
 import { QUALITY } from '../../stage/quality';
 import { LightingRig, type LightingRecipe } from '../lighting';
 import type { Venue, VenueOptions } from '../Venue';
@@ -10,8 +11,9 @@ import { Backdrop } from './backdrop';
 import { Dust } from './dust';
 import { LightField, type GlintArea } from './lights';
 import { nearFloor, type FloorLook } from './nearFloor';
-import { Pace } from './pace';
+import { nextTask, Pace } from './pace';
 import type { StageSet } from './set';
+import { texturesDrawn } from './shaderTexture';
 
 /** Something that stands on the table. */
 export interface Prop {
@@ -43,13 +45,29 @@ export interface VenueRecipe {
 
 export async function buildVenue(recipe: VenueRecipe, options: VenueOptions): Promise<Venue> {
   const { renderer, quality } = options;
-  const rig = new LightingRig(renderer, quality, recipe.lighting, options.accent);
-  const pace = new Pace();
-  await pace.turn();
-  const set = await recipe.set(renderer, pace);
+  const pace = new Pace(renderer);
+  const lighting = LightingRig.make(renderer, quality, recipe.lighting, options.accent);
+  const staging = recipe.set(renderer, pace);
+  // Waited for below; until then a failure would count as one that nobody handles
+  staging.catch(() => {});
+  const rig = await lighting;
+  // What gives light comes first: every program is made for a certain number of lamps
+  const props = recipe.props(options);
+  const dust = new Dust(Math.round(recipe.dust.count * QUALITY[quality].detail), recipe.dust.color);
+  const floor = nearFloor(recipe.floor);
+  await nextTask();
+  const object = new Group();
+  object.add(rig.object, floor, dust.object, ...props.map((prop) => prop.object));
+  const lit = new Scene();
+  lit.add(object);
+  rig.enter(lit);
+  const camera = new PerspectiveCamera();
+  void prepare(renderer, lit, camera, lit);
+  options.lit?.(lit);
+  const set = await staging;
   set.scene.environment = rig.environment;
   set.scene.environmentIntensity = recipe.setAmbience;
-  const backdrop = await Backdrop.bake({
+  const backdrop = new Backdrop({
     renderer,
     quality,
     set: set.scene,
@@ -57,16 +75,12 @@ export async function buildVenue(recipe: VenueRecipe, options: VenueOptions): Pr
     layers: set.layers.map((objects, i) => ({ objects, z: recipe.planes[i] })),
     blur: recipe.blur,
   });
-  set.dispose();
-  await pace.turn();
   const lights = recipe.planes.map(
     (plane, layer) => new LightField({ lamps: set.lamps, glints: recipe.glints, eye: set.eye, layer, plane, blur: recipe.blur }),
   );
-  const dust = new Dust(Math.round(recipe.dust.count * QUALITY[quality].detail), recipe.dust.color);
-  const floor = nearFloor(recipe.floor);
-  const props = recipe.props(options);
-  const object = new Group();
-  object.add(rig.object, backdrop.object, floor, dust.object, ...lights.map((field) => field.object), ...props.map((prop) => prop.object));
+  object.add(backdrop.object, ...lights.map((field) => field.object));
+  await Promise.all([backdrop.bake(), prepare(renderer, lit, camera, lit), texturesDrawn(renderer)]);
+  set.dispose();
 
   return {
     id: recipe.id,

@@ -162,6 +162,7 @@ export default async function feel({ stage, params, button }: LabContext) {
   venue.enter(scene);
   figure.object.position.set(OPPONENT_SEAT.x, OPPONENT_SEAT.y, OPPONENT_SEAT.z);
   const effects = new Effects();
+  await effects.ready;
   const cardTable = new CardTable({ stage, deck: 'napoletane' });
   cardTable.setSpeed(speed);
   scene.add(venue.object, top.object, figure.object, effects.object, cardTable.object);

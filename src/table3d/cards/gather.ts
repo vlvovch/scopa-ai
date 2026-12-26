@@ -57,7 +57,7 @@ export interface GatherHand {
 
 export const gatherHand = (): GatherHand => ({ card: new Pose(), press: 1, touch: 0, side: 0, clasp: 0, holds: false });
 
-/** The opponent draws nothing further back: the hand with the cards rests there. */
+/** The opponent draws nothing further back: the hand with the cards rests there. (For the middle of a card of scale 1.) */
 const EDGE: Record<Seat, number> = { cpu: -1.95, human: 3.3 };
 /** How far to its own left the opponent can draw the packet; the arm nobody sees has no limit. */
 const REACH: Record<Seat, number> = { cpu: 3, human: Infinity };
@@ -90,7 +90,7 @@ const other = new Pose();
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-const pointOf = ({ position: { x, z } }: Pose): Point => ({ x, z });
+const pointOf = ({ position: { x, z }, scale }: Pose): Point => ({ x, z, scale });
 
 /** Turn of a lying card about the vertical axis. */
 const yawOf = ({ quaternion }: Pose): number => {
@@ -146,6 +146,8 @@ export class Gather {
   private readonly lift: number;
   private readonly turnsOver: 1 | -1;
   private readonly yaw: { from: number; to: number };
+  /** Of the cards on the pile, which may be smaller there. */
+  private readonly pileScale: number;
   /** The first card lies a little higher than cards in a packet do. */
   private readonly above: number = 0;
   /** Height of the lowest place on the pile. */
@@ -164,7 +166,8 @@ export class Gather {
     const goal = rest[this.apart ? cards.findIndex((_, i) => i !== plan.first) : 0];
     const pile = pointOf(goal);
     this.order = sweepOrder(places, pile, plan.first ?? onTop(cards));
-    this.way = new Way({ cards: this.order.map((i) => places[i]), pile, side: owner, edge: EDGE[seat], reach: REACH[seat] });
+    const edge = EDGE[seat] - owner * (cards[this.order[0]].scale - 1) * (CARD_H / 2);
+    this.way = new Way({ cards: this.order.map((i) => places[i]), pile, side: owner, edge, reach: REACH[seat] });
 
     const pace = mix(12.5, 8.5, relish) * between(random, 0.92, 1.08);
     const drag = 0.15 + this.way.exit / pace + 0.05 * (cards.length - 1) * (1 + relish);
@@ -208,6 +211,7 @@ export class Gather {
     // The wrist turns the way a right hand turns
     this.turnsOver = seat === 'cpu' ? -1 : 1;
     this.yaw = { from: yawOf(cards[this.order[0]]), to: yawOf(goal) };
+    this.pileScale = goal.scale;
     this.above = cards[this.order[0]].position.y - this.packet(this.start, other, true).position.y;
     this.pileY = Math.min(...rest.filter((_, i) => !(this.apart && i === plan.first)).map((pose) => pose.position.y));
   }
@@ -276,8 +280,8 @@ export class Gather {
     let below = 0;
     for (const { rank, touched } of this.riders) if (rank > 0) below += smooth((time - touched + 0.08) / 0.07);
     const { cards } = this.plan;
-    out.scale = mix(cards[this.order[0]].scale, 1, smooth(u));
-    const low = stackY(below) + this.hovers(distance) + this.above * (1 - smooth((time - this.start) / 0.15));
+    out.scale = mix(cards[this.order[0]].scale, this.pileScale, smooth(u));
+    const low = stackY(below, out.scale) + this.hovers(distance) + this.above * (1 - smooth((time - this.start) / 0.15));
     let y = low;
     if (u > 0) {
       const top = this.pileY - (this.apart ? CARD_T : 0);
@@ -344,8 +348,8 @@ export class Gather {
     out.position.z = mix(out.position.z, goal.position.z, across);
     out.position.y = mix(out.position.y, goal.position.y, Math.pow(u, 1.15));
     out.quaternion.slerp(goal.quaternion, smooth(u * 1.35));
-    out.position.y = Math.max(out.position.y, goal.position.y - 0.004 + overhang(out.quaternion, 1) * (1 - u * u * u));
-    out.scale = mix(out.scale, 1, across);
+    out.scale = mix(out.scale, goal.scale, across);
+    out.position.y = Math.max(out.position.y, goal.position.y - 0.004 + overhang(out.quaternion, out.scale) * (1 - u * u * u));
     out.held = show!.held * (1 - across);
     out.bend = show!.bend * (1 - across);
     return out;

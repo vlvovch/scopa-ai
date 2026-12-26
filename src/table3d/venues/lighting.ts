@@ -20,6 +20,7 @@ import {
   type WebGLRenderTarget,
 } from 'three';
 import type { QualityLevel } from '../contract';
+import { rehearse } from '../stage/programs';
 import { QUALITY } from '../stage/quality';
 import { SHADOW_FAR, SHADOW_NEAR, installSoftShadows } from './softShadows';
 
@@ -66,7 +67,7 @@ export interface LightingRecipe {
 }
 
 /** Renders a few glowing panels in a coloured room into a filtered environment map. */
-export function buildEnvironment(renderer: WebGLRenderer, recipe: EnvironmentRecipe): WebGLRenderTarget {
+async function buildEnvironment(renderer: WebGLRenderer, recipe: EnvironmentRecipe): Promise<WebGLRenderTarget> {
   const scene = new Scene();
   const room = new Mesh(
     new SphereGeometry(20, 32, 24),
@@ -97,7 +98,9 @@ export function buildEnvironment(renderer: WebGLRenderer, recipe: EnvironmentRec
     scene.add(panel);
   }
   const generator = new PMREMGenerator(renderer);
-  const target = generator.fromScene(scene, 0.015, 0.1, 100);
+  const draw = () => generator.fromScene(scene, 0.015, 0.1, 100);
+  await rehearse(renderer, () => draw().dispose());
+  const target = draw();
   generator.dispose();
   scene.traverse((node) => {
     if (node instanceof Mesh) {
@@ -125,10 +128,13 @@ export class LightingRig {
 
   private readonly key: SpotLight;
   private readonly rims: { light: SpotLight; base: Color; accent: number; intensity: number }[];
-  private readonly environmentTarget: WebGLRenderTarget;
 
-  constructor(renderer: WebGLRenderer, quality: QualityLevel, private readonly recipe: LightingRecipe, accent: Color) {
+  static async make(renderer: WebGLRenderer, quality: QualityLevel, recipe: LightingRecipe, accent: Color): Promise<LightingRig> {
     installSoftShadows();
+    return new LightingRig(await buildEnvironment(renderer, recipe.environment), quality, recipe, accent);
+  }
+
+  private constructor(private readonly environmentTarget: WebGLRenderTarget, quality: QualityLevel, private readonly recipe: LightingRecipe, accent: Color) {
     this.key = beam(recipe.key);
     const { shadow } = this.key;
     this.key.castShadow = true;
@@ -147,8 +153,7 @@ export class LightingRig {
       this.object.add(light, light.target);
       return { light, base: new Color(rim.color), accent: rim.accent ?? 0, intensity: rim.intensity };
     });
-    this.environmentTarget = buildEnvironment(renderer, recipe.environment);
-    this.environment = this.environmentTarget.texture;
+    this.environment = environmentTarget.texture;
     this.environmentIntensity = recipe.environment.intensity;
     this.setAccent(accent);
   }

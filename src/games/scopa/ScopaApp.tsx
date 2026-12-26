@@ -10,7 +10,7 @@ import { TableCards } from '../../components/Table/TableCards';
 import { deckSide, useTightLeftColumn } from '../../components/Table/deckSide';
 import { CapturedPile } from '../../components/Table/CapturedPile';
 import { ScoreBoard } from '../../components/UI/ScoreBoard';
-import { StartScreen } from '../../components/UI/StartScreen';
+import { StartScreen, type StartMode } from '../../components/UI/StartScreen';
 import { RoundEndScreen } from '../../components/UI/RoundEndScreen';
 import { GameEndScreen } from '../../components/UI/GameEndScreen';
 import { ScopaCelebration } from '../../components/UI/ScopaCelebration';
@@ -51,6 +51,7 @@ import { DealingTimer } from '../../table3d/ui/DealingTimer';
 import { Table3DNotice } from '../../table3d/ui/Table3DNotice';
 import { useLatest } from '../../table3d/ui/useLatest';
 import { useOnlineLastMove } from '../../table3d/ui/useOnlineLastMove';
+import { usePreparedTable } from '../../table3d/ui/usePreparedTable';
 import { useTable3D } from '../../table3d/ui/useTable3D';
 import type { PanInfo } from 'framer-motion';
 import type { Card, Move, PlayerId, GameState, RoundHistoryEntry } from './types';
@@ -61,6 +62,7 @@ import { moveKey } from './ai/winOdds';
 import type { ScopaWinOddsView, WinOdds } from './ai/winOdds';
 import { WinOddsPanel } from '../../components/Analysis/WinOddsPanel';
 import type { ReactNode } from 'react';
+import { invitePath, isInvitePath } from '../../platform/sitePath';
 import { storage } from '../../platform/storage';
 import { noteGameFinished } from '../../platform/review';
 
@@ -266,9 +268,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   useEffect(() => {
     if (multiplayer.roomCode) {
       // In a room - show the join URL so it can be shared
-      const joinPath = `/join/${multiplayer.roomCode}`;
-      if (window.location.pathname !== joinPath) {
-        window.history.replaceState({}, '', joinPath);
+      if (!isInvitePath(multiplayer.roomCode)) {
+        window.history.replaceState({}, '', invitePath(multiplayer.roomCode));
       }
     } else if (initialJoinCode === undefined) {
       // Not in a room - clear the join URL if present. While an invitation
@@ -396,12 +397,20 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Online the speed setting does not count, as in 2D: a player whose turns
   // ran faster would answer while the other one still watches the last move.
   const table3dSpeed = multiplayer.gameState ? 'normal' : settings.animationSpeed;
+  const matchIsOn = activeState.status !== 'idle' || multiplayer.gameState !== null;
   const table3d = useTable3D(
     settings.tableView,
     table3dSpeed,
-    activeState.status !== 'idle' || multiplayer.gameState !== null,
+    matchIsOn,
     useCallback((view) => updateSetting('tableView', view), [updateSetting]),
   );
+  // Until then the 3D table is made for whoever would sit there
+  const [startMode, setStartMode] = useState<StartMode>('play');
+  const nextOpponent = (): ExtendedAIType => {
+    if (isMultiplayerMode || initialJoinCode !== undefined || startMode === 'multiplayer') return 'multiplayer';
+    return startMode === 'watch' ? spectatorAIs.player2 : settings.cpuAI;
+  };
+  usePreparedTable(matchIsOn ? null : nextOpponent(), settings);
   const { turnMs, whenLaid } = table3d;
 
   // Gemini token stats (refreshed after each AI move)
@@ -2702,7 +2711,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     } catch {
       try { storage.remove(MP_SESSION_KEY); } catch { /* ignore */ }
     }
-    window.history.replaceState({}, '', `/join/${code}`);
+    window.history.replaceState({}, '', invitePath(code));
     setInitialJoinCode(code);
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, resetAllTokenStats, resetGame]);
@@ -3687,6 +3696,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         <StartScreen
           onStartGame={handleStartGame}
           onStartMultiplayer={handleStartMultiplayer}
+          onShowMode={setStartMode}
           selectedAI={settings.cpuAI}
           onSelectAI={handleSelectAI}
           spectatorAIs={spectatorAIs}

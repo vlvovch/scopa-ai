@@ -92,8 +92,10 @@ export async function coast(kit: Kit, renderer: WebGLRenderer, pace: Pace): Prom
   village(kit, lit);
   await pace.turn();
   church(kit, lit);
+  await pace.turn();
   roads(kit, glare);
   greenery(kit);
+  await pace.turn();
   boats(kit, glare);
 }
 

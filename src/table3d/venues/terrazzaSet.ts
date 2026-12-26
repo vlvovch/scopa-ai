@@ -62,7 +62,7 @@ export async function terrazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<
   terrace(kit);
   await pace.turn();
   const garden = new Garden(kit);
-  plant(kit, garden);
+  await plant(kit, garden, pace);
   garden.dispose();
   await pace.turn();
 
@@ -93,7 +93,7 @@ export async function terrazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<
   kit.light([1.5, 1.95, -3.8], 0.8);
   kit.light([1.0, 1.75, -2.2], 0.9, 0xffdca8);
 
-  const layers = [build.build('far'), build.build('near')];
+  const layers = [await build.build('far', pace), await build.build('near', pace)];
   releaseSetPieces();
   await pace.turn();
   return {
@@ -186,7 +186,7 @@ function cat({ build, matte }: Kit, at: Vec3): void {
 }
 
 /** Lemons on the right, bougainvillea on the left; the middle stays open for the sky. */
-function plant(kit: Kit, garden: Garden): void {
+async function plant(kit: Kit, garden: Garden, pace: Pace): Promise<void> {
   const { build, matte } = kit;
   // hanging from the pergola, nearer to the viewer than the balustrade
   garden.twig([[1.75, 2.3, -3.1], [1.5, 2.14, -3.0], [1.3, 1.98, -2.95], [1.2, 1.8, -2.95]], [0.5, 0.82, 1]);
@@ -194,18 +194,21 @@ function plant(kit: Kit, garden: Garden): void {
   garden.twig([[0.9, 2.3, -3.3], [0.7, 2.2, -3.2], [0.52, 2.1, -3.2], [0.42, 2.02, -3.2]], [0.8]);
   garden.twig([[2.1, 2.3, -3.2], [1.9, 2.1, -3.1], [1.75, 1.9, -3.05], [1.7, 1.72, -3.0]], [0.55, 0.9]);
   garden.twig([[-0.5, 2.3, -3.3], [-0.62, 2.2, -3.2], [-0.72, 2.12, -3.2], [-0.76, 2.04, -3.2]], [0.75]);
+  await pace.turn();
   // Hydrangeas in a trough at the foot of the balustrade. Its plain dark front is what the lower
   // edge of the picture shows, and what the backdrop carries on with beside the table.
   build.add('near', matte, unitBox(), { at: [0, 0.23, -3.8], scale: [14, 0.46, 0.4], tint: 0x3a2c30 });
   for (let i = 0; i < 16; i++) {
     const x = (i < 8 ? -4.5 + i * 0.43 : 1.2 + (i - 8) * 0.46) + between(kit.random, -0.06, 0.06);
     garden.hydrangea([x, between(kit.random, 0.52, 0.58), -3.85], between(kit.random, 0.2, 0.26));
+    await pace.turn();
   }
   // the potted tree at the right pillar
   build.add('near', matte, lathe([[0, 0], [0.15, 0], [0.205, 0.29], [0.235, 0.3], [0.235, 0.37], [0.2, 0.37], [0, 0.33]], 24), { at: [1.98, 0.47, -3.7], tint: 0xb07a60 });
   build.add('near', matte, unitTube(), { at: [1.98, 1.0, -3.75], scale: [0.025, 0.6, 0.025], tint: 0x6a5440 });
   build.add('near', matte, unitBall(), { at: [1.98, 1.42, -3.75], scale: [0.27, 0.25, 0.27], tint: 0x1e3a22 });
   garden.crown([1.98, 1.42, -3.75], 0.36, 560, 11);
+  await pace.turn();
 
   garden.bougainvillea([[-2.2, 0.95, -4.4], [-2.3, 1.5, -4.38], [-2.24, 2.0, -4.36], [-1.9, 2.24, -4.3], [-1.3, 2.26, -4.25], [-0.8, 2.27, -4.25]], (t) => 0.13 + 0.17 * Math.sin(Math.PI * Math.min(1, t * 1.25)) , 1100);
 }

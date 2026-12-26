@@ -122,9 +122,9 @@
   font-size: 0.8125rem;
 }
 
-/* Large text on a narrow phone: the four options do not fit beside their name */
-.qualityRow,
-.qualityRow .compactOptions {
+/* Large text on a narrow phone: the options do not fit beside their name */
+.choiceRow,
+.choiceRow .compactOptions {
   flex-wrap: wrap;
   row-gap: var(--space-1);
 }

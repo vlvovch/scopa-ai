@@ -3,7 +3,7 @@
 // of light and shade and a normal map by the GPU.
 
 import { CanvasTexture, LinearFilter, type Texture, type WebGLRenderer } from 'three';
-import { shaderTexture } from './kit/shaderTexture';
+import { shaderTexture, texturesDrawn } from './kit/shaderTexture';
 import { between, seeded, type Random } from './kit/random';
 import type { Pace } from './kit/pace';
 
@@ -263,6 +263,6 @@ export async function createEmbroidery(renderer: WebGLRenderer, pace: Pace): Pro
     uniforms,
     glsl: 'uniform sampler2D drawing; float height(vec2 uv) { return texture(drawing, uv).r; }',
   });
-  drawing.dispose();
+  void texturesDrawn(renderer).then(() => drawing.dispose());
   return { shade, normal };
 }

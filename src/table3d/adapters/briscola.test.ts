@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BriscolaTableState } from '../../games/briscola/BriscolaApp';
 import type { Card, GameState } from '../../games/briscola/types';
 import { applyMove } from '../../games/briscola/rules';
+import { isLastMove } from '../director/events';
 import { briscolaSnapshot } from './briscola';
 
 const card = (id: string): Card => {
@@ -87,6 +88,21 @@ describe('briscolaSnapshot', () => {
     expect(playing.hands.cpu.every((c) => c.hidden)).toBe(true);
     const trick = { leadCard: card('coins-1'), leader: 'human' as const, followCard: card('cups-2'), follower: 'cpu' as const, winner: 'cpu' as const, resolved: online };
     expect(view({ status: 'animatingTrick', game: online, trick }).hands.cpu).toHaveLength(2);
+  });
+
+  it.each([['at one table', []], ['online', cards('mp-opp-0')]])('tells the last trick of a round, %s', (_, left) => {
+    const lead = card('coins-1'), follow = card('cups-2');
+    const led: GameState = {
+      ...game, round: { ...game.round, deck: [], trick: { leadCard: lead, leader: 'human' }, currentPlayer: 'cpu' },
+      players: { human: { hand: [], captured: [] }, cpu: { hand: [follow], captured: [] } },
+    };
+    expect(isLastMove(view({ status: 'playing', game: led }))).toBe(false);
+    // Online the follower's card is still in the hand, as a placeholder
+    const shown: GameState = { ...led, players: { ...led.players, cpu: { hand: left, captured: [] } } };
+    const trick = { leadCard: lead, leader: 'human' as const, followCard: follow, follower: 'cpu' as const, winner: 'cpu' as const, resolved: shown };
+    expect(isLastMove(view({ status: 'animatingTrick', game: shown, trick }))).toBe(true);
+    const drawing: GameState = { ...shown, round: { ...shown.round, deck: cards('clubs-2', 'cups-7') } };
+    expect(isLastMove(view({ status: 'animatingTrick', game: drawing, trick }))).toBe(false);
   });
 
   it('reports the round and the match', () => {

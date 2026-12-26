@@ -1,6 +1,6 @@
 // The place around the table: backdrop, lights, props, atmosphere.
 
-import type { Color, Object3D, WebGLRenderer } from 'three';
+import type { Color, Object3D, Scene, WebGLRenderer } from 'three';
 import type { ClothId, QualityLevel, VenueId } from '../contract';
 
 export interface VenueOptions {
@@ -8,6 +8,8 @@ export interface VenueOptions {
   quality: QualityLevel;
   /** The opponent's colour; venues use it sparingly (a rim light, a lantern). */
   accent: Color;
+  /** Called while the place is still being made, with its light and environment: the programs of all that will be seen in them can be started. */
+  lit?(scene: Scene): void;
 }
 
 export interface Venue {
@@ -18,7 +20,7 @@ export interface Venue {
    * Installs scene-wide state (environment map, background, fog) and returns
    * the function that removes it again.
    */
-  enter(scene: import('three').Scene): () => void;
+  enter(scene: Scene): () => void;
   update(dt: number, time: number): void;
   setAccent(accent: Color): void;
   /** Another tier: the shadows follow at once, the geometry stays as it was built. */

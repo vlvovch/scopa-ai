@@ -106,6 +106,7 @@ describe('Gather', () => {
         gather.card(i, gather.endOf(i), pose);
         expect(pose.position.distanceTo(plan.rest[i].position)).toBeLessThan(1e-6);
         expect(pose.quaternion.angleTo(plan.rest[i].quaternion)).toBeLessThan(1e-3);
+        expect(pose.scale).toBeCloseTo(plan.rest[i].scale, 6);
       });
     });
   });

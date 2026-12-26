@@ -15,3 +15,11 @@
   white-space: nowrap;
   transform: translate(-50%, -100%);
 }
+
+/* Phones held upright: "Your turn" or a move on offer begins right above the
+   hand (TurnPanel.module.css), so there it is on the card */
+@media (max-aspect-ratio: 1) {
+  .note {
+    transform: translate(-50%, 0.1em);
+  }
+}

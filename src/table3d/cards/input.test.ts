@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CARD_H } from '../space';
 import { framingFor } from '../stage/framing';
 import { CardInput, DragMotion, fingerPlays, type Hit, type InputTarget, type PointerRay } from './input';
 import { Pose } from './motion';
@@ -193,6 +194,17 @@ describe.each([['upright phone', 390, 844], ['phone on its side', 844, 390], ['w
       expect(normal.dot(facing) > 0.98).toBe(!motion.overTable);
       expect(pose.position.y < 0.9).toBe(motion.overTable);
     }
+  });
+
+  it.each([1, 1.75])('keeps the card and its halo off the cloth, on a table with cards of scale %f', (scale) => {
+    const motion = take(true, 0.85);
+    const pose = new Pose();
+    motion.move(ray(0.55, 500, true));
+    for (let i = 0; i < 120; i++) motion.update(1 / 60, 7.2, 0.5, pose, scale);
+    expect(motion.overTable).toBe(true);
+    // GLOW_REACH in cardMeshes.ts
+    const edge = new Vector3(0, -(CARD_H / 2 + 0.42) * pose.scale, 0).applyQuaternion(pose.quaternion).add(pose.position);
+    expect(edge.y).toBeGreaterThan(0.1);
   });
 
   it('holds the card up again when a throw was not let go', () => {

@@ -13,6 +13,7 @@
 //                                                pre-verification fallback)
 import { DEFAULT_GAME, gameFromRoomCode, isGameId, parseJoinCode, type GameId } from '../games/gameSelection';
 import { IS_NATIVE_BUILD } from './native';
+import { invitePath } from './sitePath';
 
 /** Public HTTPS origin of each game — where its invitation links point. */
 export const PUBLIC_ORIGINS: Record<GameId, string> = {
@@ -79,7 +80,7 @@ export function inviteUrl(roomCode: string, options: { native?: boolean; origin?
   const native = options.native ?? IS_NATIVE_BUILD;
   if (!native) {
     const origin = options.origin ?? window.location.origin;
-    return `${origin}/join/${roomCode}`;
+    return `${origin}${invitePath(roomCode)}`;
   }
   const game = gameFromRoomCode(roomCode) ?? DEFAULT_GAME;
   return `${PUBLIC_ORIGINS[game]}/join/${roomCode}`;

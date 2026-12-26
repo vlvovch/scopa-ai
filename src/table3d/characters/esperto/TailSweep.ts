@@ -86,8 +86,8 @@ export class TailSweep {
   /** The places of the tail's end around the packet, seat space, from the tip on. */
   loop(out: readonly Vector3[]): void {
     const { heading, now: { card, clasp }, seat } = this;
-    long.set(0, CARD_H / 2, 0).applyQuaternion(card.quaternion);
-    wide.set(CARD_W / 2, 0, 0).applyQuaternion(card.quaternion);
+    long.set(0, (CARD_H / 2) * card.scale, 0).applyQuaternion(card.quaternion);
+    wide.set((CARD_W / 2) * card.scale, 0, 0).applyQuaternion(card.quaternion);
     // To the right of the way, seen from above: the player's side
     across.set(-heading.z, 0, heading.x);
     const behind = extent(heading), beside = extent(across);

@@ -85,15 +85,19 @@ export async function osteriaSet(renderer: WebGLRenderer, pace: Pace): Promise<S
   build.add('far', floor, new PlaneGeometry(14, 16), { at: [0, 0, -9], turn: [-Math.PI / 2, 0, 0] });
   build.add('far', wood, unitBox(), { at: [roomMid, 0.45, BACK_Z + 0.03], scale: [roomHalf * 2 - 1.6, 0.9, 0.06], tint: 0x8a6a50 });
 
+  await pace.turn();
   // a lit corridor behind the door
   build.add('far', materials.glow(0xffc27a, 1.15), new PlaneGeometry(1.4, 2.4), { at: [DOOR.x, 1.2, BACK_Z - 1.4] });
   glazedDoor(build, wood);
 
   barrels(build, wood, metal);
+  await pace.turn();
   rackOfBottles(build, wood, glass, random);
+  await pace.turn();
   for (const [x, z] of [[-0.9, -7.7], [0.72, -8.6], [-0.35, -9.6]] as const) {
     diningTable(build, 'far', { wood, matte, glass, flame }, x, z, random);
     lamp('far', [x, 0.98, z], 0.55, CANDLELIGHT);
+    await pace.turn();
   }
   for (const [x, y, z] of [[-0.8, 2.0, -7.3], [0.78, 2.1, -8.4]] as const) {
     pendant(build, 'far', { metal, matte, bulb }, x, y, z);
@@ -137,6 +141,7 @@ export async function osteriaSet(renderer: WebGLRenderer, pace: Pace): Promise<S
       tint: pick(random, [0xffe0c0, 0xd8a888, 0xb98468, 0xffc8a0]),
     });
   }
+  await pace.turn();
   // wainscot and its rail
   for (const [x0, x1] of [[-6, -1.2], [1.2, 6]] as const) {
     const w = x1 - x0;
@@ -144,6 +149,7 @@ export async function osteriaSet(renderer: WebGLRenderer, pace: Pace): Promise<S
     build.add('near', wood, unitBox(), { at: [x0 + w / 2, 0.86, WALL_Z + 0.05], scale: [w, 0.05, 0.1], tint: 0x7a8a5a });
   }
   windowFrame(build, wood);
+  await pace.turn();
   wineShelves(build, { wood, glass, matte, metal }, random);
   await pace.turn();
 
@@ -153,6 +159,7 @@ export async function osteriaSet(renderer: WebGLRenderer, pace: Pace): Promise<S
   lamp('near', [1.52, 2.02, WALL_Z + 0.22], 1.3);
   build.add('near', materials.glow(0xffffff, 0.55, menuBoard()), new PlaneGeometry(0.4, 0.54), { at: [1.52, 1.45, WALL_Z + 0.035] });
   build.add('near', wood, unitBox(), { at: [1.52, 1.45, WALL_Z + 0.012], scale: [0.46, 0.6, 0.03] });
+  await pace.turn();
   strings(build, matte, random);
   diningTable(build, 'near', { wood, matte, glass, flame }, 2.0, -4.2, random);
   lamp('near', [2.0, 0.98, -4.2], 0.5, CANDLELIGHT);
@@ -174,7 +181,7 @@ export async function osteriaSet(renderer: WebGLRenderer, pace: Pace): Promise<S
   door.target.position.set(0.4, 0, -7);
   set.add(shelfLight, shelfLight.target, dusk, dusk.target, door, door.target);
 
-  const layers: Group[] = [build.build('far'), build.build('near')];
+  const layers: Group[] = [await build.build('far', pace), await build.build('near', pace)];
   releaseSetPieces();
   await pace.turn();
   return {

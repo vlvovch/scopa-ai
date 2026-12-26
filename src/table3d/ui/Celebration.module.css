@@ -59,7 +59,7 @@
 }
 
 /* Phones held upright: clear of the move on offer (TurnPanel), which stands
-   at 29% and is 44px high; a second line of text grows upwards. */
+   24.6% up and is 44px high; a second line of text grows upwards. */
 @media (max-aspect-ratio: 1) {
   .banner {
     top: auto;

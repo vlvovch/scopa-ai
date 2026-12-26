@@ -6,6 +6,8 @@
 export interface Point {
   x: number;
   z: number;
+  /** Of the card that lies there, if it is not 1. */
+  scale?: number;
 }
 
 /**
@@ -27,7 +29,7 @@ function tighten(cards: readonly Point[], end: Point): Point[] {
       const next = way[i + 1] ?? end;
       const dx = mix(way[i - 1].x, next.x, 0.5) - cards[i].x;
       const dz = mix(way[i - 1].z, next.z, 0.5) - cards[i].z;
-      const over = Math.max(1, Math.hypot(dx / CATCH.x, dz / CATCH.z));
+      const over = Math.max(1, Math.hypot(dx / CATCH.x, dz / CATCH.z) / (cards[i].scale ?? 1));
       way[i].x = cards[i].x + dx / over;
       way[i].z = cards[i].z + dz / over;
     }

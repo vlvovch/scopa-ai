@@ -4,6 +4,7 @@ import './index.css'
 import App from './App.tsx'
 import { requestPersistentStorage } from './utils/persistentStorage'
 import { IS_NATIVE_BUILD } from './platform/native'
+import { SITE_FOLDER } from './platform/sitePath'
 import { startAnalytics } from './analytics/loader'
 import { invitePathFromQuery, sanitizeQueryString } from './analytics/sanitize'
 import type { NativeBuildInfo } from './analytics/gate'
@@ -16,10 +17,11 @@ import { setOnDeviceModel, type OnDeviceModel } from './ai/onDeviceModel'
  * point is that no query string carrying a room code survives into what
  * the analytics client copies from the address bar (src/analytics/sanitize.ts).
  * Campaign parameters are kept. The itch.io build lives under a subpath
- * and has no invitations, so it is left alone.
+ * and has no invitations, so it is left alone; a build in a folder of the
+ * site keeps the query form (src/platform/sitePath.ts).
  */
 function canonicaliseInviteUrl() {
-  if (import.meta.env.VITE_ITCH_MODE === 'true') return
+  if (import.meta.env.VITE_ITCH_MODE === 'true' || SITE_FOLDER) return
   const path = invitePathFromQuery(window.location.search)
   if (!path) return
   const rest = sanitizeQueryString(window.location.search.slice(1))

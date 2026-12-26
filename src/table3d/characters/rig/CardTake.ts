@@ -14,8 +14,8 @@ const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
 
-/** Where on the card it is held, from its centre towards the top edge (as in CardPlay.ts). */
-const GRIP = CARD_H / 2 - 0.16;
+/** Where on a card of this scale it is held, from its centre towards the top edge (as in CardPlay.ts). */
+const grip = (scale: number) => (CARD_H / 2) * scale - 0.16;
 /** The hand against the card, radians: reaching over its edge, and lying on it. */
 const HOLD_TILT = 0.91;
 const LIE_TILT = 0.24;
@@ -115,7 +115,8 @@ export class CardTake {
       .multiply(q.setFromAxisAngle(X, HOLD_TILT + (LIE_TILT - HOLD_TILT) * press))
       .multiply(q.setFromAxisAngle(Z, Math.PI))
       .multiply(q.setFromAxisAngle(Y, -Math.PI * press));
-    wrist.set(0, GRIP + (along - GRIP) * press, 0.2 * Math.sin(Math.PI * press)).applyQuaternion(card.quaternion).add(card.position).sub(this.seat);
+    const edge = grip(card.scale);
+    wrist.set(0, edge + (along - edge) * press, 0.2 * Math.sin(Math.PI * press)).applyQuaternion(card.quaternion).add(card.position).sub(this.seat);
     wrist.sub(touch.lerpVectors(this.points.pinch, this.points.flat, press).applyQuaternion(hand));
   }
 }

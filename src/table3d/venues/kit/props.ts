@@ -366,9 +366,10 @@ export function chamberstick(at: Vec3, options: { light?: number; turn?: number;
 }
 
 /** Old leather volumes, one on top of the other. */
-export function books(at: Vec3, turn: number, tints: readonly ColorRepresentation[]): Prop {
+export function books(at: Vec3, turn: number, tints: readonly ColorRepresentation[], scale = 1): Prop {
   const object = new Group();
   object.position.set(...at);
+  object.scale.setScalar(scale);
   const random = seeded(31);
   const pages = new MeshStandardMaterial({ color: 0xcdb98e, roughness: 0.9 });
   const gold = new MeshStandardMaterial({ color: 0xc8933a, roughness: 0.35, metalness: 0.7 });

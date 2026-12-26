@@ -15,15 +15,18 @@
 // - Parts cast soft shade on each other through `shadedBy`.
 //
 // The work runs in a few short-lived workers; without workers it runs here
-// in slices, so the page stays responsive either way.
+// in slices, so the page stays responsive either way. What they made on an
+// earlier visit is not made again (keep.ts).
 
 import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three';
 import { runJob, type SculptJob, type SculptResult } from './job';
+import { codeOf, forgetWaiting, recallSculpture, rememberSculpture, sculptureKey } from './keep';
 import { packMorph, type Morph } from './morph';
 import { join, type Shape, type Vec3 } from './sdf';
 import type { Binding } from './skin';
 import { nextTask, runSliced } from './slices';
 import type { SculptRequest, SculptResponse } from './sculpt.worker';
+import workerUrl from './sculpt.worker.ts?worker&url';
 
 /** Where the bones are while the character is modelled. */
 export interface BindSkeleton {
@@ -69,6 +72,26 @@ export type Sculpture = Record<string, BufferGeometry>;
 
 const WORKERS = 3;
 const CENTRE: Vec3 = [0, 0, 0];
+const CODE = codeOf(workerUrl);
+
+/** For what is being made at the moment. */
+let wanted = new AbortController();
+const stopped = () => new Error('sculpting stopped');
+
+/**
+ * Nobody is going to see what is being made: the workers stop, and sculpt()
+ * fails. It does so until startSculpting(), because the figure may still be on
+ * its way from the server and ask for its sculpture only then.
+ */
+export function stopSculpting(): void {
+  wanted.abort();
+  forgetWaiting();
+}
+
+/** Someone is wanted again. */
+export function startSculpting(): void {
+  if (wanted.signal.aborted) wanted = new AbortController();
+}
 
 function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): SculptJob {
   const { skeleton } = options;
@@ -101,20 +124,23 @@ function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): S
   };
 }
 
-function runInWorkers(jobs: SculptJob[]): Promise<SculptResult[]> {
+function runInWorkers(jobs: SculptJob[], signal: AbortSignal): Promise<SculptResult[]> {
   const workers: Worker[] = [];
   const count = Math.min(WORKERS, jobs.length, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4) - 1));
   const results = new Array<SculptResult>(jobs.length);
   let next = 0;
   let done = 0;
+  let stop = () => {};
   return new Promise<SculptResult[]>((resolve, reject) => {
+    stop = () => reject(stopped());
+    signal.addEventListener('abort', stop);
     const feed = (worker: Worker) => {
       if (next >= jobs.length) return;
       const id = next++;
       worker.postMessage({ id, job: jobs[id] } satisfies SculptRequest);
     };
     for (let i = 0; i < count; i++) {
-      const worker = new Worker(new URL('./sculpt.worker.ts', import.meta.url), { type: 'module' });
+      const worker = new Worker(workerUrl, { type: 'module' });
       workers.push(worker);
       worker.onmessage = (event: MessageEvent<SculptResponse>) => {
         const message = event.data;
@@ -126,20 +152,41 @@ function runInWorkers(jobs: SculptJob[]): Promise<SculptResult[]> {
       worker.onerror = (event) => reject(new Error(event.message || 'sculpting worker failed'));
       feed(worker);
     }
-  }).finally(() => workers.forEach((worker) => worker.terminate()));
+  }).finally(() => {
+    workers.forEach((worker) => worker.terminate());
+    // The signal outlives this figure, and would keep all its arrays
+    signal.removeEventListener('abort', stop);
+  });
 }
 
-export async function sculpt(parts: SculptPart[], options: SculptOptions = {}): Promise<Sculpture> {
-  const jobs = parts.map((part) => toJob(part, parts, options));
+/** The parts of the figure, each in its place. */
+async function make(parts: SculptPart[], jobs: SculptJob[], signal: AbortSignal): Promise<SculptResult[]> {
   let results: SculptResult[];
   try {
     if (typeof Worker === 'undefined') throw new Error('no workers');
-    results = await runInWorkers(jobs);
+    results = await runInWorkers(jobs, signal);
   } catch {
     results = [];
-    for (const job of jobs) results.push(await runSliced(runJob(job)));
+    for (const job of jobs) {
+      if (signal.aborted) throw stopped();
+      results.push(await runSliced(runJob(job)));
+    }
   }
   results.forEach((result, i) => translate(result.positions, parts[i].origin ?? CENTRE));
+  return results;
+}
+
+export async function sculpt(parts: SculptPart[], options: SculptOptions = {}): Promise<Sculpture> {
+  const { signal } = wanted;
+  if (signal.aborted) throw stopped();
+  const jobs = parts.map((part) => toJob(part, parts, options));
+  const key = CODE && sculptureKey(jobs, parts.map((part) => part.origin ?? CENTRE), CODE);
+  let results = key ? await recallSculpture(key) : null;
+  if (signal.aborted) throw stopped();
+  if (!results) {
+    results = await make(parts, jobs, signal);
+    if (key) rememberSculpture(key, results);
+  }
   const out: Sculpture = {};
   for (const name of new Set(parts.map((p) => p.mesh ?? 'body'))) {
     out[name] = merge(results.filter((_, i) => (parts[i].mesh ?? 'body') === name));

@@ -149,10 +149,13 @@ export async function piazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   carousel(kit);
   light([merry[0], 2.5, merry[2] + 1.2], 26);
   light([merry[0], 1.2, merry[2] + 3.6], 10);
+  await pace.turn();
   fountain(kit, [0.2 * 25, 0, -25]);
   light([0.2 * 25, 3.2, -22], 12, 0xffe2b8);
   trodden(kit);
+  await pace.turn();
   strollers(kit);
+  await pace.turn();
   light([-0.45 * 36, 2.2, -34], 30);
   light([0.27 * 47, 2, -45], 26);
   light([-0.01 * 60, 2.4, -58], 30);
@@ -167,14 +170,18 @@ export async function piazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<St
 
   // -- the cafe on the right, the balloon seller on the left -----------------
 
+  await pace.turn();
   cafe(kit);
+  await pace.turn();
   for (const [x, z] of [[4.05, -10.4], [6.1, -9.6]] as const) {
     cafeTable(kit, x, z);
     lamps.push({ at: new Vector3(x, 0.83, z), layer: 1, color: 0xffb060, size: 0.9, live: 'candle' });
   }
   light([5.6, 1.9, -10.2], 8);
   light([8.4, 1.9, -10], 7);
+  await pace.turn();
   balloonSeller(kit, [-0.545 * 13, 0, -13]);
+  await pace.turn();
   oleander(kit, 'near', [-0.68 * 10.5, 0, -10.5], 1.15);
   oleander(kit, 'near', [0.335 * 12.5, 0, -12.5], 0.82);
   light([-5.2, 2.6, -9], 26, 0xffd0a0);
@@ -188,7 +195,7 @@ export async function piazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   sun.target.position.set(4, 0, -36);
   set.add(sun, sun.target);
 
-  const layers = [build.build('far'), build.build('near')];
+  const layers = [await build.build('far', pace), await build.build('near', pace)];
   releaseSetPieces();
   await pace.turn();
   return {
