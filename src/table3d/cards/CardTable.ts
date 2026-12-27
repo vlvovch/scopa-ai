@@ -19,7 +19,7 @@ import { faceIndex } from './cardTextures';
 import { firstToTake, Gather } from './gather';
 import { CardInput, DragMotion, type Hit, type InputTarget, type PointerRay } from './input';
 import {
-  beyondReach, deckPose, fanPose, handPose, type HeldPose, layoutFor, LONELY_FAN, type LyingPose, pilePose, scopaPose, stackY, type TableLayout,
+  beyondReach, deckPose, fanPose, handPose, type HeldPose, layoutFor, LONELY_FAN, type LyingPose, openedFanPose, pilePose, scopaPose, stackY, type TableLayout,
   tablePose, TableSlots, takingPose, trickPose, trumpPose,
 } from './layout';
 import { approach, carry, clamp01, type Flight, MovingCard, Pose, smooth, toss } from './motion';
@@ -28,7 +28,7 @@ import { dealOrder, type Held, matchCards, type Place, placementOf } from './pla
 import { slideFrom } from './slideWay';
 
 /** What the cards need from the opponent (characters/Character.ts). */
-export type OpponentHands = Pick<Character, 'fanAnchor' | 'pinchAnchor' | 'playCard' | 'collect' | 'setHandCount'>;
+export type OpponentHands = Pick<Character, 'fanAnchor' | 'pinchAnchor' | 'holdsFan' | 'playCard' | 'collect' | 'setHandCount'>;
 
 export interface CardTableOptions {
   stage: Stage;
@@ -424,7 +424,9 @@ export class CardTable implements InputTarget {
   }
 
   private placeInFan(slot: number, count: number, out: Pose): void {
-    const held = fanPose(slot, count, heldPose);
+    const { drawn } = this;
+    const held = drawn && drawn.count === count + 1
+      ? openedFanPose(slot, drawn.slot, drawn.count, drawn.closed, drawn.parted, heldPose) : fanPose(slot, count, heldPose);
     this.readFanAnchor();
     out.position.set(held.x, held.y, held.z).applyQuaternion(anchorTurn).add(anchorAt);
     out.quaternion.copy(anchorTurn).multiply(turn.setFromEuler(euler.set(0, 0, held.roll)));
@@ -804,6 +806,7 @@ export class CardTable implements InputTarget {
         this.fly(body, {
           ...this.departure(body, 'flick', 0.85), ...this.touchdown('join', body.motion.pose.position, {}),
           wait, begin, sec: own ? 0.5 : 0.46, lift: own ? 0.35 : 0.7, sway: wobble * 0.35, tilt: 0.2, bend: 0.09, flip: own ? [0.3, 0.92] : [0.1, 0.8],
+          slip: own || !this.opponent?.holdsFan ? undefined : { up: 0.9, out: this.faceUp('cpu') ? 0.12 : -0.12 },
         });
       } else {
         this.fly(body, {
@@ -876,7 +879,7 @@ export class CardTable implements InputTarget {
     const snapshot = this.snapshot!;
     const target = this.landingPose(body.id!);
     const lying = this.bodies.filter(({ where }) => where.zone === 'table' || where.zone === 'trick').map(({ rest }) => rest.position);
-    const start = slideFrom(target, lying, target.scale, vary());
+    const start = slideFrom(target, lying, target.scale, vary(), opponent.holdsFan);
     let manner = this.manner?.(snapshot) ?? 'lay';
     // Not over the cards that lie there
     if (manner === 'slide' && !start) manner = 'lay';
@@ -911,6 +914,8 @@ export class CardTable implements InputTarget {
       { at: times.laid - (manner === 'toss' || manner === 'snap' ? 0 : SEEN_DOWN), run: (left) => void sounds.play(manner === 'snap' ? 'smack' : 'land', target, { loud: COMES_DOWN[manner], in: left }) },
     ];
     body.motion.interrupt();
+    const drawn = opponent.holdsFan && count > 1 ? { slot, count, closed: 0, parted: 0 } : null;
+    this.partFan(drawn);
     body.motion.steps.push({
       kind: 'carried',
       rate: 26 / Math.max(0.4, speed),
@@ -920,13 +925,17 @@ export class CardTable implements InputTarget {
         if (!down && clock >= times.laid) touchDown();
         // A little longer than it moves, so that it is let go exactly where it lies
         if (clock >= times.rest + 0.04 * speed) return false;
+        if (drawn) {
+          drawn.parted = smooth(clock / (0.5 * times.grip)) * (1 - smooth((clock - times.out) / (0.25 * speed)));
+          drawn.closed = smooth((clock - times.out) / (0.3 * speed));
+        }
         this.placeInFan(slot, count, out);
-        // It stays in the fan until the fingers have closed on it
+        const anchor = opponent.pinchAnchor;
+        anchor.updateWorldMatrix(true, false);
+        anchor.matrixWorld.decompose(anchorAt, anchorTurn, anchorScale);
+        out.position.copy(anchorAt);
+        // It stands in the fan until the fingers have closed on it
         if (clock >= times.grip) {
-          const anchor = opponent.pinchAnchor;
-          anchor.updateWorldMatrix(true, false);
-          anchor.matrixWorld.decompose(anchorAt, anchorTurn, anchorScale);
-          out.position.copy(anchorAt);
           out.quaternion.copy(anchorTurn);
           out.scale = anchorScale.x;
           if (open) {
@@ -942,11 +951,19 @@ export class CardTable implements InputTarget {
       land: () => {
         if (!down) touchDown();
         this.rub(null);
+        if (this.drawn === drawn) this.partFan(null);
       },
       abort: () => {
         if (this.rubbing === body) this.rub(null);
+        if (this.drawn === drawn) this.partFan(null);
       },
     });
+  }
+
+  /** The cards that stay in the opponent's hand keep their places until the one that is played is out from between them. */
+  private partFan(drawn: CardTable['drawn']): void {
+    this.drawn = drawn;
+    for (const { motion } of this.inHand('cpu')) if (!motion.busy) motion.detach();
   }
 
   /** A card smacked down makes those around it hop by a hair. */
@@ -1034,6 +1051,8 @@ export class CardTable implements InputTarget {
   private leading: Body | null = null;
   /** Seconds until the opponent reaches for the trick it has won; below 0 its hand is there. */
   private untilReach = Infinity;
+  /** A card is being drawn from the opponent's fan: from which place of how many, and what the others do meanwhile (openedFanPose). */
+  private drawn: { slot: number; count: number; closed: number; parted: number } | null = null;
 
   /**
    * Cards won: they are gathered under a hand, turned over and dropped on

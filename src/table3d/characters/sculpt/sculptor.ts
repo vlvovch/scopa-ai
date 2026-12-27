@@ -66,6 +66,8 @@ export interface SculptOptions {
   skeleton?: BindSkeleton;
   /** 0..1, from the quality tier: coarser meshes below 1. */
   detail?: number;
+  /** Called with each mesh as soon as its last part has come, when the workers may still be busy with the others. */
+  finished?: (name: string, geometry: BufferGeometry) => void;
 }
 
 export type Sculpture = Record<string, BufferGeometry>;
@@ -124,14 +126,15 @@ function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): S
   };
 }
 
-function runInWorkers(jobs: SculptJob[], signal: AbortSignal): Promise<SculptResult[]> {
+type Arrive = (id: number, result: SculptResult) => void;
+
+function runInWorkers(jobs: SculptJob[], signal: AbortSignal, arrive: Arrive): Promise<void> {
   const workers: Worker[] = [];
   const count = Math.min(WORKERS, jobs.length, Math.max(1, (globalThis.navigator?.hardwareConcurrency ?? 4) - 1));
-  const results = new Array<SculptResult>(jobs.length);
   let next = 0;
   let done = 0;
   let stop = () => {};
-  return new Promise<SculptResult[]>((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     stop = () => reject(stopped());
     signal.addEventListener('abort', stop);
     const feed = (worker: Worker) => {
@@ -145,9 +148,14 @@ function runInWorkers(jobs: SculptJob[], signal: AbortSignal): Promise<SculptRes
       worker.onmessage = (event: MessageEvent<SculptResponse>) => {
         const message = event.data;
         if ('error' in message) return reject(new Error(message.error));
-        results[message.id] = message.result;
-        if (++done === jobs.length) resolve(results);
-        else feed(worker);
+        // The worker goes on meanwhile
+        feed(worker);
+        try {
+          arrive(message.id, message.result);
+        } catch (error) {
+          return reject(error as Error);
+        }
+        if (++done === jobs.length) resolve();
       };
       worker.onerror = (event) => reject(new Error(event.message || 'sculpting worker failed'));
       feed(worker);
@@ -159,21 +167,16 @@ function runInWorkers(jobs: SculptJob[], signal: AbortSignal): Promise<SculptRes
   });
 }
 
-/** The parts of the figure, each in its place. */
-async function make(parts: SculptPart[], jobs: SculptJob[], signal: AbortSignal): Promise<SculptResult[]> {
-  let results: SculptResult[];
+async function make(jobs: SculptJob[], signal: AbortSignal, arrive: Arrive): Promise<void> {
   try {
     if (typeof Worker === 'undefined') throw new Error('no workers');
-    results = await runInWorkers(jobs, signal);
+    await runInWorkers(jobs, signal, arrive);
   } catch {
-    results = [];
-    for (const job of jobs) {
+    for (const [id, job] of jobs.entries()) {
       if (signal.aborted) throw stopped();
-      results.push(await runSliced(runJob(job)));
+      arrive(id, await runSliced(runJob(job)));
     }
   }
-  results.forEach((result, i) => translate(result.positions, parts[i].origin ?? CENTRE));
-  return results;
 }
 
 export async function sculpt(parts: SculptPart[], options: SculptOptions = {}): Promise<Sculpture> {
@@ -181,18 +184,33 @@ export async function sculpt(parts: SculptPart[], options: SculptOptions = {}): 
   if (signal.aborted) throw stopped();
   const jobs = parts.map((part) => toJob(part, parts, options));
   const key = CODE && sculptureKey(jobs, parts.map((part) => part.origin ?? CENTRE), CODE);
-  let results = key ? await recallSculpture(key) : null;
+  const kept = key ? await recallSculpture(key) : null;
   if (signal.aborted) throw stopped();
-  if (!results) {
-    results = await make(parts, jobs, signal);
+  const meshOf = parts.map((part) => part.mesh ?? 'body'), names = [...new Set(meshOf)];
+  const made = new Map<string, BufferGeometry>();
+  const finish = (name: string, results: SculptResult[]) => {
+    const geometry = merge(results.filter((_, i) => meshOf[i] === name));
+    made.set(name, geometry);
+    options.finished?.(name, geometry);
+  };
+  if (kept) {
+    for (const name of names) {
+      finish(name, kept);
+      await nextTask();
+    }
+  } else {
+    const results = new Array<SculptResult>(jobs.length);
+    await make(jobs, signal, (id, result) => {
+      // Each in its place
+      translate(result.positions, parts[id].origin ?? CENTRE);
+      results[id] = result;
+      const name = meshOf[id];
+      if (!made.has(name) && meshOf.every((other, i) => other !== name || results[i])) finish(name, results);
+    });
     if (key) rememberSculpture(key, results);
   }
-  const out: Sculpture = {};
-  for (const name of new Set(parts.map((p) => p.mesh ?? 'body'))) {
-    out[name] = merge(results.filter((_, i) => (parts[i].mesh ?? 'body') === name));
-    await nextTask();
-  }
-  return out;
+  // In the order of the parts, whichever came first
+  return Object.fromEntries(names.map((name) => [name, made.get(name)!]));
 }
 
 function translate(positions: Float32Array, by: Vec3): void {

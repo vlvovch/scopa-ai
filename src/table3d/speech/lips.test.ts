@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { seededRandom } from '../characters/sculpt/noise';
-import { lipsAt, readLips } from './lips';
+import { LINES } from '../director/lines';
+import { hasVowel, lipsAt, readLips } from './lips';
 
 const RATE = 24000;
 const random = seededRandom(3);
@@ -60,6 +61,21 @@ describe('lips', () => {
     expect(u.round).toBeGreaterThan(0.4);
     expect(a.round).toBeLessThan(0.1);
     expect(pause.round).toBe(0);
+  });
+
+  it('stay shut for a hum, which sounds like an o, and stir a little', () => {
+    const hum = clip(U(1), silence);
+    const [open] = mouths(hum), shut = lipsAt(readLips(hum, RATE, true), 0.15);
+    expect(shut.open).toBeLessThan(0.3 * open.open);
+    expect(shut.open).toBeGreaterThan(0);
+    expect(shut.round).toBeLessThan(0.3 * open.round);
+  });
+
+  it('open for a word, not for a hum, a tut or a growl', () => {
+    expect(['Hmmm…', 'Mm-hm.', 'Mh-mh!', 'Hmpf!', 'Mpf!', 'Grrrr!', 'Ssss!', 'Mmm-mm-mmm…'].filter(hasVowel)).toEqual([]);
+    expect(['Ha ha!', 'Fiuu…', 'Phew!', 'È lui.', 'Uh-oh…'].every(hasVowel)).toBe(true);
+    const lines = Object.values(LINES).flatMap((books) => Object.values(books).flatMap((book) => Object.values(book).flat()));
+    expect(lines.filter((text) => !hasVowel(text))).toEqual([]);
   });
 
   it('do not move for silence, and are shut before and after the clip', () => {

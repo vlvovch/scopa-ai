@@ -3,6 +3,7 @@
 
 import { HOME_VENUE } from '../contract';
 import type { EngineOptions } from '../TableEngine';
+import { askForPortraits, MODEL_SITTERS, portraitsComing } from './portraits';
 
 type Chunk = typeof import('./TableView');
 export type TableViewComponent = Chunk['TableView'];
@@ -89,9 +90,22 @@ function mayLoadAhead(): boolean {
   return navigator.onLine && !connection?.saveData;
 }
 
+/** So long the big files wait for the portraits at most; mostly those are there already. */
+const PORTRAITS_FIRST_MS = 600;
+
+/**
+ * The start screen's portraits are looked at now, the table only later: a
+ * megabyte that is asked for together with them would make them slow. Null if
+ * none is on its way: then nobody loses a moment.
+ */
+function portraitsFirst(): Promise<unknown> | null {
+  const coming = portraitsComing();
+  return coming && Promise.race([coming, new Promise((resolve) => setTimeout(resolve, PORTRAITS_FIRST_MS))]);
+}
+
 /** Fetch the 3D chunk ahead of its use; a failure shows up when it is needed. */
 export function preloadTable3D(): void {
-  if (mayLoadAhead()) loadChunkAhead().catch(() => undefined);
+  if (mayLoadAhead()) (portraitsFirst() ?? Promise.resolve()).then(loadChunkAhead).catch(() => undefined);
 }
 
 /**
@@ -101,10 +115,17 @@ export function preloadTable3D(): void {
  */
 export async function prepareTable3D(options: EngineOptions, signal: AbortSignal): Promise<void> {
   if (!mayLoadAhead() || !canShowTable3D()) return;
+  const coming = portraitsFirst();
+  if (coming) {
+    await coming;
+    if (signal.aborted) return;
+  }
   try {
     const others = fetchAhead(options.opponent, options.venue ?? HOME_VENUE[options.opponent]);
     const [{ prepareTable }] = await Promise.all([loadChunkAhead(), others]);
     if (!signal.aborted) await prepareTable(options);
+    // After everything else, the portraits that a language model is shown by
+    if (!signal.aborted) askForPortraits(MODEL_SITTERS, 'low');
   } catch {
     // The engine has reported it
   }

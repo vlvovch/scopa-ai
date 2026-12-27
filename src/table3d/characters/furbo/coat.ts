@@ -26,8 +26,26 @@ export const TONE = { dark: { glow: 0 }, orange: { glow: 0.5 }, cream: { glow: 1
 
 // -- which way it runs ----------------------------------------------------------
 
-/** Out: the place across the hair in locks (three numbers), and along it in lengths of a lock. */
+/**
+ * Out: the place across the hair in locks (three numbers), and along it in lengths
+ * of a lock; then the direction in which it runs; then the place of its root in a
+ * space where hairs stand in locks, wide across and drawn out along the way they run.
+ */
 export type Combing = (x: number, y: number, z: number, out: Float32Array) => void;
+
+/** Roots for each length of a lock, in locks. */
+const ROOTS = 2.8;
+
+/** The direction, and the root: along `n`, in which the place across the hair does not change. */
+function write(out: Float32Array, dx: number, dy: number, dz: number, nx: number, ny: number, nz: number): void {
+  const on = out[3] * ROOTS;
+  out[4] = dx;
+  out[5] = dy;
+  out[6] = dz;
+  out[7] = out[0] + nx * on;
+  out[8] = out[1] + ny * on;
+  out[9] = out[2] + nz * on;
+}
 
 /** Away from a point; the locks get wider with the distance. `width` is that at a distance of 1; nearer than `even` it hardly changes. */
 export function away(from: Vec3, width: number, length: number, even = 0): Combing {
@@ -39,6 +57,7 @@ export function away(from: Vec3, width: number, length: number, even = 0): Combi
     out[1] = dy * f;
     out[2] = dz * f;
     out[3] = far / length;
+    write(out, dx / far, dy / far, dz / far, dx / far, dy / far, dz / far);
   };
 }
 
@@ -51,6 +70,7 @@ export function straight([ax, ay, az]: Vec3, width: number, length: number): Com
     out[1] = (y - ay * along) / width;
     out[2] = (z - az * along) / width;
     out[3] = along / length;
+    write(out, x < 0 ? -ax : ax, ay, az, ax, ay, az);
   };
 }
 
@@ -85,13 +105,14 @@ export function alongLimb(points: readonly (readonly number[])[], round: number,
     out[1] = cv * f;
     out[2] = 0;
     out[3] = along / length;
+    write(out, a.dir.x, a.dir.y, a.dir.z, 0, 0, 1);
   };
 }
 
 /** Largest number a vertex can hold. */
 const RANGE = 48;
 /** Fur is rough and soft; what else sits in the same mesh (nose, teeth, cloth) is not. */
-const isFur = (roughness: number, weave: number) => roughness > 90 && weave === 0;
+export const isFur = (roughness: number, weave: number) => roughness > 90 && weave === 0;
 
 /** Combs a mesh. `hair` says how, by the bone that a vertex follows most: that tells the parts of the figure apart. */
 export function comb(geometry: BufferGeometry, hair: readonly Combing[]): void {

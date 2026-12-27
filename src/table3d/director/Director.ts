@@ -19,6 +19,8 @@ import { Grievance } from './Grievance';
 import { LINES, type Language, type LineCue } from './lines';
 import { Manners } from './manner';
 import { Musing } from './Musing';
+import type { Noise } from './noises';
+import { Outbursts } from './Outbursts';
 import { Patience, type Nudge } from './Patience';
 import { PERSONAS, type Persona } from './personas';
 import { openTable, Plot, type Beat } from './plot';
@@ -35,6 +37,8 @@ export interface SpeechLine {
    * later that it is not, the same line comes once more, unheard.
    */
   heard: boolean;
+  /** Only a sound (noises.ts): whoever has heard it has nothing to read. */
+  wordless: boolean;
 }
 
 interface DirectorDeps {
@@ -101,6 +105,18 @@ const SMALL_TALK = new Set<LineCue>(['capture', 'noCapture', 'oppCapture', 'nerv
 const LULL = 12;
 
 /**
+ * How many of the small remarks are a sound without words instead (noises.ts),
+ * or, if none is due, nothing but the act. So hardly more is heard than with
+ * words alone: in ten minutes with Furbo eight sounds and seven sentences in
+ * Briscola, fourteen in Scopa.
+ */
+const WORDLESS = 0.85;
+/** From this weight on an act has its words as long as they are not worn. */
+const GREAT = 6;
+/** Seconds between a sound and the line that had to wait for it. */
+const BREATH = 0.1;
+
+/**
  * How long a line rests before it is said again, as a share of the usual time
  * (Sayings.ts). The great moments are rare enough and always have their word.
  */
@@ -142,11 +158,14 @@ const weightOf = (cue: LineCue) => (cue === 'thinking' ? MUSING : WEIGHT[cue ===
 const hasChosen = ({ selection: a }: TableSnapshot, { selection: b }: TableSnapshot) =>
   a.handCardId !== b.handCardId || a.chosenIds.length !== b.chosenIds.length;
 
-/** An act the last moves call for; `instead`: what else will do if it is worn out. */
+/** An act the last moves call for. */
 interface Bid {
   act: Act;
   after: number;
+  /** What else will do if it is worn out. */
   instead?: Act;
+  /** No reason to laugh, or to groan: next to nothing has happened, or something else than it calls for. */
+  trifle?: boolean;
 }
 
 export class Director {
@@ -175,11 +194,12 @@ export class Director {
   private busyWeight = -1;
   /** When the bubble goes, and until when somebody is speaking, about what, and with which voice. */
   private speechEnds = 0;
-  private speaking: { until: number; weight: number; speech: Speech | null } | null = null;
+  private speaking: { until: number; weight: number; speech: Speech | null; wordless: boolean } | null = null;
   private lastWord = -Infinity;
   private readonly sayings = new Sayings();
   private readonly patience = new Patience();
   private readonly musing = new Musing();
+  private readonly outbursts = new Outbursts();
   private lookPhase = 0;
   private lookUntil = 0;
   private lastPoke = -10;
@@ -209,6 +229,7 @@ export class Director {
     const { patience, talkative } = this.persona;
     this.patience.cast(patience, talkative > 0.5 ? 4 : 3);
     this.musing.cast(talkative);
+    this.outbursts.cast(id);
     this.dropCues();
     this.hush();
     // Someone else sits there now, with moods of their own
@@ -276,9 +297,9 @@ export class Director {
   }
 
   /** One of the acts the last moves call for; the weightiest wins, and the others never happened. */
-  private propose(act: Act, after: number, instead?: Act): void {
+  private propose(act: Act, after: number, { instead, trifle }: Pick<Bid, 'instead' | 'trifle'> = {}): void {
     if (this.bid && WEIGHT[this.bid.act] > WEIGHT[act]) return;
-    this.bid = { act, after, instead };
+    this.bid = { act, after, instead, trifle };
   }
 
   private accept(snapshot: TableSnapshot): void {
@@ -290,7 +311,7 @@ export class Director {
     this.grievance.shown(act);
     // After the last move the closing line follows within a second or two, and would cut this one off
     const chance = isLastMove(snapshot) ? 0 : undefined;
-    this.after(bid.after, () => this.perform(act, chance));
+    this.after(bid.after, () => this.perform(act, { chance, moved: !bid.trifle }));
   }
 
   private shows(act: Act): boolean {
@@ -335,8 +356,8 @@ export class Director {
         else this.suffer(event.value >= 1, 0.3);
         break;
       case 'trickWon':
-        if (event.seat === 'cpu') this.propose(event.points >= 10 ? 'bigCapture' : 'capture', 0.2);
-        else this.suffer(event.points >= 10, 0.2);
+        if (event.seat === 'cpu') this.propose(event.points >= 10 ? 'bigCapture' : 'capture', 0.2, { trifle: !event.points });
+        else this.suffer(event.points >= 10, 0.2, !event.points);
         break;
       case 'setteBello':
         this.propose(event.seat === 'cpu' ? 'setteBello' : 'oppSetteBello', 0.35);
@@ -381,8 +402,8 @@ export class Director {
     switch (beat.type) {
       case 'robbed':
         // At once: the face falls while the card is still on its way
-        if (beat.seat === 'cpu') this.propose(this.mourn(beat, events), 0.05, 'oppCapture');
-        else this.propose('snatched', this.snapshot?.game === 'briscola' ? 0.3 : 0.95, 'capture');
+        if (beat.seat === 'cpu') this.propose(this.mourn(beat, events), 0.05, { instead: 'oppCapture' });
+        else this.propose('snatched', this.snapshot?.game === 'briscola' ? 0.3 : 0.95, { instead: 'capture' });
         break;
       case 'byAHair':
         if (beat.seat === 'cpu') this.propose('byAHair', 0.2);
@@ -392,7 +413,10 @@ export class Director {
         break;
       case 'spared':
         // Only who was seen to tremble is seen to be relieved
-        if (this.worry) this.propose(Math.random() < cheek ? 'gloat' : 'relieved', 0.4);
+        if (!this.worry) break;
+        if (Math.random() >= cheek) this.propose('relieved', 0.4);
+        // They have taken something else: no moment for a laugh, only for a word about it
+        else this.propose('gloat', 0.4, { trifle: events.some((event) => event.type === 'capture') });
         break;
     }
   }
@@ -404,9 +428,9 @@ export class Director {
   }
 
   /** The player takes something. A very good move earns dismay, or respect. */
-  private suffer(big: boolean, after: number): void {
-    if (!big) this.propose('oppCapture', after);
-    else if (Math.random() < this.persona.temper.gallant) this.propose('respect', after, 'oppBigCapture');
+  private suffer(big: boolean, after: number, trifle = false): void {
+    if (!big) this.propose('oppCapture', after, { trifle });
+    else if (Math.random() < this.persona.temper.gallant) this.propose('respect', after, { instead: 'oppBigCapture' });
     else this.propose('oppBigCapture', after);
   }
 
@@ -418,8 +442,11 @@ export class Director {
     this.perform('poked');
   }
 
-  /** `chance`: how likely it comes with a line, 0..1; `cues`: which, if it is not the act's own. */
-  private perform(reaction: Act, chance = this.chanceOfLine(reaction), cues: readonly LineCue[] = [reaction]): void {
+  /**
+   * `chance`: how likely it comes with a line, 0..1; `cues`: which, if it is not
+   * the act's own; `moved`: enough for a laugh or a groan (noises.ts).
+   */
+  private perform(reaction: Act, { chance = this.chanceOfLine(reaction), cues = [reaction], moved = true }: { chance?: number; cues?: readonly LineCue[]; moved?: boolean } = {}): void {
     if (!this.character) return;
     const weight = WEIGHT[reaction];
     if (this.now < this.busyUntil && weight < this.busyWeight) return;
@@ -430,30 +457,58 @@ export class Director {
       this.camera(CAMERA.close);
       this.after(1.9, () => this.camera(CAMERA.rest));
     }
-    if (Math.random() < chance) this.speak(...cues);
+    if (Math.random() >= chance) return;
+    const wordless = weight < GREAT && Math.random() < WORDLESS;
+    if (!wordless && this.speak(...cues)) return;
+    // Meant to be one, or the words are worn
+    if (moved && this.exclaim(reaction)) return;
+    // Whoever wants an answer gets one; about anything else the act says enough
+    if (wordless && chance === 1) this.speak(...cues);
   }
 
   private chanceOfLine(act: Act): number {
     return ALWAYS_SPEAKS.has(act) ? 1 : this.persona.talkative * (WEIGHT[act] >= 4 ? 0.9 : 0.35);
   }
 
-  /** Whether something is being said that a remark of this weight must not interrupt. */
-  private outweighed(weight: number): boolean {
+  /** What is being said at this moment, or the sound it makes. */
+  private get utterance() {
     const { speaking } = this;
-    if (!speaking || weight >= speaking.weight || this.now >= speaking.until) return false;
-    return speaking.speech?.lips.now() !== null;
+    return speaking && this.now < speaking.until && speaking.speech?.lips.now() !== null ? speaking : null;
   }
 
-  /** A line for any of these cues, if it has one that is not worn. */
-  private speak(...cues: LineCue[]): void {
-    const { character } = this;
+  /** A line for any of these cues, if it has one that is not worn and may speak now. True if it is said. */
+  private speak(...cues: LineCue[]): boolean {
     const [cue] = cues;
     const book = LINES[this.personaId]?.[this.language];
-    if (!cue || !book || !character) return;
+    if (!cue || !book || !this.character) return false;
     const weight = weightOf(cue);
-    if (this.outweighed(weight) || (SMALL_TALK.has(cue) && this.now < this.lastWord + LULL)) return;
+    const { utterance } = this;
+    if (utterance && weight < utterance.weight) return false;
+    if (SMALL_TALK.has(cue) && this.now < this.lastWord + LULL) return false;
+    if (utterance?.wordless) {
+      // Nobody breaks off in the middle of a laugh to speak
+      this.queue.push({ at: utterance.until + BREATH, run: () => this.speak(...cues) });
+      return true;
+    }
     const text = this.sayings.choose(cues.flatMap((one) => book[one] ?? []), this.now, REST[cue]);
-    if (text === null) return;
+    if (text === null) return false;
+    this.utter(text, weight);
+    return true;
+  }
+
+  /** A sound without words, if one is due: never over a line, nor over another one. True if it is made. */
+  private exclaim(cue: LineCue): boolean {
+    if (!this.character || this.utterance) return false;
+    const noise = this.outbursts.choose(cue, this.now, this.now - this.lastWord, this.fortune.value < 0);
+    if (!noise) return false;
+    this.utter(noise.text[this.language], weightOf(cue), noise);
+    return true;
+  }
+
+  private utter(text: string, weight: number, noise?: Noise): void {
+    const { character } = this;
+    if (!character) return;
+    const wordless = noise !== undefined;
     const voice = this.persona.voice;
     const murmuring = voice ? speechSeconds(text, voice) : 1;
     // Long enough to be read
@@ -464,15 +519,15 @@ export class Director {
       speaking.speech = null;
       speaking.until = this.now + murmuring;
       character.speak(murmuring);
-      this.show({ text, sec: reading, heard: false });
+      this.show({ text, sec: reading, heard: false, wordless });
     };
     const speech = (this.sound && this.deps.speaker?.say(text, unheard)) || null;
     const talking = speech?.seconds ?? murmuring;
-    const speaking = { until: this.now + talking, weight, speech };
+    const speaking = { until: this.now + talking, weight, speech, wordless };
     this.speaking = speaking;
     this.lastWord = speaking.until;
-    this.show({ text, sec: Math.max(reading, speech ? speech.seconds + AFTERWORD : 0), heard: speech !== null });
-    character.speak(talking, speech?.lips);
+    this.show({ text, sec: Math.max(reading, speech ? speech.seconds + AFTERWORD : 0), heard: speech !== null, wordless });
+    character.speak(talking, speech?.lips, noise?.laugh ?? false);
   }
 
   private show(line: SpeechLine): void {
@@ -533,7 +588,7 @@ export class Director {
     if (patience.overdue < 0 || (player?.isMoving && patience.overdue < RESTLESS)) return;
     // It would speak to somebody who is reading the settings, say
     if (player && !player.seesTable()) return patience.stir();
-    this.perform('impatient', 1, NUDGES[patience.nudge()]);
+    this.perform('impatient', { chance: 1, cues: NUDGES[patience.nudge()] });
     this.character?.lookAt(this.eyeTarget.copy(this.deps.stage.camera.position));
     this.lookUntil = this.now + 1.6;
   }
@@ -547,6 +602,7 @@ export class Director {
     if (!musing.isDue) return;
     if (player && !player.seesTable()) return musing.hold(ASIDE);
     musing.done();
+    if (Math.random() < WORDLESS && this.exclaim('thinking')) return;
     this.speak('thinking');
   }
 

@@ -11,6 +11,8 @@ import { SpringRotation, SpringVector } from './spring';
 const Y = new Vector3(0, 1, 0);
 const PALM = new Vector3(0, 0, 1);
 const MAX_STRETCH = 1.16;
+/** No finger goes below this, into the cloth or a card that lies on it. */
+const FLOOR = 0.03;
 
 const fingersDirection = new Vector3();
 const palmDirection = new Vector3();
@@ -31,7 +33,7 @@ export class Arm {
   readonly position = new SpringVector();
   readonly rotation = new SpringRotation();
   readonly hand: RigBone;
-  /** Where thumb and index meet, in the hand's frame. */
+  /** Between thumb and index finger as they hold a card, in the hand's frame. */
   readonly pinch: Vector3;
   private readonly out: 1 | -1;
   private readonly plan: ArmPlan;
@@ -65,7 +67,7 @@ export class Arm {
     this.fingers = new Fingers(skeleton, side, plan.hand);
     this.restWrist = this.fore.restRotation.clone().invert().multiply(this.hand.restRotation);
     const thumbSide = -this.out;
-    this.pinch = pinchPoint(plan.hand, fingerPose(plan.hand, 'pinch'));
+    this.pinch = pinchPoint(plan.hand, fingerPose(plan.hand, 'hold'));
     this.pinch.x *= thumbSide;
     this.palmPoint = new Vector3(0, plan.hand.palm[1] * 1.1, plan.hand.palm[2]);
     for (const name of Object.keys(FINGERS) as FingerPoseName[]) {
@@ -141,6 +143,8 @@ export class Arm {
     this.last.copy(this.position.value);
     final.copy(this.position.value).add(shake);
     handTurn.copy(this.rotation.value).multiply(twist.setFromAxisAngle(PALM, wave * out));
+    // A hand at work knows how low it may go: there are fingers under the card that it lays down
+    final.y = Math.max(final.y, final.y + (FLOOR + this.fingers.depth(handTurn) - final.y) * (1 - this.pinned));
     // The shoulder joint hangs on the collar bone
     shoulder.copy(plan.shoulder);
     this.collar.carry(shoulder, shoulder);

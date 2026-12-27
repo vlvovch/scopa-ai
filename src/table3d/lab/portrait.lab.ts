@@ -1,6 +1,7 @@
 // The opponents' portraits for the start screen (table3d/ui/portraits/),
 // taken from the figures of the game: all in the same light, on nothing.
-// scripts/portraits/make.ts opens this page and writes the files.
+// scripts/portraits/make.ts opens this page and writes the files, and with
+// each portrait the tiny soft one that stands in until it has come.
 //
 //   who=furbo,esperto   only these; default all
 //   save                sends the pictures to the script
@@ -11,8 +12,8 @@
 // in lab=character), where it looks, and what the picture shows.
 
 import {
-  Color, DirectionalLight, HalfFloatType, HemisphereLight, NoBlending, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial,
-  UnsignedByteType, Vector3, WebGLRenderTarget, type WebGLRenderer,
+  Color, DirectionalLight, HalfFloatType, HemisphereLight, Mesh, NoBlending, PerspectiveCamera, PMREMGenerator, Scene, ShaderMaterial,
+  UnsignedByteType, Vector3, WebGLRenderTarget, type Material, type WebGLRenderer,
 } from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
@@ -100,19 +101,23 @@ export default async function portrait({ stage, params, container, button }: Lab
   window.__lab.take = take;
   window.__lab.sittings = SITTINGS;
 
-  const show = (id: SitterId, picture: Blob) => {
+  const show = (id: SitterId, picture: Blob, soft: Blob) => {
     const url = URL.createObjectURL(picture);
     const card = document.createElement('div');
     card.style.cssText = 'font-size:12px';
-    card.innerHTML = `<img src="${url}" style="display:block;height:288px"><img src="${url}" style="height:72px"> ${id}, ${(picture.size / 1000).toFixed(1)} kB`;
+    card.innerHTML = `<img src="${url}" style="display:block;height:288px"><img src="${url}" style="height:72px">
+      <img src="${URL.createObjectURL(soft)}" style="height:72px;filter:blur(1.6px)"> ${id}, ${(picture.size / 1000).toFixed(1)} kB, ${soft.size} bytes`;
     wall.appendChild(card);
   };
   const run = async (who: SitterId[]) => {
     wall.replaceChildren();
     for (const id of who) {
       const picture = await take(id);
-      show(id, picture);
-      if (params.has('save')) await fetch(`/portrait/${id}`, { method: 'POST', body: picture });
+      const soft = await soften(picture);
+      show(id, picture, soft);
+      if (!params.has('save')) continue;
+      await fetch(`/portrait/${id}.soft`, { method: 'POST', body: soft });
+      await fetch(`/portrait/${id}`, { method: 'POST', body: picture });
     }
   };
   const who = (params.get('who')?.split(',') ?? Object.keys(PORTRAITS)) as SitterId[];
@@ -123,6 +128,23 @@ export default async function portrait({ stage, params, container, button }: Lab
     if (params.has('save')) await fetch('/portrait/failed', { method: 'POST', body: String((error as Error).stack ?? error) });
     throw error;
   });
+}
+
+/** The soft one is so many times smaller: enough to know who it is, little enough for a place in the games' scripts. */
+const SOFTER = 8;
+
+/** From the finished file: whoever sees the one after the other shall not see them move. */
+async function soften(picture: Blob): Promise<Blob> {
+  const [width, height] = [PORTRAIT_SIZE.width / SOFTER, PORTRAIT_SIZE.height / SOFTER];
+  const small = await createImageBitmap(await createImageBitmap(picture), { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
+  const canvas = new OffscreenCanvas(width, height);
+  const context = canvas.getContext('2d')!;
+  context.drawImage(small, 0, 0);
+  // Transparency is stored without loss, and would be half of the bytes: four steps of it do
+  const pixels = context.getImageData(0, 0, width, height);
+  for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = Math.round(pixels.data[i] / 85) * 85;
+  context.putImageData(pixels, 0, 0);
+  return canvas.convertToBlob({ type: 'image/webp', quality: 0.2 });
 }
 
 function cameraFor({ turn, above, middle, height }: Sitting): PerspectiveCamera {
@@ -161,22 +183,30 @@ function lightedStudio(renderer: WebGLRenderer): Scene {
 /** Light to picture as in stage/grade.ts, but with nothing behind the figure, and none of what belongs to a whole window. */
 class Film {
   private readonly light: WebGLRenderTarget;
+  /** The same on white, for hair (expose). */
+  private readonly onWhite: WebGLRenderTarget;
   private readonly print: WebGLRenderTarget;
   private readonly quad: FullScreenQuad;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly width: number, private readonly height: number) {
     const size = [width * FINER, height * FINER] as const;
     this.light = new WebGLRenderTarget(...size, { type: HalfFloatType, samples: 4 });
+    this.onWhite = this.light.clone();
     this.print = new WebGLRenderTarget(...size, { type: UnsignedByteType, depthBuffer: false });
     this.quad = new FullScreenQuad(new ShaderMaterial({
-      uniforms: { light: { value: this.light.texture }, toneMappingExposure: { value: 1 } },
+      uniforms: { light: { value: this.light.texture }, onWhite: { value: this.onWhite.texture }, hairy: { value: false }, toneMappingExposure: { value: 1 } },
       vertexShader: FULL_WINDOW,
       fragmentShader: /* glsl */ `
-        uniform sampler2D light;
+        uniform sampler2D light, onWhite;
+        uniform bool hairy;
         varying vec2 vUv;
         #include <tonemapping_pars_fragment>
         void main() {
           vec4 seen = texture2D(light, vUv);
+          if (hairy) {
+            vec3 through = texture2D(onWhite, vUv).rgb - seen.rgb;
+            seen.a = clamp(1.0 - (through.r + through.g + through.b) / 3.0, 0.0, 1.0);
+          }
           vec3 c = sRGBTransferOETF(vec4(NeutralToneMapping(seen.rgb / max(seen.a, 1e-3)), 1.0)).rgb;
           c = clamp(c, 0.0, 1.0);
           gl_FragColor = vec4(mix(c, c * c * (3.0 - 2.0 * c), 0.12), clamp(seen.a, 0.0, 1.0));
@@ -188,13 +218,27 @@ class Film {
     }));
   }
 
+  /**
+   * How much of a point is covered is in alpha, but not with hair (nor with GPT's black glass): that writes there
+   * how much of itself is to be drawn, and would come out half transparent and too bright in the middle of the
+   * figure. What shows through it tells a second picture, on white.
+   */
   async expose(scene: Scene, camera: PerspectiveCamera): Promise<Blob> {
-    const { renderer, light, print, quad } = this;
+    const { renderer, light, onWhite, print, quad } = this;
+    let hairy = false;
+    scene.traverse((node) => (hairy ||= node instanceof Mesh && (node.material as Material).alphaToCoverage));
+    (quad.material as ShaderMaterial).uniforms.hairy.value = hairy;
     const [before, alpha] = [renderer.getClearColor(new Color()), renderer.getClearAlpha()];
     renderer.setClearColor(0x000000, 0);
     renderer.setRenderTarget(light);
     renderer.clear();
     renderer.render(scene, camera);
+    if (hairy) {
+      renderer.setClearColor(0xffffff, 1);
+      renderer.setRenderTarget(onWhite);
+      renderer.clear();
+      renderer.render(scene, camera);
+    }
     renderer.setRenderTarget(print);
     quad.render(renderer);
     const { width, height } = print;

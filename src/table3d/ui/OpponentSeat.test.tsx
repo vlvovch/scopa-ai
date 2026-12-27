@@ -9,6 +9,7 @@ import { StartScreen as ScopaStart } from '../../components/UI/StartScreen';
 import { StartScreen as BriscolaStart } from '../../games/briscola/StartScreen';
 import type { TableView } from '../../hooks/useSettings';
 import { PORTRAITS } from './portraits';
+import { PREVIEWS } from './portraits/previews';
 
 const nothing = () => {};
 
@@ -42,12 +43,14 @@ const briscola = (tableView: TableView, more: Partial<ComponentProps<typeof Bris
 
 /** The pictures on a page, and the radio button that is chosen. */
 const pictures = (page: string) => Object.values(PORTRAITS).filter((src) => page.includes(`src="${src}"`));
+const previews = (page: string) => Object.values(PREVIEWS).filter((src) => page.includes(`src="${src}"`));
 const radios = (page: string) => page.match(/<input type="radio"[^>]*>/g) ?? [];
 const chosen = (page: string) => radios(page).filter((radio) => radio.includes('checked')).map((radio) => /value="(\w+)"/.exec(radio)![1]);
 
 it.each([['Scopa', scopa], ['Briscola', briscola]] as const)('leaves the start screen of %s alone at the classic table', (_, start) => {
   const page = start('2d');
   expect(pictures(page)).toEqual([]);
+  expect(previews(page)).toEqual([]);
   expect(radios(page)).toEqual([]);
   expect(page).toContain('🦊 Furbo</option>');
   expect(page).not.toContain('radiogroup');
@@ -78,6 +81,15 @@ it('shows the figure that a language model will be, beside its dropdowns', () =>
     expect(page).toMatch(/role="group" aria-labelledby="([^"]+)".*<span id="\1"[^>]*>Opponent</);
   }
   expect(pictures(briscola('3d', { opponentName: 'openai' }))).toEqual([PORTRAITS.gpt]);
+});
+
+it('has something of every face with the start screen itself, before a portrait is asked for', () => {
+  expect(previews(scopa('3d'))).toEqual([PREVIEWS.scimmietta, PREVIEWS.furbo, PREVIEWS.esperto]);
+  expect(previews(briscola('3d', { opponentName: 'openai' }))).toEqual([PREVIEWS.gpt]);
+  // The sharp one is not shown before it is there, and neither is read out
+  const page = scopa('3d', { selectedAI: 'claude' });
+  expect(page).toMatch(/<span class="[^"]*" aria-hidden="true"><img [^>]*data-shown="soft"[^>]*><img [^>]*data-shown="soft"[^>]*><\/span>/);
+  expect(page.match(/<img [^>]*data-shown[^>]*>/g)!.every((img) => img.includes('alt=""'))).toBe(true);
 });
 
 it('keeps a dropdown within the card, however long the name of a model is', () => {

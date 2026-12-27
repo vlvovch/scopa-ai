@@ -71,8 +71,29 @@ together) are taken from the figures of the game by one command,
 light, and how each of them looks and is framed, are in `lab/portrait.lab.ts`.
 Their files are called `table3d-*`, and that keeps them out of the service
 worker's precache; like the scripts of the 3D table they are kept once loaded. The
-place of a portrait is there before it is, and if it never comes the emoji of the
-dropdown stands in.
+place of a portrait is there before it is, and if it cannot be loaded the emoji of
+the dropdown stands in.
+
+The faces are what a visitor looks at first, so they do not wait for the rest:
+
+- **Something of each is in the games' scripts** and appears with the start
+  screen: `ui/portraits/previews.ts`, 38 x 27 pixels each, 3.5 kB together, shown
+  softly until the portrait fades in over it (without fading if it comes in the first
+  moment, or is there already). The same command writes them, from the
+  finished portraits, and a test fails if a portrait has changed and its preview has
+  not. Everybody loads them, so they have to stay that small.
+- **The page itself asks for the three CPU portraits**, before the app's scripts
+  (`scripts/build/portraitsAhead.ts`, a script in the head of the built page), but
+  only where the 3D table is going to be on: `/3d`, `?table=3d`, a player who
+  has chosen it before. It has to decide that as `useSettings.ts` does; its test
+  compares the two. The app would ask a second later, together with sounds and the
+  table's own files.
+- With the classic table on, they are asked for when somebody presses the switch
+  for 3D, and not before: the way to the start button leads over it.
+- The big files of the table wait for portraits that are on their way
+  (`portraitsFirst` in `ui/load.ts`), for 0.6 s at most, and not at all if there are
+  none. The language models' portraits are fetched after the table, or as soon as one
+  of them is chosen.
 
 `view3dQuality` is a fixed tier or `auto` (`stage/quality.ts`). What the player
 notices first is whether the cards are sharp, so a small window, on a phone,
@@ -84,17 +105,19 @@ phone of 412 x 727 with 2.6 screen pixels to one of the page's, the tiers draw
 
 `auto` starts with a guess from the device and watches the frame rate
 (`FrameRateGovernor`). It gives up what is hardly seen first: below 45 pictures
-a second the glow, half of the multisampling and the finer shadows; below 33
-pixels, down to about 1.8 on that phone; below 27, and only if fewer pixels
-have already made it a quarter faster, down to about 1.5, and never further. A
-step that does not make the picture an eighth faster is taken back and not
-tried again: a phone that shows 30 pictures a second to save power gets them
-sharp. The first three seconds of a scene and single hitches do not count. After
-half a minute of smooth play (57 and more) the last saving is given up again to
-see if it is still needed, twice at most: perhaps only the start was slow. A
-change in the middle of a game applies to resolution, glow and shadows at once;
-opponent and place keep the geometry they were built with until they are made
-again.
+a second the glow, half of the multisampling, the finer shadows and, from high
+quality, some of the layers of [Furbo's hair](#making-another-opponent); below
+33 pixels, down to about 1.8 on that phone; below 27, and only if fewer pixels
+have already made it a quarter faster, down to about 1.5, and all of the hair
+with them (`hairLevel`), and never further. A step that does not make the
+picture an eighth faster is taken back and not tried again: a phone that shows
+30 pictures a second to save power gets them sharp, and its fox keeps his fur
+all the while. The first three seconds of a scene and single hitches do not
+count. After half a minute of smooth play (57 and more) the last saving is given
+up again to see if it is still needed, twice at most: perhaps only the start was
+slow. A change in the middle of a game applies to resolution, glow, shadows and
+hair at once; otherwise opponent and place keep the geometry they were built
+with until they are made again.
 
 `?stats=1` in the address (`/scopa?table=3d&stats=1`) shows a small line in the
 corner of the table, for testers (`stage/Readout.ts`): pictures a second, the
@@ -504,6 +527,29 @@ something lies there for the player to take (`nervous`, then `relieved` or
   poke about a minute. Small talk (a card taken, laid down, spared) is left out
   within 12 seconds of any other word. So two lines are enough for a cue that comes
   often: before recording more, ask whether it has to speak that often.
+- **Sounds without words** (`noises.ts`): a laugh, a groan, a hum, a sigh, each with
+  the acts it goes with, spelled the way one reads it in a bubble ("Ha ha ha!", in
+  Italian "Ah ah ah!"). They take the place of small remarks and do not come on top:
+  whenever the opponent would say something about a card, 85 times in 100 it is a
+  sound (`WORDLESS` in `Director.ts`), or, if none is due, nothing but the act. Only
+  a poke gets its answer in any case, unless the last one was a moment ago: everybody
+  has two sounds for it that are no laughs. So as much is heard as with words alone, give
+  or take a tenth: in ten minutes with the monkey or the fox 7 to 9 sounds, with the
+  others 3 to 6, and 13 to 14 sentences in Scopa instead of 22, 6 to 7 in Briscola
+  instead of 14. What weighs as much as a sette bello has its words first; a
+  greeting, a scopa and the end of a round never have anything else, and after the
+  last move of a round there is neither. Nothing of it while the player chooses,
+  except as the answer to a poke. A trick worth nothing in Briscola is no reason to
+  laugh or to groan, nor is a player who takes something else than was feared a
+  reason to laugh; and whoever is losing does not giggle when poked.
+- Which sound answers what is a matter of the lists in `noises.ts`: the laugh out
+  loud is kept for the good moments and the groan for the bad ones, so that each is
+  heard in most matches, and what happens at every turn has the small sounds.
+- Their rhythm is in `Outbursts.ts`: 12 seconds of silence before one, after a word
+  as after another sound (after a poke only the other sound counts); the same one
+  not within two minutes (after a poke 15 seconds will do), and never twice running.
+  A sound does not begin while a line is being said, and a line that is due during a
+  sound waits for its end, 1.6 seconds at most (`packs.test.ts` holds them to that).
 - A player who takes long (`Patience.ts`, `Director.watchTheClock`) is spoken to
   after `patience` seconds of the persona, 9 to 18, or twice as long as this player
   usually takes, if that is more: whoever always thinks for half a minute is not
@@ -577,7 +623,10 @@ Players only load the recordings.
   whatever a reaction does with them. It is ahead of the sound by as much as the
   springs of the jaw are behind (`MOUTH_LAG`) and counts in the delay the browser
   states for its loudspeaker. After the last word the reaction has the mouth
-  back, but does not laugh on without a sound.
+  back, but does not laugh on without a sound. For a sound without a vowel in it
+  ("Hmmm…", "Hmpf!") it stays nearly shut: to the ear a hum is an "o". A laugh
+  (`laugh` in `noises.ts`) shakes the whole body in time with the recording
+  (`Talk.shake`), instead of the act's own laughing, and brings its smile along.
 - **The place** is heard as well: `speech/room.ts` has a quiet echo for each.
 - **Silence** is there within 0.2 s, the echo included, when the player goes back
   to 2D or to the start screen, changes the setting, turns the sound off or
@@ -591,18 +640,20 @@ Players only load the recordings.
   it), the same line comes once more with `heard: false`: the bubble is there at
   once, the mouth goes on by itself, and the rest is not heard later.
 - A screen reader gets every line, bubble or not: what is heard is in the page as
-  hidden text, in the same place.
+  hidden text, in the same place. A sound without words that is heard is not
+  (`SpeechLine.wordless`): there is nothing in it to be read.
 - The bubble stays until the line has been said, unless the summary covers the
   table first: then the voice finishes without it.
 
-**When a line changes** in `director/lines.ts`, also by a comma, its recording no
-longer fits, and `speech/packs.test.ts` names the voice packs to make again:
+**When a line changes** in `director/lines.ts`, or the spelling of a sound in
+`director/noises.ts`, also by a comma, its recording no longer fits, and
+`speech/packs.test.ts` names the voice packs to make again:
 record the line and pack the voice as
 [scripts/voices/README.md](../scripts/voices/README.md) describes. Until then
 this line is murmured, with a bubble. The test also refuses packs that were only
 made to try things out (`"made": "placeholder"`), more than 900 kB in one of them
-and more than 9 MB in all. Listen to the result at `lab3d.html?lab=voices&who=furbo&lang=it`: every
-line with its act, one by one or all in a row; with `close` the camera is near
+and more than 9.6 MB in all. Listen to the result at `lab3d.html?lab=voices&who=furbo&lang=it`: every
+line with its act, and every sound with each of its acts, one by one or all in a row; with `close` the camera is near
 enough to watch the lips.
 
 ### How the player plays a card
@@ -634,12 +685,50 @@ grid. While it draws cards along it rises over the deck and the piles
 (`CollectPlan.stacks`; the cards' way does not depend on it), and it always lies
 around the player's side of them (`TURNS` in `TailSweep.ts`), or it would lie
 across itself. From one hold to the next (hat, glasses, card) it catches up in
-about 0.2 s (`Tail.pin`). A card leaves a hand sideways, in its own plane:
-straight up, the arm would come before the face (`rig/playing.test.ts` measures
-that on whole figures). `slide` needs a free way over the cloth (`cards/slideWay.ts`) and
+about 0.2 s (`Tail.pin`). `slide` needs a free way over the cloth
+(`cards/slideWay.ts`), not under the hand with the fan, and
 otherwise becomes `lay`. `slide` and `show` take longer, so the games must ask for
 `turnMs('move')` when that step begins, not before. In the lab:
 `lab3d.html?lab=cards&scene=cpu&who=furbo&manner=toss&seed=0.4`.
+
+Nothing goes through the cards of a figure with hands (`holdsFan`).
+`cards/throughCards.test.ts` measures it on whole figures at a real card table:
+the middle lines of fingers, palms and forearms against the cards, and card
+against card. Whoever changes a hand, a pose or a way sees there what it does
+to the others. What keeps them apart:
+
+- The fan stands on the roots of the fingers: these lie along the backs, the
+  thumb on the faces, the wrist below the lower edge and before it (`fan` in
+  `rig/hand.ts`, the wrist's place in `Humanoid.ts`).
+- The other hand takes a card by its corner or its long edge, never across the
+  fan (`gripPoint` in `playPath.ts`, the finger pose `hold`). For that the card
+  it asks for comes up a little (`RAISE` in `CardPlay.ts`), those behind it give
+  way to the owner's side (`openedFanPose` in `cards/layout.ts`), and the fan
+  comes to meet the arm, further for a short one (`offerCards` in `Humanoid.ts`).
+- The card leaves the fan sideways and in its own plane, without turning until
+  it is out (`level` in `playPath.ts`). Straight up, the arm would come before
+  the face (`rig/playing.test.ts`).
+- A card that comes into the fan is first in line above its place, on the open
+  side, and goes down along the others (`slip` in `cards/motion.ts`).
+- A card is put down with its upper edge a little up, because there are fingers
+  under it (`PROPPED`), and a hand that is not at a card keeps its fingertips
+  above the cloth (`FLOOR` in `Arm.ts`).
+- While an arm reaches across, the hand with the cards makes room for it, for
+  what it carries and for the head that comes down with it: out to its own side
+  and back (`ROOM` in `Humanoid.ts`), until the head is up again.
+- Cards dealt at that moment swing out towards the player, around the head
+  (`AROUND` in `cards/motion.ts`).
+- The other hand goes to the chin, to think, only when the body is upright
+  again: before, its way there leads through the fan (`moveHands`).
+
+A tail that hangs on springs (Furbo's, `rig/Dangle.ts`) is still over the table
+when he sits up again after taking cards, and swinging back it would go through
+his sleeve and come out of the waistcoat. So it goes along with a part of that way
+(`ALONG` in `Humanoid.ts`), and `rig/behind.ts` says for each of its joints how far
+to the front it may come. At rest neither does anything. A bone that points straight
+at the player is not held back (`Dangle.keepBack()`): it would jump from one side to
+the other. `furbo/tail.test.ts` looks from the player's place whether the tail ever
+stands out before him.
 
 ### Whose turn it is, in words
 
@@ -733,7 +822,7 @@ side, pitch and length of every sound.
    it murmurs (`null`: it makes no sound at all, and does not speak either).
 4. `director/manner.ts`: how it likes to play its cards.
 5. `director/lines.ts`: its remarks in English and Italian. Without them it
-   says nothing.
+   says nothing. `director/noises.ts`: its laugh, its groan and the like.
 6. Its voice: a description in `scripts/voices/cast.py`, then record and pack it
    in both languages (`scripts/voices/README.md`). Until the packs are there it
    murmurs, and `speech/packs.test.ts` fails.
@@ -757,6 +846,37 @@ soft (`TONE` in the `glow` channel, which only androids use as light); each lock
 then decides on which side of the border it is, so the colours interlock in
 tufts. Nobody else's material or shader changes. The combing is worked out on
 every visit, after the sculpture has come from the cache or the workers.
+
+Over that stands real hair (`furbo/pelt.ts`), which is what makes him fluffy: a
+coarser copy of the furry skin is drawn 14 times at high quality and 10 times at
+medium, each time a little further out and bent the way the hair is combed, and
+each layer keeps the cross-sections of the hairs, looked up in one small 3D
+texture at the place of their root. At the outline, where one would look between
+the layers, thin fins stand up and show the hair from the side. `lengthFor` in
+`furbo.ts` says how long it is where: velvet on the muzzle and round the eyes,
+longer on the brows and inside the ears, long on the cheeks, the chest and the
+tail, none on the lids, the lips, under the cap and on the paws, which have to
+show the cards. Where furry skin has none at all it looks like clay at once. It
+follows bones and faces like the skin, casts no shadow, and its tips stay a
+little behind when he moves.
+
+What it may cost decides how it is made. The outermost layer is drawn first and
+the skin after all of them, so hardly a pixel is painted twice; short hair uses
+fewer layers; the lamps are worked out for the points and not for the pixels.
+High costs about 0.7 ms of a frame on an M4 at 2560x1440, medium 0.4. It grows
+while the figure is still being made (`growPelt`): the hairs from the start, the
+skin of each mesh as soon as the sculptor has it (`finished` in
+`SculptOptions`), when the page would only wait for the workers. With a
+processor slowed 6 times the table is up some 0.2 s later for it. At low
+quality, and when the governor has to take its last step (`hairLevel` in
+`stage/quality.ts`), the hair is hidden and he has the sculpted locks alone,
+exactly as before there was any. No earlier step takes it: those may be on trial
+for some seconds, and a fox who loses his fur in the middle of a match and gets
+it back is worse than a slow one. An opponent made at low quality has none until
+he is made again. For hair on another figure, see `grow` in `HumanoidSpec`. Such
+hair writes into alpha how much of itself is to be drawn (`alphaToCoverage`), so
+whoever needs to know what a figure covers must not ask alpha: the film of the
+portraits takes a hairy one on black and on white.
 
 **An android** is a set of values for `characters/android/`; the heads of
 `android.ts` and `AndroidHead.ts` have the steps, `claude/` is the example. The

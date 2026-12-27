@@ -62,6 +62,8 @@ export interface Flight {
   /** How far the leading edge rises, radians. */
   tilt?: number;
   bend?: number;
+  /** It is put in among others in a hand: first in line with its place, so far above it and before the others (in the card's frame), then down along them. */
+  slip?: { readonly up: number; readonly out: number };
   /** Draws back before it leaves (0..1). */
   windup?: number;
   begin?: () => void;
@@ -93,6 +95,10 @@ export type Step = Flight | Carried;
 
 const UP = new Vector3(0, 1, 0);
 const LONG_AXIS = new Vector3(0, 1, 0);
+/** The part of its flight after which a card that slips in among others is in line with them. */
+const LINED_UP = 0.75;
+/** So far it swings out towards the player on the way, around whoever still bends over the table. */
+const AROUND = 2.5;
 
 const axis = new Vector3();
 const before = new Vector3();
@@ -145,6 +151,10 @@ export class MovingCard {
 
   private readonly from = new Pose();
   private readonly velocity = new Vector3();
+  /** Its place moves too, a hand for instance, and takes along the card that is in it: how fast, and where it was. */
+  private readonly riding = new Vector3();
+  private readonly seat = new Vector3();
+  private seated = false;
   private readonly momentum = new Vector3();
   private readonly offset = new Vector3();
   private readonly offsetVelocity = new Vector3();
@@ -192,6 +202,17 @@ export class MovingCard {
     if (this.busy) return;
     this.place(goal);
     this.keepOffset(goal);
+    // Only what it is faster than the hand carries it past its new place
+    if (this.seated) this.offsetVelocity.sub(this.riding);
+    this.sit(goal, 0);
+  }
+
+  /** It is with its place now; `dt`: since it was the last time. */
+  private sit({ position }: Pose, dt: number): void {
+    if (dt > 0 && this.seated) this.riding.copy(position).sub(this.seat).divideScalar(dt);
+    else if (!this.seated) this.riding.set(0, 0, 0);
+    this.seat.copy(position);
+    this.seated = true;
   }
 
   /** Put the card where it belongs, at once. */
@@ -199,6 +220,7 @@ export class MovingCard {
     for (const step of this.steps.splice(0)) step.land?.();
     this.rewind();
     this.place(this.pose);
+    this.seated = false;
     this.clearOffset();
     this.velocity.set(0, 0, 0);
   }
@@ -213,6 +235,7 @@ export class MovingCard {
   /** Let go of a card that was moved from outside: it keeps its speed. */
   push(velocity: Vector3): void {
     this.velocity.copy(velocity);
+    this.seated = false;
   }
 
   /** Tip the card over a little, or turn it where it lies (y): it rocks back by itself. */
@@ -234,6 +257,7 @@ export class MovingCard {
     let left = dt;
     while (this.steps.length > 0) {
       const step = this.steps[0];
+      this.seated = false;
       const rest = this.perform(step, left);
       if (rest === null) return;
       this.steps.shift();
@@ -249,6 +273,7 @@ export class MovingCard {
       step.land?.();
     }
     this.place(goal);
+    this.sit(goal, left);
     this.applyOffset(goal, left, this.rate);
   }
 
@@ -302,12 +327,19 @@ export class MovingCard {
       pose.copy(goal);
       return time - step.sec;
     }
-    const k = (step.ease ?? glide)(u);
-    const arch = Math.sin(Math.PI * Math.pow(u, 0.9));
+    const k = (step.ease ?? glide)(step.slip ? Math.min(1, u / LINED_UP) : u);
+    /** What only happens on the way there is over by then. */
+    const way = step.slip ? k : u;
+    if (step.slip) {
+      const above = 1 - smooth((u - 0.4) / 0.6);
+      goal.position.add(axis.set(0, step.slip.up * above, step.slip.out * above).applyQuaternion(goal.quaternion));
+    }
+    const arch = Math.sin(Math.PI * Math.pow(way, 0.9));
     const { position, quaternion } = pose;
 
     position.copy(from.position).lerp(goal.position, k);
     position.y += (step.lift ?? 0) * arch;
+    if (step.slip) position.z += AROUND * arch;
     // Keep moving the way the card was moving when it was sent off
     position.addScaledVector(this.momentum, 0.12 * (1 - Math.exp(-time / 0.12)) * (1 - k));
     if (step.windup) {
@@ -328,7 +360,7 @@ export class MovingCard {
     if (step.tilt && this.distance > 0.05) {
       // Nose up until the very end, when the card slaps down flat
       axis.crossVectors(this.heading, UP);
-      const angle = step.tilt * Math.min(1, this.distance / 2) * Math.sin(Math.PI * Math.pow(u, 1.6));
+      const angle = step.tilt * Math.min(1, this.distance / 2) * Math.sin(Math.PI * Math.pow(way, 1.6));
       quaternion.premultiply(turn.setFromAxisAngle(axis, angle));
     }
 
@@ -336,10 +368,10 @@ export class MovingCard {
     // Leaving the hand it keeps that light until it lies down, and the other way round
     pose.held = from.held + (goal.held - from.held) * smooth(goal.held < from.held ? (u - 0.4) / 0.55 : u / 0.6);
     normalA.set(0, 0, 1).applyQuaternion(quaternion);
-    pose.bend = from.bend + (goal.bend - from.bend) * k + (step.bend ?? 0.05) * Math.sin(Math.PI * u) * Math.sign(normalA.y);
+    pose.bend = from.bend + (goal.bend - from.bend) * k + (step.bend ?? 0.05) * Math.sin(Math.PI * way) * Math.sign(normalA.y);
 
     // Never through the table, nor through what lies under the destination
-    const support = 0.012 + (Math.min(goal.position.y, 1) - CARD_T / 2 - 0.012) * k;
+    const support = 0.012 + (step.slip ? 0 : (Math.min(goal.position.y, 1) - CARD_T / 2 - 0.012) * k);
     position.y = Math.max(position.y, support + overhang(quaternion, pose.scale));
     return null;
   }

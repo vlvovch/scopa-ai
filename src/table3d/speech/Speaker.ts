@@ -11,7 +11,7 @@ import type { PersonaId, VenueId } from '../contract';
 import type { Language } from '../director/lines';
 import { PERSONAS, type VoiceSpec } from '../director/personas';
 import { murmur } from '../director/voice';
-import { lipsAt, readLips, type LipTrack } from './lips';
+import { hasVowel, lipsAt, readLips, type LipTrack } from './lips';
 import { readPack, type VoiceClip, type VoicePack } from './pack';
 import { packUrl } from './packUrls';
 import { Room } from './room';
@@ -90,7 +90,7 @@ class Utterance implements Lips {
     this.lost();
   }
 
-  play(buffer: AudioBuffer): void {
+  play(buffer: AudioBuffer, shut: boolean): void {
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.out);
@@ -103,7 +103,7 @@ class Utterance implements Lips {
     this.source = source;
     this.startedAt = this.ctx.currentTime;
     this.seconds = buffer.duration;
-    this.track = readLips(buffer.getChannelData(0), buffer.sampleRate);
+    this.track = readLips(buffer.getChannelData(0), buffer.sampleRate, shut);
   }
 
   now(): { open: number; round: number } | null {
@@ -219,7 +219,7 @@ export class Speaker {
     }
     const line = this.begin(ctx, casting);
     line.watch(unheard);
-    void this.play(ctx, line, clip).catch((error: unknown) => {
+    void this.play(ctx, line, clip, !hasVowel(text)).catch((error: unknown) => {
       // One such clip and this browser will not decode the others either (the app's web view on a Mac has no MP3)
       if (this.pack === pack) this.pack = null;
       console.warn('3D table: a voice cannot be played:', error);
@@ -231,13 +231,13 @@ export class Speaker {
     return { seconds: clip.seconds, lips: line };
   }
 
-  private async play(ctx: AudioContext, line: Utterance, { bytes }: VoiceClip): Promise<void> {
+  private async play(ctx: AudioContext, line: Utterance, { bytes }: VoiceClip, shut: boolean): Promise<void> {
     // A copy: decoding takes the buffer away
     const buffer = await ctx.decodeAudioData(bytes.slice().buffer);
     if (line.over) return;
     // It would be heard when the player comes back
     if (document.hidden) line.stop();
-    else line.play(buffer);
+    else line.play(buffer, shut);
   }
 
   private murmur(ctx: AudioContext, casting: Casting, text: string, manner: VoiceSpec): void {

@@ -35,4 +35,15 @@ describe('slideFrom', () => {
     const taken = { x: 0.1, z: -0.4 };
     expect(slideFrom({ x: 0, z: 0 }, [taken], 1, 0)).not.toBeNull();
   });
+
+  it('keeps out from under the hand that holds the fan', () => {
+    const target = { x: 1.4, z: -0.9 };
+    /** Whether some part of the way is where that hand rests. */
+    const under = (from: Point) => Array.from({ length: 100 }, (_, i) => i / 100)
+      .some((t) => from.x + (target.x - from.x) * t > 0.4 && from.z + (target.z - from.z) * t - CARD_H / 2 < -2.55);
+    for (const vary of [-1, 0, 1]) {
+      expect(under(slideFrom(target, [], 1, vary)!)).toBe(true);
+      expect(under(slideFrom(target, [], 1, vary, true)!)).toBe(false);
+    }
+  });
 });

@@ -13,12 +13,17 @@ const ACROSS = 0.3;
 const LEAST = 0.8;
 const MOST = 3.4;
 const SLACK = 0.04;
+/** The hand that holds the fan rests on the cloth behind this z, to the right of ACROSS. */
+const HAND = -2.55;
 const STEPS = 14;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** `lying`: the cards on the table, drawn at `scale`; `vary`: -1..1, so that it is not always the same spot. Null if there is no free way. */
-export function slideFrom(target: Point, lying: readonly Point[], scale: number, vary: number): Point | null {
+/**
+ * `lying`: the cards on the table, drawn at `scale`; `vary`: -1..1, so that it is not always the same spot; `hand`: another
+ * hand holds the fan, and no card goes under it. Null if there is no free way.
+ */
+export function slideFrom(target: Point, lying: readonly Point[], scale: number, vary: number, hand = false): Point | null {
   const touches = (a: Point, b: Point) => Math.abs(a.x - b.x) < (CARD_W + SLACK) * scale && Math.abs(a.z - b.z) < (CARD_H + SLACK) * scale;
   // What it comes to lie on in the end it may well go over
   const others = lying.filter((card) => !touches(card, target));
@@ -33,7 +38,7 @@ export function slideFrom(target: Point, lying: readonly Point[], scale: number,
       for (let i = 0; i < STEPS && free; i++) {
         at.x = mix(x, target.x, i / STEPS);
         at.z = mix(z, target.z, i / STEPS);
-        free = !others.some((card) => touches(card, at));
+        free = !others.some((card) => touches(card, at)) && !(hand && at.x > ACROSS && at.z - (CARD_H / 2) * scale < HAND);
       }
       if (free) return { x, z };
     }

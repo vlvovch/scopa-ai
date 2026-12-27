@@ -3,6 +3,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EngineOptions } from '../TableEngine';
 
+/** The portraits of the start screen: on their way until this resolves; null: there. */
+let coming: Promise<void> | null = null;
+const askForPortraits = vi.fn();
+vi.mock('./portraits', () => ({ MODEL_SITTERS: ['gemini'], askForPortraits, portraitsComing: () => coming }));
+
 const TableView = () => null;
 const prepareTable = vi.fn<(options: EngineOptions) => Promise<void>>(() => Promise.resolve());
 const dismissTable = vi.fn();
@@ -32,6 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal('document', pageWith());
   fetches = 0;
+  coming = null;
 });
 
 afterEach(() => {
@@ -149,6 +155,64 @@ describe('prepareTable3D', () => {
     vi.resetModules();
     chunk(false);
     await expect((await import('./load')).prepareTable3D(options, going())).resolves.toBeUndefined();
+  });
+});
+
+describe('the portraits of the start screen', () => {
+  const options = { opponent: 'furbo' } as EngineOptions;
+  let arrive = () => {};
+  beforeEach(() => {
+    vi.stubGlobal('navigator', { onLine: true });
+    chunk(true);
+    coming = new Promise((resolve) => (arrive = resolve));
+  });
+  const quiet = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it('come before the files of the table', async () => {
+    const { prepareTable3D, preloadTable3D } = await import('./load');
+    const prepared = prepareTable3D(options, new AbortController().signal);
+    preloadTable3D();
+    await quiet();
+    expect(fetches).toBe(0);
+    arrive();
+    await prepared;
+    expect(prepareTable).toHaveBeenCalledOnce();
+    expect(fetches).toBe(1);
+  });
+
+  it('hold the table up for a moment only, if they do not come', async () => {
+    const { prepareTable3D } = await import('./load');
+    const begun = performance.now();
+    await prepareTable3D(options, new AbortController().signal);
+    expect(performance.now() - begun).toBeLessThan(1000);
+    expect(prepareTable).toHaveBeenCalledOnce();
+  });
+
+  it('do not hold up a match that has begun', async () => {
+    const { preloadTable3D, loadTableView } = await import('./load');
+    preloadTable3D();
+    expect(await loadTableView()).toBe(TableView);
+    arrive();
+    await quiet();
+    expect(fetches).toBe(1);
+  });
+
+  it('end the matter if another choice was made meanwhile', async () => {
+    const { prepareTable3D } = await import('./load');
+    const over = new AbortController();
+    const prepared = prepareTable3D(options, over.signal);
+    over.abort();
+    arrive();
+    await prepared;
+    expect(fetches).toBe(0);
+  });
+
+  it('that are not looked at yet come after the table', async () => {
+    coming = null;
+    const { prepareTable3D } = await import('./load');
+    prepareTable.mockImplementationOnce(() => Promise.resolve(expect(askForPortraits).not.toHaveBeenCalled()));
+    await prepareTable3D(options, new AbortController().signal);
+    expect(askForPortraits).toHaveBeenCalledExactlyOnceWith(['gemini'], 'low');
   });
 });
 

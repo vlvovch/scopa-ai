@@ -15,6 +15,8 @@
   line-height: 1.35;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+  /* Whoever drags from here means a card that is under it: no text turns blue */
+  user-select: none;
   /* Until the engine says where */
   visibility: hidden;
 }

@@ -146,7 +146,10 @@ export class TableEngine {
     this.stage.measure(false);
     this.stage.scene.add(this.effects.object);
     this.effects.sounds = this.sounds;
-    this.stage.onQuality((level) => this.venue?.setQuality(level));
+    this.stage.onQuality((shadows, hair) => {
+      this.venue?.setQuality(shadows);
+      this.character?.setQuality?.(hair);
+    });
     this.stage.onResize(() => this.effects.setViewHeight(this.stage.drawnSize.height));
     this.director = new Director({
       stage: this.stage, effects: this.effects, speaker: this.speaker, player: this.player, say: (line) => this.speech.emit(line),

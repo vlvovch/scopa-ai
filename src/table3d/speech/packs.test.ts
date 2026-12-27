@@ -1,19 +1,25 @@
-// The rendered voices belong to the lines: a line that was changed, added or
-// removed in director/lines.ts needs its voice pack made again.
+// The rendered voices belong to the lines and the sounds: what was changed,
+// added or removed in director/lines.ts or noises.ts needs its voice pack made
+// again.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { LINES } from '../director/lines';
+import type { PersonaId } from '../contract';
+import { LINES, type Language } from '../director/lines';
+import { spellings } from '../director/noises';
 import { readPack, type VoicePack } from './pack';
 
 const PACKS = resolve(__dirname, 'packs');
 const RENDER_AGAIN = 'Render the voice again and pack it: scripts/voices/README.md says how.';
 const MAX_BYTES = 900_000;
-const MAX_BYTES_TOGETHER = 9_000_000;
+const MAX_BYTES_TOGETHER = 9_600_000;
+/** Of a sound without words (s): a line that is due has to wait for its end. */
+const LONGEST_SOUND = 1.5;
 
 const VOICES = Object.entries(LINES).flatMap(([persona, books]) =>
   Object.entries(books).map(([language, book]) => ({
-    persona, language, file: `${persona}.${language}.voice`, texts: new Set(Object.values(book).flat()),
+    persona, language, file: `${persona}.${language}.voice`,
+    texts: new Set([...Object.values(book).flat(), ...spellings(persona as PersonaId, language as Language)]),
   })),
 );
 
@@ -33,11 +39,11 @@ describe.each(VOICES)('$file', ({ persona, language, file, texts }) => {
     expect(open(file)).toMatchObject({ persona, language });
   });
 
-  it('says every line of lines.ts, and none that is no longer there', () => {
+  it('says every line of lines.ts, makes every sound of noises.ts, and none that is no longer there', () => {
     const spoken = new Set(open(file).texts);
     const silent = [...texts].filter((text) => !spoken.has(text));
     const stale = [...spoken].filter((text) => !texts.has(text));
-    expect({ silent, stale }, `${file} does not fit director/lines.ts. ${RENDER_AGAIN}`).toEqual({ silent: [], stale: [] });
+    expect({ silent, stale }, `${file} does not fit director/lines.ts and noises.ts. ${RENDER_AGAIN}`).toEqual({ silent: [], stale: [] });
   });
 
   it('has clips of a sensible length, each an MP3 of its own', () => {
@@ -47,6 +53,12 @@ describe.each(VOICES)('$file', ({ persona, language, file, texts }) => {
       return !clip || !(clip.seconds >= 0.2 && clip.seconds <= 6) || !isMp3(clip.bytes);
     });
     expect(wrong, `not an MP3 of 0.2 to 6 seconds. ${RENDER_AGAIN}`).toEqual([]);
+  });
+
+  it('has no sound without words that holds up a line for long', () => {
+    const pack = open(file);
+    const long = spellings(persona as PersonaId, language as Language).filter((text) => pack.clip(text)!.seconds > LONGEST_SOUND);
+    expect(long, `longer than ${LONGEST_SOUND} s. Take a shorter one: scripts/voices/README.md.`).toEqual([]);
   });
 
   it('is not a placeholder', () => {

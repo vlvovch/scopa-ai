@@ -1,6 +1,7 @@
 // Listening to the voices: an opponent at its table, and everything it can
-// say. A click performs the act and says exactly this line, through the
-// Speaker of the game and with the mouth following it.
+// say, and the sounds it makes with each of the acts they answer. A click
+// performs the act and says exactly this line, through the Speaker of the game
+// and with the mouth following it.
 //
 //   who=furbo|...   lang=it|en   voice=speech|murmur   act=0 (only the voice, no performance)
 //   close (the face, to see the lips)
@@ -13,6 +14,7 @@ import { getAudioContext } from '../../hooks/useSound';
 import { createCharacter } from '../characters';
 import { VENUE_CLOTH, type PersonaId } from '../contract';
 import { LINES, type Language, type LineCue } from '../director/lines';
+import { NOISES } from '../director/noises';
 import { PERSONAS } from '../director/personas';
 import { speechSeconds } from '../director/voice';
 import { OPPONENT_SEAT } from '../space';
@@ -62,6 +64,8 @@ export default async function voices({ stage, params, container, button }: LabCo
   caption.style.cssText = 'position:fixed;top:12px;left:320px;right:12px;margin:0;font:18px sans-serif;color:#fff';
   container.appendChild(caption);
 
+  const sounds = NOISES[who] ?? [];
+
   /** Performs and says one line; resolves with the seconds it takes to say. */
   const say = async (cue: LineCue, text: string): Promise<number> => {
     // A click has just allowed the sound, but a new context needs a moment to start
@@ -73,7 +77,7 @@ export default async function voices({ stage, params, container, button }: LabCo
     }
     const murmured = persona.voice ? speechSeconds(text, persona.voice) : 1;
     const speech = speaker.say(text, () => figure.speak(murmured));
-    figure.speak(speech?.seconds ?? murmured, speech?.lips);
+    figure.speak(speech?.seconds ?? murmured, speech?.lips, sounds.find((sound) => sound.text[language] === text)?.laugh);
     return speech?.seconds ?? murmured;
   };
   Object.assign(window.__lab, { figure, speaker, say });
@@ -106,21 +110,35 @@ export default async function voices({ stage, params, container, button }: LabCo
       }
     })();
   });
+  button('play sounds', () => {
+    const mine = ++run;
+    void (async () => {
+      for (const { text, for: [cue] } of sounds) {
+        if (mine !== run) return;
+        await sleep(Math.max(ACT, await say(cue, text[language])) + PAUSE);
+      }
+    })();
+  });
   button('stop', () => {
     run++;
     speaker.stop();
     figure.setThinking(false);
   });
   heading(panel, pack ? `Voice made by: ${pack.made}` : 'No voice pack: murmured');
+  const choice = (cue: LineCue, text: string, name = text) => {
+    const clip = pack?.clip(text);
+    button(clip ? `${name}  ${clip.seconds.toFixed(1)}` : `${name}  (not recorded)`, () => {
+      run++;
+      void say(cue, text);
+    });
+  };
+  for (const { text, for: cues } of sounds) {
+    heading(panel, text[language]);
+    for (const cue of cues) choice(cue, text[language], cue);
+  }
   for (const [cue, texts] of book) {
     heading(panel, cue);
-    for (const text of texts) {
-      const clip = pack?.clip(text);
-      button(clip ? `${text}  ${clip.seconds.toFixed(1)}` : `${text}  (not recorded)`, () => {
-        run++;
-        void say(cue, text);
-      });
-    }
+    for (const text of texts) choice(cue, text);
   }
 }
 

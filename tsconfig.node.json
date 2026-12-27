@@ -22,6 +22,7 @@
     "scripts/build/webOnlyHtml.ts",
     "scripts/build/testVersionHtml.ts",
     "scripts/build/table3dFiles.ts",
+    "scripts/build/portraitsAhead.ts",
     "scripts/build/gamePageHead.ts",
     "scripts/build/precache.ts"
   ]

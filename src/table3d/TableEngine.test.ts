@@ -13,7 +13,7 @@ import { acquireTableEngine, dismissTable, prepareTable, releaseEngine, type Eng
 const world = vi.hoisted(() => ({
   /** What is being built: name -> let it finish, or fail. */
   building: new Map<string, { done: () => void; fail: () => void }>(),
-  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), start: vi.fn(), stop: vi.fn(), lost: () => {}, tier: null as ((level: string) => void) | null },
+  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), start: vi.fn(), stop: vi.fn(), lost: () => {}, tier: null as ((level: string, hair?: string) => void) | null },
   shown: vi.fn(),
   /** Goes on while the table is being made. */
   meanwhile: () => {},
@@ -21,6 +21,7 @@ const world = vi.hoisted(() => ({
   laid: [] as string[],
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
+  setCharacterQuality: vi.fn(),
   cards: { made: vi.fn(), setSpeed: vi.fn(), setDeck: vi.fn() },
   resize: vi.fn<(width: number, height: number) => void>(),
   startSculpting: vi.fn(),
@@ -53,10 +54,10 @@ vi.mock('./stage/Stage', () => ({
     setParallax = vi.fn();
     nudgeCamera = vi.fn();
     onResize = vi.fn();
-    onQuality = (fn: (level: string) => void) => {
-      world.stage.tier = (level) => {
+    onQuality = (fn: (shadows: string, hair: string) => void) => {
+      world.stage.tier = (level, hair = level) => {
         this.quality = level;
-        fn(level);
+        fn(level, hair);
       };
     };
     onFrame = vi.fn();
@@ -82,6 +83,7 @@ vi.mock('./venues', () => ({
 vi.mock('./characters', () => ({
   createCharacter: (id: string) => built(id, {
     id, object: new Object3D(), setSpeed: vi.fn(), setThinking: vi.fn(), setMood: vi.fn(), react: vi.fn(), speak: vi.fn(), dispose: vi.fn(),
+    setQuality: world.setCharacterQuality,
   }),
 }));
 vi.mock('./characters/sculpt/sculptor', () => ({ startSculpting: world.startSculpting, stopSculpting: world.stopSculpting }));
@@ -247,7 +249,7 @@ describe('TableEngine', () => {
     expect(world.setCloth).not.toHaveBeenCalled();
   });
 
-  it('passes the quality tier on to the place, also one that was being built', async () => {
+  it('passes the quality tier on to the place, also one that was being built, and to the opponent', async () => {
     void engine.configure(options);
     await settle();
     world.stage.tier!('medium');
@@ -255,6 +257,11 @@ describe('TableEngine', () => {
     expect(world.setVenueQuality).toHaveBeenLastCalledWith('medium');
     world.stage.tier!('low');
     expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
+    expect(world.setCharacterQuality).toHaveBeenLastCalledWith('low');
+    // The hair stays longer than the finer shadows
+    world.stage.tier!('low', 'medium');
+    expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
+    expect(world.setCharacterQuality).toHaveBeenLastCalledWith('medium');
   });
 
   it('is ready again only when the next opponent sits there, and says how far it is', async () => {
@@ -665,7 +672,7 @@ describe('TableEngine', () => {
       told.forEach(([, changed]) => (changed as () => void)());
     };
     engine.pokeOpponent();
-    expect(said).toHaveBeenLastCalledWith({ text: expect.any(String), sec: expect.any(Number), heard: false });
+    expect(said).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.any(String), sec: expect.any(Number), heard: false }));
     stop.mockClear();
     world.stage.start.mockClear();
     hide(true);

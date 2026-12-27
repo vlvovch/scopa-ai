@@ -135,6 +135,40 @@ describe('sculpt()', () => {
     }
   }, 20_000);
 
+  it('hands over each mesh as soon as its last part has come, and kept ones too', async () => {
+    const parts = () => [...figure(), { ...figure()[0], name: 'tail' }];
+    const come: string[] = [];
+    const finished = (name: string, geometry: BufferGeometry) => void come.push(`${name} after ${world.made}, ${geometry.getAttribute('position').count}`);
+    const first = await visit();
+    const { head, body } = await first.sculpt(parts(), { skeleton, finished });
+    const [ofHead, ofBody] = [head, body].map((geometry) => geometry.getAttribute('position').count);
+    expect(come).toEqual([`head after 2, ${ofHead}`, `body after 3, ${ofBody}`]);
+    await first.tableIsUp();
+    come.length = 0;
+    await (await visit()).sculpt(parts(), { skeleton, finished });
+    expect(come.sort()).toEqual([`body after 3, ${ofBody}`, `head after 3, ${ofHead}`]);
+  }, 20_000);
+
+  it('is the same whichever worker is done first', async () => {
+    const plain = anatomy(await (await visit()).sculpt(figure(), { skeleton }));
+    const asked: Array<() => void> = [];
+    vi.stubGlobal('Worker', class {
+      onmessage!: (event: unknown) => void;
+      terminate() {}
+      postMessage({ id, job }: { id: number; job: Parameters<typeof runJob>[0] }) {
+        asked.push(() => this.onmessage({ data: { id, result: runAtOnce(runJob(job)) } }));
+        // The last one first
+        if (asked.length === figure().length) asked.reverse().forEach((answer) => answer());
+      }
+    });
+    const come: string[] = [];
+    const made = await (await visit()).sculpt(figure(), { skeleton, finished: (name) => void come.push(name) });
+    vi.unstubAllGlobals();
+    expect(come).toEqual(['head', 'body']);
+    expect(Object.keys(made)).toEqual(['body', 'head']);
+    expect(anatomy(made)).toEqual(plain);
+  }, 20_000);
+
   it('neither keeps nor looks for anything in development', async () => {
     const { sculpt, tableIsUp } = await visit(false);
     await sculpt(figure(), { skeleton });

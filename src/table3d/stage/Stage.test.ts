@@ -112,4 +112,49 @@ describe('Stage', () => {
     await stage.warmUp();
     expect(drawings.filter(({ onePixel }) => !onePixel)).toEqual([{ names: [], lights: 1, onePixel: false }]);
   });
+
+  describe('on auto', () => {
+    let next: (now: number) => void;
+    let shadows: string[];
+    let hair: string[];
+    /** So many seconds on a device that draws `rate` pictures a second; what is told of the tiers meanwhile, without repetitions. */
+    const play = (cores: number, seconds: number, rate: (auto: Stage) => number) => {
+      vi.stubGlobal('navigator', { hardwareConcurrency: cores });
+      vi.stubGlobal('devicePixelRatio', 2.625);
+      vi.stubGlobal('requestAnimationFrame', (fn: typeof next) => {
+        next = fn;
+        return 1;
+      });
+      shadows = [];
+      hair = [];
+      const auto = new Stage();
+      auto.resize(400, 700);
+      auto.onQuality((of, on) => {
+        if (shadows[shadows.length - 1] !== of) shadows.push(of);
+        if (hair[hair.length - 1] !== on) hair.push(on);
+      });
+      auto.measure(true);
+      auto.start();
+      let now = performance.now();
+      for (const end = now + seconds * 1000; now < end;) next(now += 1000 / rate(auto));
+      auto.dispose();
+    };
+
+    it('leaves the opponent his fur while it tries what a phone that shows 30 pictures a second can do without', () => {
+      play(6, 120, () => 30);
+      expect(shadows).toEqual(['medium', 'low', 'medium']);
+      expect(hair).toEqual(['medium']);
+      play(8, 120, () => 30);
+      expect(shadows).toEqual(['high', 'low', 'high']);
+      expect(hair).toEqual(['high', 'medium', 'high']);
+    });
+
+    it('takes it, once, on a device that is slow even with fewer pixels', () => {
+      const slow = ({ drawnSize: { width, height }, savings }: Stage) => (savings.extras ? 20e6 : 16e6) / (width * height);
+      play(6, 120, slow);
+      expect(hair).toEqual(['medium', 'low']);
+      play(8, 120, slow);
+      expect(hair).toEqual(['high', 'medium', 'low']);
+    });
+  });
 });

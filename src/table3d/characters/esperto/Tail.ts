@@ -26,6 +26,7 @@ import { tailRadius } from './tubes';
 /** Radians the last stretch curls. */
 const CURL: Record<FingerPoseName, number> = {
   flat: 0.15, open: 0.4, point: 0.05, relaxed: 1.5, fan: 1, claw: 2, purse: 2.4, pinch: 2.6, push: 0.4, ring: 3.6, fist: 4.4, thumbUp: 0.3, clasp: 0.15,
+  hold: 2.6, fanLoose: 1,
 };
 
 /** Distances from the tip of the places that shape the end, and how the curl is shared out between them. */

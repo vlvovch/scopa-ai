@@ -9,6 +9,7 @@ import path from 'node:path'
 import { stripWebOnlyBlocks } from './scripts/build/webOnlyHtml'
 import { testVersionHtml } from './scripts/build/testVersionHtml'
 import { table3dFiles } from './scripts/build/table3dFiles'
+import { withPortraitsAhead } from './scripts/build/portraitsAhead'
 import { withGameHead } from './scripts/build/gamePageHead'
 import { precachedAssets } from './scripts/build/precache'
 
@@ -258,6 +259,27 @@ function listTable3dFiles(native: boolean) {
 }
 
 /**
+ * Vite plugin: a page that is going to show the opponents' portraits asks for
+ * them itself, before the app is there (scripts/build/portraitsAhead.ts). The
+ * packaged app has them at hand.
+ */
+function askForPortraits(native: boolean, opensWith: string | undefined) {
+  let base = '/'
+  return {
+    name: 'briscola-scopa:ask-for-portraits',
+    configResolved(config: { base: string }) {
+      base = config.base
+    },
+    transformIndexHtml: {
+      order: 'post' as const,
+      handler(html: string, { bundle }: IndexHtmlTransformContext) {
+        return native || !bundle ? html : withPortraitsAhead(html, Object.keys(bundle), base, opensWith)
+      },
+    },
+  }
+}
+
+/**
  * Names of the lazy chunks and workers. Those only the 3D table needs get a
  * prefix, by which injectSwPrecache knows them. The hash is also what tells
  * whether a stored sculpture is still good (src/table3d/characters/sculpt/keep.ts).
@@ -290,7 +312,7 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), stripWebOnlyHtml(native), listTable3dFiles(native), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), testVersion(folder)],
+  plugins: [react(), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), testVersion(folder)],
   base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {

@@ -6,7 +6,8 @@ import type { Character, Lips } from '../characters/Character';
 import type { Stage } from '../stage/Stage';
 import { Director, type SpeechLine } from './Director';
 import { diffSnapshots } from './events';
-import { LINES } from './lines';
+import { LINES, type LineCue } from './lines';
+import { NOISES, spellings } from './noises';
 import { PERSONAS } from './personas';
 import { speechSeconds } from './voice';
 
@@ -117,6 +118,8 @@ describe('Director', () => {
   // -- while it thinks itself ---------------------------------------------------
 
   const itsTurn: TableSnapshot = { ...base, turn: 'cpu', canAct: false };
+  /** What Furbo may have for a cue, in words or without. */
+  const heardFor = (cue: LineCue) => [...LINES.furbo!.en[cue]!, ...NOISES.furbo!.filter((noise) => noise.for.includes(cue)).map(({ text }) => text.en)];
   /** One of its turns, `seconds` of thinking long; the lines said in it. */
   const ponder = (seconds: number) => {
     said.length = 0;
@@ -135,10 +138,11 @@ describe('Director', () => {
     expect(turns.some((lines, i) => lines.length > 0 && turns[i + 1]?.length > 0)).toBe(false);
     expect(Math.max(...turns.map((lines) => lines.length))).toBe(2);
     expect(turns.filter((lines) => lines.length).length).toBeLessThan(15);
-    const spoken = turns.flat();
+    const spoken = turns.flat().filter((text) => !spellings('claude', 'en').includes(text));
     expect(LINES.claude!.en.thinking).toEqual(expect.arrayContaining(spoken));
-    // An hour of it, and no line more than three times
-    expect(new Set(spoken).size).toBe(LINES.claude!.en.thinking!.length);
+    // Mostly it hums, but in an hour of it there is a word or two
+    expect(spoken.length).toBeGreaterThan(0);
+    expect(spoken.length).toBeLessThan(turns.flat().length / 2);
     for (const text of spoken) expect(spoken.filter((one) => one === text).length).toBeLessThanOrEqual(3);
   });
 
@@ -177,10 +181,10 @@ describe('Director', () => {
     director.poke();
     run(1);
     expect(lines()).toHaveLength(1);
-    expect(LINES.furbo!.en.poked).toContain(lines()[0].text);
+    expect(heardFor('poked')).toContain(lines()[0].text);
     run(9);
     expect(lines()).toHaveLength(2);
-    expect(LINES.furbo!.en.thinking).toContain(lines()[1].text);
+    expect(heardFor('thinking')).toContain(lines()[1].text);
   });
 
   // -- how often ----------------------------------------------------------------
@@ -218,12 +222,16 @@ describe('Director', () => {
       run(2);
     }
     expect(count('poked')).toBe(10);
-    expect(new Set(lines().map(({ text }) => text)).size).toBe(2);
-    expect(lines()).toHaveLength(2);
+    const inWords = lines().filter(({ wordless }) => !wordless).map(({ text }) => text);
+    expect(new Set(inWords).size).toBe(inWords.length);
+    expect(LINES.furbo!.en.poked).toEqual(expect.arrayContaining(inWords));
+    // The act has to do most of the time
+    expect(lines().length).toBeLessThan(8);
     run(120);
+    const before = lines().length;
     director.poke();
     run(0.5);
-    expect(lines().slice(2).map(({ text }) => LINES.furbo!.en.poked!.includes(text))).toEqual([true]);
+    expect(lines()).toHaveLength(before + 1);
   });
 
   it('spares a viewer who prefers less motion what flies about, but not the sound of it', () => {
@@ -276,7 +284,7 @@ describe('Director', () => {
     run(0.5);
     const [line] = lines();
     expect(speaker.say).toHaveBeenCalledExactlyOnceWith(line.text, expect.any(Function));
-    expect(cast.character.speak).toHaveBeenCalledExactlyOnceWith(3, lips);
+    expect(cast.character.speak).toHaveBeenCalledExactlyOnceWith(3, lips, false);
     expect(line.sec).toBeGreaterThanOrEqual(3.4);
     run(2.7);
     expect(last(said)).toBe(line);
@@ -289,12 +297,12 @@ describe('Director', () => {
     withVoice(null);
     see([{ type: 'scopa', seat: 'human' }]);
     run(0.5);
-    expect(cast.character.speak).toHaveBeenLastCalledWith(murmuring(lines()[0].text), undefined);
+    expect(cast.character.speak).toHaveBeenLastCalledWith(murmuring(lines()[0].text), undefined, false);
 
     const { fail, lips } = withVoice(3);
     see([{ type: 'scopa', seat: 'human' }]);
     run(0.5);
-    expect(cast.character.speak).toHaveBeenLastCalledWith(3, lips);
+    expect(cast.character.speak).toHaveBeenLastCalledWith(3, lips, false);
     fail();
     expect(cast.character.speak).toHaveBeenLastCalledWith(murmuring(lines()[0].text));
   });
@@ -314,12 +322,116 @@ describe('Director', () => {
     see([{ type: 'scopa', seat: 'human' }]);
     run(1);
     expect(lines()).toHaveLength(2);
-    // Cut off, or over sooner than expected: now the small one is said as well
+    // Cut off, or over sooner than expected: now the lesser one is said as well
     end();
     run(2);
-    see([{ type: 'capture', seat: 'human', cards: [], value: 1 }]);
+    see([{ type: 'setteBello', seat: 'human' }]);
     run(1);
     expect(lines()).toHaveLength(3);
+  });
+
+  // -- sounds without words -----------------------------------------------------
+
+  /** What was heard, or would have been: sounds only. */
+  const sounds = () => lines().filter(({ wordless }) => wordless);
+  const capture = (seat: Seat, value = 0) => see([{ type: 'capture', seat, cards: [], value }], itsTurn);
+  /** Every sound that may come does, and never a line in its place. */
+  const onlySounds = () => vi.spyOn(Math, 'random').mockReturnValue(0.2);
+
+  it('laughs or groans instead of a remark, with the whole body for a laugh', () => {
+    onlySounds();
+    const { speaker, lips } = withVoice(1);
+    capture('cpu', 1);
+    run(1);
+    const [laugh] = lines();
+    expect(laugh).toMatchObject({ wordless: true, heard: true });
+    expect(spellings('furbo', 'en')).toContain(laugh.text);
+    expect(speaker.say).toHaveBeenCalledExactlyOnceWith(laugh.text, expect.any(Function));
+    expect(cast.character.speak).toHaveBeenCalledExactlyOnceWith(1, lips, NOISES.furbo!.find(({ text }) => text.en === laugh.text)!.laugh ?? false);
+  });
+
+  it('makes no sound over a line, nor soon after one, nor over another sound', () => {
+    onlySounds();
+    const { end } = withVoice(3);
+    see([{ type: 'scopa', seat: 'cpu' }], itsTurn);
+    run(4);
+    end();
+    capture('human', 1);
+    run(4);
+    expect(sounds()).toHaveLength(0);
+    run(20);
+    capture('human', 1);
+    run(1);
+    expect(sounds()).toHaveLength(1);
+    // Poked in the middle of it
+    director.poke();
+    run(1);
+    expect(sounds()).toHaveLength(1);
+  });
+
+  it('finishes its laugh before it says something', () => {
+    onlySounds();
+    const { speaker, end } = withVoice(1.2);
+    capture('cpu', 1);
+    run(1);
+    expect(sounds()).toHaveLength(1);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(last(cast.reactions)).toBe('oppScopa');
+    expect(speaker.say).toHaveBeenCalledOnce();
+    end();
+    run(1);
+    expect(LINES.furbo!.en.oppScopa).toContain(last(lines())!.text);
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('never makes a sound at a player who is thinking, but answers a poke', () => {
+    onlySounds();
+    see([{ type: 'turn', seat: 'human' }]);
+    run(300);
+    expect(sounds()).toHaveLength(0);
+    run(20);
+    director.poke();
+    run(1);
+    expect(sounds()).toHaveLength(1);
+  });
+
+  it.each(['cpu', 'human'] as const)('neither laughs nor groans at a trick worth nothing (%s)', (seat) => {
+    onlySounds();
+    const heard = [0, 4].map((points) => {
+      begin();
+      see([{ type: 'trickWon', seat, points, cards: [] }], itsTurn);
+      run(2);
+      expect(cast.reactions).toEqual([seat === 'cpu' ? 'capture' : 'oppCapture']);
+      return sounds().length;
+    });
+    expect(heard).toEqual([0, 1]);
+  });
+
+  it('lets a small thing pass in silence rather than say a sentence about it, but answers a poke', () => {
+    onlySounds();
+    for (let i = 0; i < 3; i++) {
+      capture('human', 1);
+      run(4);
+    }
+    expect(cast.reactions).toHaveLength(3);
+    expect(sounds()).toHaveLength(1);
+    expect(lines()).toHaveLength(1);
+    // Too soon for another sound
+    director.poke();
+    run(1);
+    expect(LINES.furbo!.en.poked).toContain(last(lines())!.text);
+  });
+
+  it('keeps its words for the great moments', () => {
+    onlySounds();
+    const great: TableEvent[] = [{ type: 'scopa', seat: 'cpu' }, { type: 'scopa', seat: 'human' }, { type: 'setteBello', seat: 'cpu' }, { type: 'roundEnd', winner: 'cpu' }, { type: 'matchEnd', winner: 'human' }];
+    for (const event of great) {
+      see([event], itsTurn);
+      run(30);
+    }
+    expect(lines()).toHaveLength(great.length);
+    expect(sounds()).toHaveLength(0);
   });
 
   it('says nothing aloud without sound, and stops for good when it is told to', () => {
@@ -745,6 +857,25 @@ describe('Director', () => {
     run(1);
     expect(last(cast.reactions)).toBe('gloat');
     expect(last(moods())).not.toBe('worried');
+  });
+
+  it('laughs at a player who missed the chance, not at one who took something else', () => {
+    onlySounds();
+    const laughs = [undefined, 'cups-3'].map((taken) => {
+      begin();
+      const { move } = game({ table: cards('cups-3') });
+      move('cpu', 'cups-4');
+      // They hold a card for long
+      director.attention = new Vector3();
+      run(20);
+      director.attention = null;
+      said.length = 0;
+      move('human', taken ? 'clubs-3' : 'clubs-9', taken);
+      run(1);
+      expect(last(cast.reactions)).toBe('gloat');
+      return sounds().length;
+    });
+    expect(laughs).toEqual([1, 0]);
   });
 
   it('is relieved only if it was seen to tremble', () => {

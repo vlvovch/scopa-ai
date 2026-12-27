@@ -692,6 +692,24 @@ export function fanPose(slot: number, count: number, out = {} as HeldPose): Held
   return out;
 }
 
+/** One that is drawn, and those behind it, stand off by so much from those before it: they give way to their owner's side, for on the other lie the fingers. */
+export const PARTED = 0.08;
+const drawnFrom = {} as HeldPose;
+
+/**
+ * A card that stays in the fan while its neighbour from `slot` of `count` is
+ * drawn: `index` is its place afterwards, `closed` 0..1 how far the fan has
+ * closed again, `parted` 0..1 how far it makes room.
+ */
+export function openedFanPose(index: number, slot: number, count: number, closed: number, parted: number, out = {} as HeldPose): HeldPose {
+  const before = index < slot;
+  const old = fanPose(before ? index : index + 1, count, drawnFrom);
+  fanPose(index, count - 1, out);
+  for (const key of ['x', 'y', 'z', 'roll'] as const) out[key] = old[key] + (out[key] - old[key]) * closed;
+  if (before) out.z -= 2 * PARTED * parted;
+  return out;
+}
+
 /** Where the opponent's cards float when there is nobody to hold them. */
 export const LONELY_FAN = {
   x: OPPONENT_SEAT.x,

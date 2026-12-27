@@ -95,9 +95,10 @@ function fakeContext() {
 
 const furbo: Casting = { persona: 'furbo', language: 'en', venue: 'osteria', voice: 'speech' };
 const LINE = 'Such a line.';
-/** Everybody has the same two lines; the sound of them is their name. */
+const HUM = 'Hmm…';
+/** Everybody has the same lines; the sound of them is their name. */
 const packOf = (persona: string, language: 'en' | 'it') =>
-  writePack({ persona, language, made: 'a test' }, ['Before.', LINE].map((text) => ({ text, mp3: new TextEncoder().encode(`${persona}.${language}`), seconds: 1 })));
+  writePack({ persona, language, made: 'a test' }, ['Before.', LINE, HUM].map((text) => ({ text, mp3: new TextEncoder().encode(`${persona}.${language}`), seconds: 1 })));
 
 describe('Speaker', () => {
   let ctx: ReturnType<typeof fakeContext>;
@@ -183,6 +184,16 @@ describe('Speaker', () => {
     expect(mouthAt(0.99)).toEqual({ open: 0, round: 0 });
     expect(mouthAt(1.01)).toBeNull();
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps the mouth nearly shut for a hum', async () => {
+    speaker.cast(furbo);
+    await speaker.ready;
+    const { lips } = speaker.say(HUM, unheard)!;
+    await settled();
+    ctx.runTo(10.25);
+    expect(lips.now()!.open).toBeGreaterThan(0);
+    expect(lips.now()!.open).toBeLessThan(0.25);
   });
 
   it('moves the mouth to the last word that is heard, however late the loudspeaker is', async () => {

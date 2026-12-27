@@ -391,20 +391,22 @@ def loudness(audio) -> float:
     return float(10 * np.log10(power[power > power.max() * 0.03].mean() + 1e-12))
 
 
-def finish(audio, persona, mood):
-    """The character's own colour, the same loudness for all, and no peaks."""
-    def through(chain, data):
-        raw = subprocess.run(
-            ["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-filter_complex", chain,
-             "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-"],
-            input=data.astype(np.float32).tobytes(), capture_output=True, check=True).stdout
-        return np.frombuffer(raw, np.float32)
+def through(chain, audio):
+    """What an ffmpeg filter makes of it."""
+    raw = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-i", "-", "-filter_complex", chain,
+         "-f", "f32le", "-ar", str(RATE), "-ac", "1", "-"],
+        input=audio.astype(np.float32).tobytes(), capture_output=True, check=True).stdout
+    return np.frombuffer(raw, np.float32)
 
+
+def finish(audio, persona, louder=0.0):
+    """The character's own colour, the same loudness for all (`louder`: dB more than that), and no peaks."""
     audio = trim(audio)
     if cast.COLOUR.get(persona):
         audio = through(cast.COLOUR[persona], np.pad(audio / np.abs(audio).max() * 0.7, (0, int(0.12 * RATE))))
         audio = trim(audio, below=44, after=0.12)
-    audio = audio * 10 ** ((-20 + cast.LOUDER.get(mood, 0) - loudness(audio)) / 20)
+    audio = audio * 10 ** ((-20 + louder - loudness(audio)) / 20)
     return through("alimiter=limit=0.84:attack=2:release=40:level=false:latency=true", audio)
 
 
@@ -416,7 +418,7 @@ def master(work, who):
         clips = folders.setdefault(folder, [])
         audio, _ = sf.read(path, dtype="float32")
         name = f"{len(clips):03}.wav"
-        sf.write(folder / name, finish(audio, line["persona"], cast.mood_of(line["persona"], line["cue"])), RATE, subtype="PCM_16")
+        sf.write(folder / name, finish(audio, line["persona"], cast.LOUDER.get(cast.mood_of(line["persona"], line["cue"]), 0)), RATE, subtype="PCM_16")
         clips.append({"file": name, "text": line["text"]})
     for folder, clips in folders.items():
         (folder / "index.json").write_text(json.dumps({"made": "Qwen3-TTS 1.7B", "clips": clips}, indent=1, ensure_ascii=False))

@@ -19,8 +19,8 @@
 // playing cards < talking) -> springs -> spine and head -> eyes -> hands and
 // arms -> things that trail. Everything is worked out in seat space.
 
-import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type MeshStandardMaterial, type SkinnedMesh } from 'three';
-import type { Act, Mood, PersonaId } from '../../contract';
+import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type BufferGeometry, type MeshStandardMaterial, type SkinnedMesh } from 'three';
+import type { Act, Mood, PersonaId, QualityLevel } from '../../contract';
 import { CHARACTER } from '../../space';
 import { QUALITY } from '../../stage/quality';
 import type { Character, CharacterOptions, CollectPlan, Lips, PlayCardPlan } from '../Character';
@@ -32,6 +32,7 @@ import { noise3 } from '../sculpt/noise';
 import { prepareSurfaceTextures } from '../sculpt/textures';
 import type { Vec3 } from '../sculpt/sdf';
 import { Arm } from './Arm';
+import { behind, type Limb } from './behind';
 import { armPlan, bodyBones, handRotation, type BodyPlan } from './body';
 import { CardPlay, smooth, type HandPoints } from './CardPlay';
 import { CardTake } from './CardTake';
@@ -75,6 +76,8 @@ export interface DangleSpec {
   tip: Vec3;
   frequency: number;
   damping: number;
+  /** 0..1: how much of its trailing shows; default all. */
+  amount?: number;
 }
 
 export interface TailSpec {
@@ -82,6 +85,8 @@ export interface TailSpec {
   bones: string[];
   /** Degrees each bone swings at full liveliness. */
   swing: number;
+  /** How thick it is at the end of each bone, hair and all. */
+  thick: number[];
 }
 
 export interface HumanoidSpec {
@@ -108,20 +113,48 @@ export interface HumanoidSpec {
   moods?: Partial<Record<Mood, ChannelValues>>;
   /** Adds what is not sculpted; the returned function disposes it. */
   build?(figure: Humanoid): (() => void) | void;
+  /** Hair over the sculpture, but for the lowest quality. It is begun while the sculpture is still being made. */
+  grow?(skeleton: RigSkeleton, quality: QualityLevel): GrowingFur;
   /** After the figure is posed; figure.value(channel) reads a channel. */
   frame?(figure: Humanoid, dt: number, time: number): void;
+}
+
+/** Hair in the making. */
+export interface GrowingFur {
+  /** A mesh of the figure has been sculpted. */
+  skin(name: string, geometry: BufferGeometry): void;
+  /** Resolves when it is on the figure's meshes. */
+  worn(meshes: Record<string, SkinnedMesh>): Promise<Fur>;
+}
+
+/** Hair that is drawn over the sculpture, more or less of it. */
+export interface Fur {
+  update(dt: number): void;
+  setQuality(level: QualityLevel): void;
+  dispose(): void;
 }
 
 type Triple = [number, number, number];
 
 /** How the hand with the cards offers them to the other one: moved so far (out, up, forward), the tops tipped forward by so many degrees. */
-const OFFER = { at: [0.05, -0.15, 0.38], tip: 11 } as const;
+const OFFER = { at: [-0.5, -0.1, 0.1], tip: 5 } as const;
+/** Further than this the arm does not get up to the fan (as a part of its length): the cards come to meet it. */
+const REACH = 1.02;
+/** Nor does it have to go further across than this, or it would lie before the face. */
+const ACROSS = -0.2;
+/** The hand with the cards makes room for the arm that reaches across, for what it carries, and for the head above them. */
+const ROOM = [2, 0.9, -1];
+
+/** How far the trunk reaches back from its middle, for the tail behind it. */
+const TRUNK = 0.7;
 
 /** The arm that takes cards goes over what lies on the table. */
 const TAKING: HandPose = { ...HANDS.table, elbow: 0.35 };
 
 /** Seconds in which it sits up again after a reach, and the hand comes home. */
 const HOMEWARD = 0.5;
+/** The tail goes along with so much of the body's way over the table and back, and trails behind the rest: all of it is as far as the tail is long. */
+const ALONG = 0.6;
 
 const DEG = Math.PI / 180;
 const RIGHT = new Vector3(1, 0, 0);
@@ -137,6 +170,9 @@ const q3 = new Quaternion();
 const v1 = new Vector3();
 const v2 = new Vector3();
 const euler = new Euler(0, 0, 0, 'YXZ');
+const hipsNow = new Matrix4();
+const hipsWay = new Matrix4();
+const ONE = new Vector3(1, 1, 1);
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -168,9 +204,11 @@ export class Humanoid implements Character {
   readonly fanAnchor = new Object3D();
   readonly pinchAnchor = new Object3D();
   readonly headAnchor = new Object3D();
+  readonly holdsFan = true;
   readonly material: MeshStandardMaterial;
   readonly meshes: Record<string, SkinnedMesh> = {};
   readonly eyes: Eyes | null;
+  fur: Fur | null = null;
   /** Everything the figure does, in seconds of its own clock. */
   clock = 0;
 
@@ -193,7 +231,11 @@ export class Humanoid implements Character {
   private readonly spine: { hips: RigBone; spine: RigBone; chest: RigBone; neck: RigBone; head: RigBone; jaw: RigBone | null };
   private readonly dangles: { dangle: Dangle; ear: -1 | 0 | 1 }[];
   /** The tail's bones from the root outwards, those that trail with their dangle. */
-  private readonly tail: { bone: RigBone; dangle: Dangle | null }[];
+  private readonly tail: { bone: RigBone; dangle: Dangle | null; thick: number }[];
+  /** What the tail stays behind. */
+  private readonly before: Limb[];
+  /** The hips one frame ago, inverted. */
+  private readonly hipsWere = new Matrix4();
   private tailPhase = 0;
   private readonly morphs: { mesh: SkinnedMesh; index: number; channel: number }[] = [];
   private readonly undo: (() => void) | void;
@@ -209,13 +251,14 @@ export class Humanoid implements Character {
   private readonly headCentre = new Vector3();
   private readonly headRest: Vector3;
   private readonly jitter = { free: new Vector3(), hold: new Vector3(), wave: 0, waveHold: 0 };
+  private readonly offer = new Vector3();
   private readonly fanRestPosition = new Vector3();
   private readonly fanRestRotation = new Quaternion();
   private readonly fanInHand = new Vector3();
   private readonly fanInHandRotation = new Quaternion();
-  private readonly holdHand: { at: Triple; fingers: Vec3; palm: Vec3; shape: 'fan'; touch: 'wrist' };
+  private readonly holdHand: { at: Triple; fingers: Vec3; palm: Vec3; shape: 'fan' | 'fanLoose'; touch: 'wrist' };
   /** holdHand, moved about by the pose. */
-  private readonly fanTarget: { at: Triple; fingers: Triple; palm: Triple; shape: 'fan'; touch: 'wrist' };
+  private readonly fanTarget: { at: Triple; fingers: Triple; palm: Triple; shape: 'fan' | 'fanLoose'; touch: 'wrist' };
   private readonly fanPosition = new Vector3();
   private readonly fanRotation = new Quaternion();
   private readonly fan = { position: this.fanPosition, rotation: this.fanRotation };
@@ -261,9 +304,12 @@ export class Humanoid implements Character {
     this.hold = new Arm(skeleton, plan, 'L');
     this.free = new Arm(skeleton, plan, 'R');
     const arm = armPlan(plan, 'R');
-    const fingertips = indexTip(plan.hand, fingerPose(plan.hand, 'flat'));
+    const under = (pose: 'flat' | 'clasp') => {
+      const { y, z } = indexTip(plan.hand, fingerPose(plan.hand, pose));
+      return new Vector3(0, y - 0.08, z + plan.hand.fingers[0].radii[1]);
+    };
     this.take = new CardTake(
-      { pinch: this.free.pinch, flat: new Vector3(0, fingertips.y - 0.08, fingertips.z + plan.hand.fingers[0].radii[1]) },
+      { pinch: this.free.pinch, flat: under('flat'), clasp: under('clasp') },
       arm.shoulder, arm.upperLength + arm.foreLength, this.object.position,
     );
     this.play = new CardPlay({ shoulder: arm.shoulder, arm: arm.upperLength + arm.foreLength });
@@ -274,20 +320,23 @@ export class Humanoid implements Character {
       jaw: spec.jaw ? skeleton.get('jaw') : null,
     };
     const trailing = new Map((spec.dangles ?? []).map((d) =>
-      [d.bone, new Dangle(skeleton.get(d.bone), new Vector3(...d.tip), d.frequency, d.damping)]));
+      [d.bone, new Dangle(skeleton.get(d.bone), new Vector3(...d.tip), d.frequency, d.damping, d.amount)]));
     const tail = spec.tail?.bones ?? [];
-    this.tail = tail.map((name) => ({ bone: skeleton.get(name), dangle: trailing.get(name) ?? null }));
+    this.tail = tail.map((name, i) => ({ bone: skeleton.get(name), dangle: trailing.get(name) ?? null, thick: spec.tail!.thick[i] }));
+    const limb = (from: string, to: string, r: number): Limb => ({ from: skeleton.get(from), to: skeleton.get(to), r });
+    this.before = [limb('hips', 'neck', TRUNK), ...(['L', 'R'] as const).flatMap((side) => [
+      limb(`upper${side}`, `fore${side}`, plan.armRadius), limb(`fore${side}`, `hand${side}`, plan.armRadius * 0.8),
+    ])];
     this.dangles = [...trailing].filter(([name]) => !tail.includes(name))
       .map(([name, dangle]) => ({ dangle, ear: name === 'earL' ? 1 : name === 'earR' ? -1 : 0 }));
 
     // The fan leans back towards its owner's eyes and turns a little to the middle
     this.fanRestPosition.set(CHARACTER.fan.x, CHARACTER.fan.y, CHARACTER.fan.z);
     this.fanRestRotation.setFromEuler(euler.set(0.16, 0.2, 0));
-    const fingers: Vec3 = [-0.62, 0.74, 0.1], palm: Vec3 = [0.12, 0.05, -1];
+    const fingers: Vec3 = [-0.69, 0.69, 0.23], palm: Vec3 = [-0.12, 0.16, -0.98];
     handRotation(v1.set(...fingers), v2.set(...palm), q1);
-    // The cards stand between the thumb and the fingers, a little above their lower edge
-    v1.set(-0.02, 0.4, plan.hand.palm[2] + 0.1).applyQuaternion(q1);
-    v2.set(0, 0.28, 0).applyQuaternion(this.fanRestRotation).add(this.fanRestPosition).sub(v1);
+    // The cards stand on the roots of the fingers: the wrist is below their edge and before it, or the arm would go through them
+    v2.set(0.18, -0.28, 0.23).applyQuaternion(this.fanRestRotation).add(this.fanRestPosition);
     this.holdHand = { at: v2.toArray(), fingers, palm, shape: 'fan', touch: 'wrist' };
     this.fanTarget = { ...this.holdHand, at: [0, 0, 0], fingers: [...fingers], palm: [...palm] };
     q2.copy(q1).invert();
@@ -317,6 +366,10 @@ export class Humanoid implements Character {
 
   setSpeed(speed: number): void {
     this.speed = speed;
+  }
+
+  setQuality(level: QualityLevel): void {
+    this.fur?.setQuality(level);
   }
 
   setHandCount(count: number): void {
@@ -377,6 +430,19 @@ export class Humanoid implements Character {
     const count = Math.max(1, plan.slot + 1, justLeft ? this.countBefore : this.count);
     this.take.cancel();
     this.play.start(plan, this.toSeat(plan.target, v1), v2.set(-0.85, 1.6, 2.15), count, -this.spec.plan.shoulder[0]);
+    this.offerCards();
+  }
+
+  /** How far the hand with the cards comes to meet the other one. */
+  private offerCards(): void {
+    const { shoulder, upperLength, foreLength } = armPlan(this.spec.plan, 'R');
+    const offered = { position: v1.fromArray(OFFER.at).add(this.fanRestPosition), rotation: this.fanRestRotation };
+    const wrist = this.play.grasp(offered, this.touching, v2), over = Math.max(0, wrist.x - ACROSS);
+    wrist.x -= over;
+    const { x, y, z } = wrist.sub(shoulder);
+    const far = Math.hypot(x, z), least = Math.sqrt(Math.max(0, ((upperLength + foreLength) * REACH) ** 2 - y * y));
+    const nearer = Math.max(0, 1 - least / far);
+    this.offer.set(OFFER.at[0] - over - x * nearer, OFFER.at[1], OFFER.at[2] - z * nearer);
   }
 
   collect(plan: CollectPlan): void {
@@ -384,8 +450,8 @@ export class Humanoid implements Character {
     this.take.begin(plan, this.free.position.value, this.free.rotation.value);
   }
 
-  speak(sec: number, lips?: Lips): void {
-    this.talk.begin(sec, lips);
+  speak(sec: number, lips?: Lips, laughing?: boolean): void {
+    this.talk.begin(sec, lips, laughing);
   }
 
   private toSeat(world: Vector3, out: Vector3): Vector3 {
@@ -426,6 +492,7 @@ export class Humanoid implements Character {
     this.moveTrailing(dt);
     this.placeAnchors();
     this.spec.frame?.(this, dt, this.clock);
+    this.fur?.update(dt);
   }
 
   /** Stacks the layers into one pose and hands it to the springs. */
@@ -493,6 +560,7 @@ export class Humanoid implements Character {
       swingEase[i] += (pose.swingAmount[i] - swingEase[i]) * k;
       swung[i] = Math.abs(swingEase[i]) > 1e-4 ? swingEase[i] * Math.sin(this.clock * pose.swingRate[i] * 2 * Math.PI) : 0;
     }
+    this.talk.shake(swung);
   }
 
   private glance(): Glance | null {
@@ -599,6 +667,11 @@ export class Humanoid implements Character {
 
     // The hand with the cards
     let holdPose = this.restingHand(true);
+    // Out of the way of the arm that reaches across, until that is back on its own side and the head up again
+    const back = Math.max(
+      smooth((this.free.position.value.x + 0.7) / 1.4), smooth(this.stooping * 1.3 - 0.3), smooth((this.headCentre.x - 0.5) / 0.7),
+    );
+    this.crossing = Math.max(take.crossing, play.state.crossing, Math.min(this.crossing, back));
     if (holding) {
       const [x, y, z] = pose.fan;
       const at = this.holdHand.at;
@@ -606,15 +679,12 @@ export class Humanoid implements Character {
       this.fanTarget.at[0] = at[0] + x * energy;
       this.fanTarget.at[1] = at[1] + y * energy + Math.sin(t * 1.55 + 0.6) * 0.014;
       this.fanTarget.at[2] = at[2] + z * energy;
-      // Out of the way of the arm that reaches across, until that is back on its own side and the head up again
-      const back = Math.max(smooth((this.free.position.value.x + 0.7) / 1.4), smooth(this.stooping * 1.3 - 0.3));
-      this.crossing = Math.max(take.crossing, play.state.crossing, Math.min(this.crossing, back));
-      this.fanTarget.at[0] += 0.85 * this.crossing + 0.75 * Math.max(0, this.risen.x);
-      this.fanTarget.at[1] += 1.1 * this.crossing;
-      this.fanTarget.at[2] += 0.4 * this.crossing;
+      for (let i = 0; i < 3; i++) this.fanTarget.at[i] += ROOM[i] * this.crossing;
+      this.fanTarget.at[0] += 0.75 * Math.max(0, this.risen.x);
       // A card is held out to the hand that takes it, away from the face
       const { offer } = play.state;
-      for (let i = 0; i < 3; i++) this.fanTarget.at[i] += OFFER.at[i] * offer;
+      v1.fromArray(this.fanTarget.at).addScaledVector(this.offer, offer).toArray(this.fanTarget.at);
+      this.fanTarget.shape = play.active && play.time < play.loose ? 'fanLoose' : 'fan';
       const turn = pose.fanTurn;
       q1.setFromEuler(euler.set((OFFER.tip * offer - turn[0]) * DEG, turn[1] * DEG, -turn[2] * DEG));
       v2.set(...this.holdHand.fingers).applyQuaternion(q1).toArray(this.fanTarget.fingers);
@@ -622,6 +692,10 @@ export class Humanoid implements Character {
       holdPose = this.fanTarget;
     } else if (pose.hold) {
       holdPose = pose.hold;
+    } else if (this.crossing > 0.01) {
+      // An empty one lies there too
+      const { at } = holdPose;
+      holdPose = { ...holdPose, at: [at[0] + ROOM[0] * this.crossing, at[1] + ROOM[1] * this.crossing, at[2] + ROOM[2] * this.crossing] };
     }
     // Its last card drawn out, the empty hand sinks without haste
     this.hold.chase(holdPose, head, this.headCentre, dt, this.haste * (!holding && play.active ? 0.4 : 1));
@@ -631,6 +705,9 @@ export class Humanoid implements Character {
     let freePose = pose.free ?? this.restingHand(false);
     if (take.active) freePose = TAKING;
     else if (play.active && play.state.weight === 0) {
+      freePose = this.restingHand(false);
+    } else if (homeward > 0 && !this.reaction.active && freePose.frame === 'head') {
+      // To the chin only when that is back in its place: before, the way there leads through the fan
       freePose = this.restingHand(false);
     }
     this.free.chase(freePose, head, this.headCentre, dt, this.haste * (1 - 0.45 * homeward));
@@ -662,14 +739,24 @@ export class Humanoid implements Character {
       dangle.update(dt, 1, q1);
     }
     if (!spec.tail) return;
+    const { hips } = this.spine;
+    hipsNow.compose(hips.position, hips.rotation, ONE);
+    hipsWay.multiplyMatrices(hipsNow, this.hipsWere);
+    this.hipsWere.copy(hipsNow).invert();
+    const along = ALONG * Math.min(1, 2 * this.stooping);
     const wag = this.value('wag');
     const amount = (0.25 + 0.75 * wag) * spec.tail.swing * DEG;
     this.tailPhase += dt * (1.1 + 3.2 * wag);
     for (let i = 0; i < tail.length; i++) {
       q1.setFromEuler(euler.set(0.3 * amount * Math.sin(this.tailPhase * 0.6 - i), 0, amount * Math.sin(this.tailPhase - i * 0.8)));
-      const { bone, dangle } = tail[i];
-      if (dangle) dangle.update(dt, 1, q1);
-      else bone.bend(q1);
+      const { bone, dangle, thick } = tail[i];
+      if (!dangle) {
+        bone.bend(q1);
+        continue;
+      }
+      if (along > 0) dangle.goAlong(hipsWay, along);
+      dangle.update(dt, 1, q1);
+      dangle.keepBack(behind(this.before, dangle.end(v1), thick), dt);
     }
   }
 
@@ -688,6 +775,7 @@ export class Humanoid implements Character {
 
   dispose(): void {
     this.undo?.();
+    this.fur?.dispose();
     this.eyes?.dispose();
     Object.values(this.meshes).forEach((mesh) => mesh.geometry.dispose());
     this.material.dispose();
@@ -717,9 +805,13 @@ export class Humanoid implements Character {
 /** Sculpts the parts (off the main thread) and puts the figure together. */
 export async function createHumanoid(spec: HumanoidSpec, options: CharacterOptions): Promise<Humanoid> {
   const skeleton = new RigSkeleton(bodyBones(spec.plan, spec.extraBones));
+  const { quality } = options, low = quality === 'low';
+  const fur = low ? undefined : spec.grow?.(skeleton, quality);
   const [sculpture] = await Promise.all([
-    sculpt(spec.parts(spec.plan), { skeleton, detail: QUALITY[options.quality].detail }),
-    options.quality === 'low' ? null : prepareSurfaceTextures(),
+    sculpt(spec.parts(spec.plan), { skeleton, detail: QUALITY[quality].detail, finished: (name, geometry) => fur?.skin(name, geometry) }),
+    low ? null : prepareSurfaceTextures(),
   ]);
-  return new Humanoid(spec, skeleton, sculpture, options);
+  const figure = new Humanoid(spec, skeleton, sculpture, options);
+  if (fur) figure.fur = await fur.worn(figure.meshes);
+  return figure;
 }

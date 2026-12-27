@@ -21,7 +21,8 @@ export const JAW: Vec3 = [0, -0.36, 0.12];
 /** The sculpted locks of the head run away from here. */
 const MUZZLE: Vec3 = [0, -0.05, 1.5];
 export const BROW: Vec3 = [0.47, 0.545, 0.975];
-export const EAR: { base: Vec3; tip: Vec3 } = { base: [0.72, 0.85, -0.2], tip: [1.2, 1.95, -0.3] };
+/** `turn` in degrees, as in Shape.rotate(). */
+export const EAR: { base: Vec3; tip: Vec3; turn: Vec3 } = { base: [0.72, 0.85, -0.2], tip: [1.2, 1.95, -0.3], turn: [-8, 16, -22] };
 
 /** The cap tips up about its back edge. */
 export const CAP: { hinge: Vec3; peak: Vec3 } = { hinge: [0, 0.75, -1.05], peak: [0, 0.95, 1.2] };
@@ -129,7 +130,7 @@ function ears(): Shape {
   return inPlace(ear);
 }
 
-const inPlace = (ear: Shape): Shape => ear.rotate(-8, 16, -22).at(...EAR.base).mirrored();
+const inPlace = (ear: Shape): Shape => ear.rotate(...EAR.turn).at(...EAR.base).mirrored();
 
 /** Long pale hair in the ears, a loose bunch that sweeps up from the inner edge. */
 const earHair = (): Shape => inPlace(blend(0.09,

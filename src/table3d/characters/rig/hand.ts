@@ -38,6 +38,10 @@ export const PUPPET_HAND: HandSpec = {
     { base: [-0.2, 0.43, 0], direction: [-0.12, 1, 0], lengths: [0.27, 0.23], radii: [0.108, 0.088] },
   ],
   thumb: { base: [0.17, 0.12, 0.05], direction: [0.8, 0.58, 0.18], lengths: [0.28, 0.24], radii: [0.12, 0.09] },
+  poses: {
+    // Thick fingers part further
+    hold: { curl: [[20, 38], [21, 36], [21, 33]], spread: 7, thumb: [0.08, 0.86, 0.47, 3] },
+  },
 };
 
 const unit = (v: Vec3): Vec3 => {
@@ -114,12 +118,16 @@ export const FINGERS = {
   fist: { curl: same(82, 92), spread: 0, thumb: [0.2, 0.72, 0.72, 42] },
   point: { curl: [[0, 4], [78, 92], [82, 92], [84, 92]], spread: 0, thumb: [0.25, 0.75, 0.65, 40] },
   pinch: { curl: [[50, 52], [32, 42], [22, 36], [20, 34]], spread: 7, thumb: [0.12, 0.72, 0.72, 12] },
+  /** A card by its edge: the fingers lie along its back, the thumb on its face, and nothing goes through it. */
+  hold: { curl: [[18, 45], [18, 43], [18, 42], [18, 40]], spread: 6, thumb: [0.05, 0.87, 0.37, 2] },
   /** Two fingertips on something that is pushed about. */
   push: { curl: [[20, 30], [17, 30], [52, 62], [58, 66]], spread: 2, thumb: [0.62, 0.66, 0.42, 18] },
   /** Flat on a packet of cards, the thumb hooked under its edge. */
   clasp: { curl: same(5, 9), spread: 3, thumb: [0.74, 0.4, 0.54, 36] },
-  /** Around the lower edge of a fan of cards: fingers behind the backs, thumb on the faces. */
-  fan: { curl: [[18, 24], [22, 30], [28, 34], [32, 36]], spread: 9, thumb: [0.35, 0.72, 0.62, 10] },
+  /** Around the lower edge of a fan of cards: fingers along the backs, thumb on the faces. */
+  fan: { curl: [[7, 17], [8, 19], [8, 21], [8, 22]], spread: 7.6, thumb: [-0.3, 0.52, 0.63, -28] },
+  /** The thumb gives way a little, for the cards part to its side when one is drawn. */
+  fanLoose: { curl: [[7, 17], [8, 19], [8, 21], [8, 22]], spread: 7.6, thumb: [-0.45, 0.4, 0.63, -28] },
   claw: { curl: same(28, 58), spread: 12, thumb: [0.6, 0.55, 0.6, 30] },
   thumbUp: { curl: same(84, 94), spread: 0, thumb: [0.99, 0.12, 0.02, -14] },
   /** Fingertips together, the Italian way of asking "what do you want?". */
@@ -143,6 +151,8 @@ const THUMB = 9;
 const direction = new Vector3();
 const bend = new Quaternion();
 const swing = new Quaternion();
+const back = new Quaternion();
+const point = new Vector3();
 
 /** One hand's fingers, on springs. */
 export class Fingers {
@@ -153,9 +163,20 @@ export class Fingers {
   private readonly thumbRest: Vector3;
   private readonly thumbAxis: Vector3;
   private readonly mirror: 1 | -1;
+  private readonly hand: RigBone;
+  /** The round ends of the fingers: at rest (seat space), and now in the hand's frame. */
+  private readonly tips: { bone: RigBone; rest: Vector3; r: number; at: Vector3 }[];
 
   constructor(skeleton: RigSkeleton, side: Side, spec: HandSpec) {
     this.mirror = side === 'R' ? 1 : -1;
+    this.hand = skeleton.get(`hand${side}`);
+    this.tips = [...spec.fingers, spec.thumb].map(({ radii: [, r] }, i, all) => {
+      const bone = skeleton.get(digitBone(side, i === all.length - 1 ? 'T' : i, 'b'));
+      const rest = new Vector3(...bone.def.to!);
+      // As in handShape
+      rest.addScaledVector(rest.clone().sub(bone.restPosition).normalize(), -0.5 * r);
+      return { bone, rest, r, at: new Vector3(0, 0.5, 0) };
+    });
     const middle = (spec.fingers.length - 1) / 2;
     this.joints = spec.fingers.map((_, i) => ({
       a: skeleton.get(digitBone(side, i, 'a')), b: skeleton.get(digitBone(side, i, 'b')), lean: middle - i,
@@ -196,6 +217,15 @@ export class Fingers {
     direction.set(v[THUMB], v[THUMB + 1], v[THUMB + 2]).normalize();
     this.apply(this.thumbA, swing.setFromUnitVectors(this.thumbRest, direction));
     this.apply(this.thumbB, bend.setFromAxisAngle(this.thumbAxis, v[THUMB + 3] * DEG));
+    back.copy(this.hand.rotation).invert();
+    for (const { bone, rest, at } of this.tips) bone.carry(rest, at).sub(this.hand.position).applyQuaternion(back);
+  }
+
+  /** How far below the wrist the lowest fingertip comes when the hand is turned like this. */
+  depth(rotation: Quaternion): number {
+    let depth = -Infinity;
+    for (const { at, r } of this.tips) depth = Math.max(depth, r - point.copy(at).applyQuaternion(rotation).y);
+    return depth;
   }
 
   private apply(bone: RigBone, q: Quaternion): void {

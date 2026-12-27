@@ -3,10 +3,10 @@
 // dropdowns, beside the figure that will sit there. With the classic table the
 // start screens have only the dropdowns.
 
-import { useId, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ExtendedAIType } from '../../games/scopa/ai';
 import { useT } from '../../i18n/LanguageContext';
-import { PORTRAIT_SIZE, portraitOf } from './portraits';
+import { askForPortraits, PORTRAIT_SIZE, portraitOf } from './portraits';
 import styles from './OpponentSeat.module.css';
 
 export type CpuBot = 'random' | 'heuristic' | 'expert';
@@ -112,16 +112,45 @@ function CpuPicker({ labelId, cpus, value, onChoose }: {
 
 /** Its place is there before the picture is, and stays if that never comes. */
 function Portrait({ of, icon }: { of: ExtendedAIType; icon: string }) {
-  const src = portraitOf(of);
+  const portrait = portraitOf(of);
   const [failed, setFailed] = useState<string | null>(null);
+  // By this the big files of the table know that somebody looks at it (load.ts); the download is the same as that of the <img>
+  const id = portrait?.id;
+  useEffect(() => {
+    if (id) askForPortraits([id]);
+  }, [id]);
   return (
     <span className={styles.portrait} aria-hidden="true">
-      {src === null || failed === src ? (
+      {portrait === null || failed === portrait.src ? (
         <span className={styles.icon}>{icon}</span>
       ) : (
         // With a key: the one before must not stay until this one has come
-        <img key={src} src={src} alt="" {...PORTRAIT_SIZE} decoding="async" draggable={false} onError={() => setFailed(src)} />
+        <Picture key={portrait.src} src={portrait.src} soft={portrait.soft} onMissing={() => setFailed(portrait.src)} />
       )}
     </span>
+  );
+}
+
+/** Whatever comes so soon after the page itself need not fade in: hardly anybody has seen the soft one. */
+const AT_ONCE_MS = 150;
+
+/** The soft one is part of this script and there at once; the sharp one takes its place, or fades in over it. */
+function Picture({ src, soft, onMissing }: { src: string; soft: string; onMissing: () => void }) {
+  const [shown, setShown] = useState<'soft' | 'sharp' | 'fading'>('soft');
+  const since = useRef(0);
+  // Before anything is painted: one that is there already is seen at once, and the soft one not at all
+  const atHand = useCallback((sharp: HTMLImageElement | null) => {
+    since.current = performance.now();
+    if (sharp?.complete && sharp.naturalWidth > 0) setShown('sharp');
+  }, []);
+  const come = () => setShown((now) => (now !== 'soft' ? now : performance.now() - since.current < AT_ONCE_MS ? 'sharp' : 'fading'));
+  return (
+    <>
+      <img className={styles.soft} src={soft} alt="" {...PORTRAIT_SIZE} decoding="sync" draggable={false} data-shown={shown} />
+      <img
+        ref={atHand} className={styles.sharp} src={src} alt="" {...PORTRAIT_SIZE} decoding="sync" draggable={false} data-shown={shown}
+        onLoad={come} onError={onMissing}
+      />
+    </>
   );
 }

@@ -67,8 +67,8 @@ describe('the hat', () => {
     figure.react('oppScopa');
     const lifted = strays(seconds);
     play();
-    // On its way back it goes no further than it was
-    expect(strays(0.45)).toBeLessThan(lifted + 0.4);
+    // On its way back, in an arc to a head that leans aside, it goes little further than it was
+    expect(strays(0.45)).toBeLessThan(lifted + 0.5);
     expect(strays(4)).toBeLessThan(0.01);
   });
 

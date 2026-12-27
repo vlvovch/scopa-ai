@@ -3,6 +3,8 @@
 
 import { Quaternion, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { Gather } from '../../cards/gather';
+import { Pose } from '../../cards/motion';
 import { CARD_H, CARD_W, OPPONENT_SEAT } from '../../space';
 import type { PlayManner } from '../Character';
 import { BROW, EAR, EYE, headParts as furbo, JAW } from '../furbo/head';
@@ -94,6 +96,29 @@ describe.each(Object.keys(FACES))('%s plays a card', (name) => {
         twist = inside.value('twist');
       });
       expect(quickest).toBeLessThan(180 * DT);
+    }
+  });
+
+  it('and stays bent over the table when it goes on to take cards there', () => {
+    const lying = (x: number) => {
+      const pose = new Pose();
+      pose.position.set(x, 0.02, -0.9);
+      pose.quaternion.setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
+      return pose;
+    };
+    for (const time of [0.9, 1.1, 1.3]) {
+      const { figure, inside, run, play } = seated(plan, 3);
+      play('lay', TARGETS[2], 1);
+      run(time);
+      figure.collect({
+        gather: new Gather({ seat: 'cpu', cards: [lying(0.9), lying(2.1)], rest: [lying(4.9), lying(4.9)], others: [], reach: 0.35, sec: 1, relish: 0.3, seed: 0.4 }),
+        pace: 1,
+      });
+      const { position } = inside.spine.head, way = [position.clone()];
+      run(1.5 * DT, () => way.push(position.clone()));
+      // It sets off at once, but not with a hop: one frame like the next
+      const [first, second] = [1, 2].map((i) => way[i].clone().sub(way[i - 1]));
+      expect(first.distanceTo(second), `${time} s after it began to play`).toBeLessThan(0.03);
     }
   });
 });

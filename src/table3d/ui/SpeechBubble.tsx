@@ -27,10 +27,11 @@ interface SpeechBubbleProps {
 
 /**
  * What the opponent says, in a paper bubble that moves with its head. A line
- * that is heard needs none: then the words are there for screen readers only.
+ * that is heard needs none: then the words are there for screen readers only,
+ * and a laugh or a groan that is heard not even for them.
  */
 export function SpeechBubble({ engine, corners, always }: SpeechBubbleProps) {
-  const [line, setLine] = useState<{ id: number; text: string; heard: boolean } | null>(null);
+  const [line, setLine] = useState<{ id: number; text: string; heard: boolean; wordless: boolean } | null>(null);
   const visible = line !== null && (always || !line.heard);
   /** Counts the changes of side in the middle of a line: the bubble pops up anew there. */
   const [turns, setTurns] = useState(0);
@@ -77,7 +78,7 @@ export function SpeechBubble({ engine, corners, always }: SpeechBubbleProps) {
       if (begins) id += 1;
       text = spoken?.text ?? null;
       if (spoken) follow.current(begins);
-      setLine(spoken && { id, text: spoken.text, heard: spoken.heard });
+      setLine(spoken && { id, text: spoken.text, heard: spoken.heard, wordless: spoken.wordless });
       if (spoken) timer = window.setTimeout(clear, spoken.sec * 1000);
     });
     const forgetHead = engine.onLabels((next) => {
@@ -98,7 +99,7 @@ export function SpeechBubble({ engine, corners, always }: SpeechBubbleProps) {
 
   return (
     <div ref={anchor} className={styles.anchor}>
-      {line && !visible && <span className={styles.unseen}>{line.text}</span>}
+      {line && !visible && !line.wordless && <span className={styles.unseen}>{line.text}</span>}
       <AnimatePresence key={turns}>
         {visible && (
           <motion.div

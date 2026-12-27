@@ -19,10 +19,13 @@ const ROUND = [-16, -27] as const;
 const HISS = [1, 10] as const;
 /** A clip without anything louder than this is silent. */
 const SILENCE = 1e-3;
+/** What is left of all that when the mouth stays shut: a hum still stirs the lips. */
+const SHUT = 0.18;
 
 const share = (x: number, from: number, to: number): number => Math.min(1, Math.max(0, (x - from) / (to - from)));
 
-export function readLips(samples: Float32Array, rate: number): LipTrack {
+/** `shut`: a hum, a tut or a growl through the teeth. For the ear a hum is an o, so it has to be told (hasVowel). */
+export function readLips(samples: Float32Array, rate: number, shut = false): LipTrack {
   const hop = Math.max(1, Math.round(rate * STEP));
   const count = Math.ceil(samples.length / hop);
   const low = new Float64Array(count), high = new Float64Array(count);
@@ -52,16 +55,19 @@ export function readLips(samples: Float32Array, rate: number): LipTrack {
     round[i] = share(ratio, ...ROUND);
   }
 
-  const full = usualLoudness(voice);
+  const full = usualLoudness(voice), most = shut ? SHUT : 1;
   for (let i = 0; i < count; i++) {
     const loud = full > SILENCE ? share(voice[i] / full, 0.06, 1) : 0;
     // An o or u takes less room than an a
-    open[i] = loud ** 1.2 * (1 - 0.3 * round[i]);
+    open[i] = most * loud ** 1.2 * (1 - 0.3 * round[i]);
     // No pout in the pauses
-    round[i] *= share(loud, 0.02, 0.2);
+    round[i] *= most * share(loud, 0.02, 0.2);
   }
   return { step: STEP, open, round };
 }
+
+/** Whether anybody opens the mouth to say this: not for "Hmm...", "Tsk, tsk." or "Grrr!". */
+export const hasVowel = (text: string): boolean => /[aeiou\u00c0-\u00ff]/i.test(text);
 
 /** What counts as loud in this clip: a whisper opens the mouth as well, and one bang does not shut it for the rest. */
 function usualLoudness(voice: Float32Array): number {

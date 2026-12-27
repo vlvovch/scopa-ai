@@ -82,12 +82,16 @@ export interface Character {
    * playCard() the card sticks to it from the pick until it is let go.
    */
   readonly pinchAnchor: Object3D;
+  /** It holds its cards in a hand: the one it plays is drawn out from between the others, which make room (CardTable.ts). */
+  readonly holdsFan?: boolean;
   /** Just above the head: where speech bubbles point. */
   readonly headAnchor: Object3D;
 
   /** Every frame, with real seconds (the character applies its own speed). */
   update(dt: number, time: number): void;
   setSpeed(speed: number): void;
+  /** For what is only drawn on a quick device; the sculpture keeps the detail it was made with. */
+  setQuality?(level: QualityLevel): void;
   /** Cards in the fan. With none, the hands rest on the table. */
   setHandCount(count: number): void;
   /** `strength` 0..1: how much of the mood shows; default all of it. */
@@ -105,8 +109,9 @@ export interface Character {
   /**
    * Speaks for about this long, with a speech bubble: the mouth follows `lips`
    * and stops with them. Without them the figure moves it by itself.
+   * `laughing`: the whole body shakes with it.
    */
-  speak(sec: number, lips?: Lips): void;
+  speak(sec: number, lips?: Lips, laughing?: boolean): void;
   dispose(): void;
 }
 

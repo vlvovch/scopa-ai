@@ -245,8 +245,8 @@ export class Snake implements Character {
     this.tail.stacks = (plan.stacks ?? []).map((stack) => roomOf(stack, this.object.position));
   }
 
-  speak(sec: number, lips?: Lips): void {
-    this.talk.begin(sec, lips);
+  speak(sec: number, lips?: Lips, laughing?: boolean): void {
+    this.talk.begin(sec, lips, laughing);
   }
 
   private toSeat(world: Vector3, out: Vector3): Vector3 {
@@ -336,6 +336,7 @@ export class Snake implements Character {
       swingEase[i] += (pose.swingAmount[i] - swingEase[i]) * k;
       swung[i] = Math.abs(swingEase[i]) > 1e-4 ? swingEase[i] * Math.sin(this.clock * pose.swingRate[i] * 2 * Math.PI) : 0;
     }
+    this.talk.shake(swung);
   }
 
   private glance(): Glance | null {

@@ -44,9 +44,9 @@ export const levelFor = (setting: QualitySetting): QualityLevel => (setting === 
 
 /** What 'auto' does without, on a device that is too slow for its tier. */
 export interface Saving {
-  /** Glow, half of the multisampling, the finer shadows: hardly anybody sees that. */
+  /** Glow, half of the multisampling, the finer shadows, some of the layers of hair: hardly anybody sees that. */
   extras: boolean;
-  /** 1: fewer pixels, but cards that are still sharp; 2: the fewest they can be read with. */
+  /** 1: fewer pixels, but cards that are still sharp; 2: the fewest they can be read with, and no hair. */
   pixels: 0 | 1 | 2;
 }
 
@@ -83,6 +83,17 @@ export function pixelRatios(level: QualityLevel, saving: Saving, width: number, 
     drawn = Math.min(drawn, Math.max(share * Math.min(device, FINE_ENOUGH), ratioOf(megapixels, width, height)));
   }
   return { drawn, shown: Math.min(device, Math.max(drawn, ratioOf(SHOWN_MEGAPIXELS, width, height))) };
+}
+
+/**
+ * The tier of the opponent's hair. To lose his fur before the player's eyes is
+ * no small thing, and to get it back as odd. So it goes with the last step
+ * only: that is taken on a device that is really slow and has gained a lot from
+ * fewer pixels, and is hardly ever taken back.
+ */
+export function hairLevel(level: QualityLevel, { extras, pixels }: Saving): QualityLevel {
+  if (pixels === 2) return 'low';
+  return extras && level === 'high' ? 'medium' : level;
 }
 
 // -- the governor -----------------------------------------------------------

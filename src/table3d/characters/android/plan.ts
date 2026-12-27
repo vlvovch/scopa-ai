@@ -16,10 +16,6 @@ export const ANDROID_HAND: HandSpec = {
     { base: [-0.184, 0.43, 0], direction: [-0.12, 1, 0], lengths: [0.26, 0.22], radii: [0.063, 0.051] },
   ],
   thumb: { base: [0.165, 0.12, 0.04], direction: [0.78, 0.6, 0.18], lengths: [0.29, 0.24], radii: [0.084, 0.066] },
-  poses: {
-    // Long fingers lie along the backs of the cards; bent as much as short ones they would go through them
-    fan: { curl: [[6, 13], [5, 12], [6, 13], [9, 16]], spread: 8, thumb: [0.35, 0.8, 0.5, 6] },
-  },
 };
 
 export const ANDROID_PLAN: BodyPlan = {

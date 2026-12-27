@@ -1,6 +1,7 @@
 # The opponents' voices
 
-What the opponents at the 3D table say (`src/table3d/director/lines.ts`) is
+What the opponents at the 3D table say (`src/table3d/director/lines.ts`), and
+the sounds they make instead (`noises.ts` beside it: a laugh, a groan, a hum), is
 recorded beforehand with a speech model on your own computer and shipped as
 sound files. Nothing is synthesised while somebody plays, and no text leaves the
 player's device. How the game plays them: [docs/table3d.md](../../docs/table3d.md).
@@ -14,8 +15,9 @@ imitated. Keep it that way.
 | `cast.py` | The casting: the description of each voice, its moods, which cue is said in which mood, its colour (ffmpeg filters), exceptions for single lines |
 | `samples/` | One sample for each opponent, language and mood. **They are the voices**: every line is recorded from them, so a new line sounds like the old ones |
 | `render.py` | Records, proofreads and finishes the lines |
-| `lines.ts` | Prints the lines as JSON |
-| `pack.ts` | Turns the finished lines into `src/table3d/speech/packs/*.voice` |
+| `noises.py` | Records the sounds without words, measures them and finishes the chosen ones |
+| `lines.ts` | Prints the lines as JSON, or with `--noises` the sounds |
+| `pack.ts` | Turns what is finished into `src/table3d/speech/packs/*.voice`. What it is not given stays as it is in the packs |
 
 ## What you need
 
@@ -73,6 +75,45 @@ another take by its number in `TAKE`.
 
 Takes do not know which mood they were recorded in. After a change to
 `CUE_MOOD`, `CUE_MOOD_OF` or `SAMPLE_INSTEAD`, delete the takes of those lines.
+
+## A sound without words
+
+```bash
+npx tsx scripts/voices/lines.ts --noises > ~/voices/noises.json
+cd ~/voices
+env/bin/python <repo>/scripts/voices/noises.py takes  . furbo
+env/bin/python <repo>/scripts/voices/noises.py design . furbo
+env/bin/python <repo>/scripts/voices/noises.py rank   . furbo
+env/bin/python <repo>/scripts/voices/noises.py master . furbo
+cd <repo>
+npx tsx scripts/voices/pack.ts ~/voices/noises/master
+npx vitest run src/table3d/speech
+```
+
+- The text in `noises.ts` is for the bubble. What the model is given to read is
+  in `NOISES` in `cast.py`: two spellings of each sound, the samples to try, and
+  what it is to do.
+- The model reads aloud, and only now and then it really laughs. So there are a
+  dozen takes of each: `takes` in the voice of the samples, `design` invented
+  anew from the description of the voice. The second kind laughs better, for too
+  long, and not always in the same voice: take one only if its pitch fits and
+  nothing of the first kind will do, and cut it.
+- `rank` knows what to look for (`KINDS`): a laugh has three to seven bursts,
+  four to six of them in a second, and falls; a groan is one sound that falls and
+  is rough; a hum has no overtones to speak of. With Pillow installed it also
+  draws the best six of each into `noises/furbo.png`: a word that slipped in, a
+  "k" at the end or a breath before a laugh are easy to see there.
+- The best take is used unless `noises/chosen.json` names another one, or a part
+  of one in seconds: `{"furbo": {"heh": ["design0.en.0", 0.27, 1.4], "argh": "base1.it.2"}}`.
+- Both languages have the same recording, each under its own spelling, unless it
+  is chosen for each: `{"ow": {"en": "base0.en.0", "it": "base1.it.1"}}`.
+- A part that is cut out is faded at both ends. What a hum has above 500 Hz is
+  made louder (`for_phones`): the loudspeaker of a phone has nothing below that,
+  and without it a "Hmmm…" would be heard on a computer only.
+- Whisper is a good judge at the end: it writes down "Ha ha ha!", "Phew!" and
+  "Mm-hmm" where that is what one hears, and some word where a hiss or a very soft
+  chuckle is all there is. Then listen: `/lab3d.html?lab=voices&who=furbo`,
+  "play sounds".
 
 ## A new voice
 

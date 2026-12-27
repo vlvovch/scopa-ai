@@ -105,6 +105,28 @@ describe('Talk', () => {
     expect(talk.active).toBe(false);
   });
 
+  it('lets the whole body laugh in time with the voice, and only then', () => {
+    const rises = (laughing: boolean) => {
+      const { talk, pose, frame } = mouth(0.2);
+      const { lips, pass } = voice(2);
+      talk.begin(2, lips, laughing);
+      return Array.from({ length: 180 }, () => {
+        pass();
+        frame();
+        const swung = new Float64Array(CHANNEL_COUNT);
+        talk.shake(swung);
+        return { rise: swung[channelIndex.rise], smile: pose.channels[channelIndex.smileL] };
+      });
+    };
+    const body = rises(true), up = body.map(({ rise }) => rise > 0.05);
+    // Three times a second, for two seconds
+    expect(up.filter((high, i) => high && !up[i - 1])).toHaveLength(6);
+    expect(Math.min(...body.slice(20, 110).map(({ rise }) => rise))).toBeLessThan(0.015);
+    expect(body[60].smile).toBeGreaterThan(0.8);
+    expect(body[179].rise).toBeLessThan(0.002);
+    expect(rises(false).every(({ rise, smile }) => rise === 0 && smile === 0)).toBe(true);
+  });
+
   it('knows how far the jaw is behind', () => {
     const springs = new SpringBank(1);
     springs.frequency.fill(MOUTH_SPRING.frequency);

@@ -16,10 +16,12 @@ import type { QualityLevel, QualitySetting } from '../contract';
 import { framingFor } from './framing';
 import { Picture, type PixelSize } from './Picture';
 import { drawables, prepare, programsReady, rehearse, unveiled } from './programs';
-import { FrameRateGovernor, levelFor, NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
+import { FrameRateGovernor, hairLevel, levelFor, NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
 import { Readout } from './Readout';
 
 export type FrameCallback = (dt: number, time: number) => void;
+/** The tier of the place's shadows, and of the opponent's hair. */
+export type QualityListener = (shadows: QualityLevel, hair: QualityLevel) => void;
 
 /** Pixels of the screen for one of the page's. */
 const screenRatio = () => globalThis.devicePixelRatio || 1;
@@ -49,7 +51,7 @@ export class Stage {
   private readonly readout: Readout | null;
   private readonly callbacks = new Set<FrameCallback>();
   private readonly resizeListeners = new Set<(width: number, height: number) => void>();
-  private readonly qualityListeners = new Set<(level: QualityLevel) => void>();
+  private readonly qualityListeners = new Set<QualityListener>();
   private governor: FrameRateGovernor | null;
   private measuring = true;
   private raf = 0;
@@ -124,8 +126,8 @@ export class Stage {
     this.measuring = on;
     if (!on) return;
     this.governor?.restart();
-    // The place may be a new one, which knows only the tier it was made for
-    this.tellShadows();
+    // Place and opponent may be new ones, which know only the tier they were made for
+    this.tellTiers();
   }
 
   private governorFor(setting: QualitySetting): FrameRateGovernor | null {
@@ -151,16 +153,16 @@ export class Stage {
     const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false } : { samples, bloom });
     if (changes) this.untried = drawables(this.scene);
     this.resize(this.width, this.height);
-    this.tellShadows();
+    this.tellTiers();
   }
 
-  private tellShadows(): void {
-    const level = this.savings.extras ? 'low' : this.quality;
-    this.qualityListeners.forEach((fn) => fn(level));
+  private tellTiers(): void {
+    const shadows = this.savings.extras ? 'low' : this.quality, hair = hairLevel(this.quality, this.savings);
+    this.qualityListeners.forEach((fn) => fn(shadows, hair));
   }
 
-  /** For what depends on the tier outside the stage: the venue's shadows, which may be those of a lower one. */
-  onQuality(fn: (level: QualityLevel) => void): () => void {
+  /** For what depends on the tier outside the stage: shadows and hair may be those of a lower one. */
+  onQuality(fn: QualityListener): () => void {
     this.qualityListeners.add(fn);
     return () => this.qualityListeners.delete(fn);
   }
