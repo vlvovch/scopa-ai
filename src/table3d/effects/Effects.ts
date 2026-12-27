@@ -12,6 +12,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Seat } from '../contract';
 import type { CardTable, Stack } from '../cards/CardTable';
+import type { TableSounds } from '../sound/CardSounds';
 import { CARD_H, CARD_T, CARD_W, TABLE } from '../space';
 import { Pace } from '../venues/kit/pace';
 import { Coin, COIN } from './Coin';
@@ -21,6 +22,17 @@ const CONFETTI = 150;
 const DUST = 260;
 /** The coins lie on the cloth or on a single card: too thin to make a difference. */
 const TABLE_TOP = CARD_T + 0.004;
+/** So many coins of a burst are heard, no closer than this (seconds): each rings, and clatters on. */
+const RINGING = 6;
+const RINGS_APART = 0.055;
+/**
+ * The straw meets the cloth at this share of the broom's time, and is swung
+ * across to this share of the table's half. With that rate the sound is loudest
+ * where the stroke is fastest.
+ */
+const SWEEP = { from: 0.14, across: 0.8, rate: 0.9 } as const;
+/** Where no coins fly two of them have to do, at the moment (seconds after the burst) at which the first ones strike. */
+const UNSEEN_COINS = [{ in: 0.6, loud: 0.8 }, { in: 0.78, loud: 0.45 }] as const;
 /** Shares of the two radii: coins that overlap less than this lie side by side. */
 const OVERLAP = 0.86;
 /** The brightest a coin may shine, times its own colour: the key light mirrored in it would bloom into a white ball. */
@@ -171,6 +183,10 @@ export class Effects {
   private readonly settled: Coin[] = [];
   /** Coins also land on the deck and on the piles. */
   cards: Pick<CardTable, 'getStacks'> | null = null;
+  /** Whoever makes the sounds; without, it all happens in silence. */
+  sounds: Pick<TableSounds, 'ahead' | 'play'> | null = null;
+  private sweeps = false;
+  private rings = { left: 0, wait: 0 };
 
   private readonly confettiMesh: InstancedMesh;
   private readonly confettiState = Array.from({ length: CONFETTI }, newFlying);
@@ -264,6 +280,7 @@ export class Effects {
   scopa(seat: Seat): void {
     this.broomTime = 0;
     this.broomSeat = seat;
+    this.sweeps = false;
     this.broom.visible = true;
   }
 
@@ -273,6 +290,7 @@ export class Effects {
     this.coins.count = this.coinsLeft;
     this.coins.visible = true;
     this.settled.length = 0;
+    this.rings = { left: RINGING, wait: 0 };
     for (let i = 0; i < this.coinsLeft; i++) {
       const c = this.coinState[i];
       c.coin.toss(at, this.random);
@@ -280,6 +298,15 @@ export class Effects {
       c.life = 2.5 + this.random() * 0.3;
     }
     for (let i = 0; i < 40; i++) this.glint(at, 1.8);
+  }
+
+  /** For a viewer who prefers less motion: nothing flies about, but it is heard. */
+  hearScopa(seat: Seat): void {
+    this.sweep(seat, SWEEP.from * this.broomSec);
+  }
+
+  hearCoins(at: Vector3): void {
+    for (const touch of UNSEEN_COINS) this.sounds?.play('coin', at, touch);
   }
 
   /** Paper flutters down on the table from above. */
@@ -320,6 +347,7 @@ export class Effects {
 
   private moveBroom(dt: number): void {
     this.broomTime += dt;
+    this.soundBroom();
     const p = this.broomTime / this.broomSec;
     if (p >= 1) {
       this.broomTime = -1;
@@ -346,6 +374,19 @@ export class Effects {
     }
   }
 
+  private soundBroom(): void {
+    const left = SWEEP.from * this.broomSec - this.broomTime;
+    if (!this.sounds || this.sweeps || left > this.sounds.ahead) return;
+    this.sweeps = true;
+    this.sweep(this.broomSeat, left);
+  }
+
+  /** The stroke is heard in so many seconds, from the side that `seat` has swept the table from. */
+  private sweep(seat: Seat, left: number): void {
+    const x = seat === 'human' ? -6 : 6;
+    this.sounds?.play('broom', { x, z: 0 }, { in: left, toX: -x * SWEEP.across, rate: SWEEP.rate });
+  }
+
   private onTable(p: Vector3): boolean {
     return Math.abs(p.x) < TABLE.halfW && Math.abs(p.z - TABLE.centerZ) < TABLE.halfD;
   }
@@ -353,6 +394,7 @@ export class Effects {
   private moveCoins(dt: number): void {
     const stacks = this.cards?.getStacks() ?? [];
     let alive = 0;
+    this.rings.wait -= dt;
     for (let i = 0; i < this.coinsLeft; i++) {
       const c = this.coinState[i];
       const { coin } = c;
@@ -362,6 +404,7 @@ export class Effects {
       if (shown || c.delay > 0) alive += 1;
       if (shown) {
         coin.move(dt, this.onTable(coin.position) ? this.heightBelow(coin, stacks) : null);
+        if (coin.blow > 0) this.ring(coin);
         if (coin.settled && !this.settled.includes(coin)) this.settled.push(coin);
         for (const stack of stacks) this.keepBeside(coin, stack, dt);
       }
@@ -374,6 +417,17 @@ export class Effects {
       this.coinsLeft = 0;
       this.coins.visible = false;
     }
+  }
+
+  /** A coin strikes the table. A few of them are enough: all together they would be a crash. */
+  private ring({ position, blow, size }: Coin): void {
+    const { rings, sounds } = this;
+    if (!sounds || rings.left === 0 || rings.wait > 0) return;
+    // The first ones tell; the smaller a coin, the higher
+    const loud = Math.min(1, blow / 7) * (0.45 + (0.55 * rings.left) / RINGING);
+    rings.left -= 1;
+    rings.wait = RINGS_APART;
+    sounds.play('coin', position, { loud, rate: 1 + 0.5 * (1 - size) });
   }
 
   /** The top of what a coin comes down on: the table, a stack of cards, other coins. */

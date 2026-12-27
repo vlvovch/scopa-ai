@@ -8,6 +8,8 @@ import type { DeckType, Seat, TableActions, TableCard, TableSnapshot } from '../
 import { otherSeat, SEATS } from '../contract';
 import type { Character, PlayManner } from '../characters/Character';
 import { playTimes } from '../characters/rig/playPath';
+import type { SoundName } from '../sound/kit';
+import type { Place as Spot, TableSounds, Touch } from '../sound/CardSounds';
 import { CARD_H, CARD_T, CARD_W } from '../space';
 import { QUALITY } from '../stage/quality';
 import type { Stage } from '../stage/Stage';
@@ -35,6 +37,8 @@ export interface CardTableOptions {
   manner?: (snapshot: TableSnapshot) => PlayManner;
   /** The seed of that gesture (the lab: the same one every time); default a random one. */
   seed?: () => number;
+  /** Whoever makes the sounds; left out, the cards move in silence. */
+  sounds?: TableSounds;
 }
 
 export interface LabelPoints {
@@ -75,6 +79,8 @@ const LIFT = { high: 0.17, low: 0.07 } as const;
 const IN_REACH = { arrived: 0.5, facing: 0.5 } as const;
 /** How long a dropped card waits for the game to accept it (seconds). */
 const DROP_PATIENCE = 0.25;
+/** A card that was let go is heard when it is this close to its place in the hand (units), and after so many seconds in any case. */
+const HOME = { near: 0.2, within: 0.6 } as const;
 
 const seconds = (ms: number) => ms / 1000;
 
@@ -85,7 +91,7 @@ class Body {
   card: TableCard | null = null;
   where: Where = { zone: 'away' };
   readonly motion: MovingCard;
-  readonly look: CardLook = { face: -1, dim: 1, glow: 0, shade: 0, visible: true };
+  readonly look: CardLook = { face: -1, dim: 1, glow: 0, mark: 0, shade: 0, visible: true };
   /** Where a lying card rests; kept up to date by CardTable.settle(). */
   readonly rest = new Pose();
   /** 0..1: how far a hand card is raised out of the hand, a table card off the table. */
@@ -95,6 +101,8 @@ class Body {
   /** A light that comes and goes with a performance (a scopa). */
   shine = 0;
   wantedShine = 0;
+  /** The other side is about to take this card, or takes with it. */
+  claimed = false;
 
   constructor(readonly index: number, place: (body: Body, out: Pose) => void) {
     this.motion = new MovingCard((out) => place(this, out));
@@ -128,11 +136,28 @@ function lying(from: LyingPose, out: Pose): Pose {
 /** Something between -1 and 1: no two cards are thrown quite the same way. */
 const vary = () => Math.random() * 2 - 1;
 
-/** Something that happens at a moment of a performance. */
+/** Something that happens at a moment of a performance; `run` hears how long it is until then (0, or a little later). */
 interface Cue {
   at: number;
-  run: () => void;
+  run: (left: number) => void;
 }
+
+/** What is due by now, or within `ahead` seconds. */
+function runDue(cues: Cue[], time: number, ahead = 0): void {
+  while (cues.length > 0 && time >= cues[0].at - ahead) {
+    const { at, run } = cues.shift()!;
+    run(at - time);
+  }
+}
+
+/** How a card sounds that the opponent brings down, 0..1: laid down gently, or thrown. */
+const COMES_DOWN: Record<PlayManner, number> = { lay: 0.75, slide: 0.55, toss: 0.95, snap: 1, show: 0.85 };
+/** What is brought down gently is seen to lie so many seconds before the end of its way: the rest is less than a pixel. */
+const SEEN_DOWN = 0.02;
+/** The cards the opponent is going to take come up by so much while they are lit, and lie flat again so many seconds before its card comes down on them. */
+const CLAIMED = { raise: 0.1, flat: 0.3 } as const;
+/** With the animations off everything jumps, a bot's whole move within some hundredths of a second: one sound in this time (seconds) will do. */
+const JUMPS_APART = 0.15;
 
 const samePlace = (a: Where, b: Where): boolean => {
   if (a.zone !== b.zone) return false;
@@ -149,6 +174,7 @@ export class CardTable implements InputTarget {
   private readonly stage: Stage;
   private readonly meshes: CardMeshes;
   private readonly manner: CardTableOptions['manner'];
+  private readonly sounds: TableSounds | null;
   private readonly seed: () => number;
   private readonly input: CardInput;
   private readonly drag: DragMotion;
@@ -176,12 +202,19 @@ export class CardTable implements InputTarget {
   /** The deck hops while the trump card slides under it. */
   private deckHop = 0;
   private wantedDeckHop = 0;
+  /** The card that is being drawn over the cloth, and where it was a frame ago. */
+  private rubbing: Body | null = null;
+  private readonly rubbedAt = new Vector3();
+  /** A card that was let go and is on its way back into the hand: how far from it, and since when. */
+  private homing: { body: Body; far: number; since: number } | null = null;
+  private jumpedAt = -1;
   private readonly labels = { deck: new Vector3(), pileHuman: new Vector3(), pileCpu: new Vector3() };
 
   constructor(options: CardTableOptions) {
     const { stage } = options;
     this.stage = stage;
     this.manner = options.manner;
+    this.sounds = options.sounds ?? null;
     this.seed = options.seed ?? Math.random;
     this.layout = layoutFor(stage.size.aspect, 'scopa');
     this.slots = new TableSlots(this.layout.grids);
@@ -472,6 +505,8 @@ export class CardTable implements InputTarget {
     const lands = play && play.phase !== 'capturing' && !snapshot.trick && play.captured.length === 0 ? [play.card.id] : [];
     // On a deep table the opponent would hardly reach the row in front of the player
     this.slots.assign([...placement.table, ...lands], this.layout.wide ? 'human' : play?.seat);
+    // Whatever was announced, it is over, or has been called off
+    if (!play) this.unclaim();
     // Not while cards are being played or taken
     const relaxed = !play && this.slots.relax();
 
@@ -512,7 +547,10 @@ export class CardTable implements InputTarget {
       if (body.where.zone !== 'hand') this.dropped = null;
     }
     if (this.dragged && this.dragged.where.zone !== 'hand') this.endDrag();
-    if (this.still) this.snap();
+    if (this.still) {
+      this.snap();
+      if (before && !unseen && !(fresh && snapshot.dealStage === null)) this.jump(moves);
+    }
   }
 
   /** Cards a seat had before the card that is being played left it. */
@@ -555,6 +593,7 @@ export class CardTable implements InputTarget {
 
   /** Animations off: every card where it belongs. */
   private snap(): void {
+    this.rub(null);
     for (const body of this.bodies) {
       this.settle(body);
       body.motion.snap();
@@ -564,6 +603,8 @@ export class CardTable implements InputTarget {
     }
     this.wantedDeckHop = 0;
     this.deckHop = 0;
+    this.unclaim();
+    for (const { look } of this.bodies) look.mark = 0;
   }
 
   /** The face the player may see, as long as nothing hides it. */
@@ -580,31 +621,107 @@ export class CardTable implements InputTarget {
     body.motion.steps.push({ ...flight, kind: 'fly', sec: flight.sec * speed, wait: (flight.wait ?? 0) * speed });
   }
 
+  // -- sounds -------------------------------------------------------------------
+  // Each belongs to something one sees, and is asked for where that happens.
+
+  /** The sound with which a flight sets off, from where the card is then. */
+  private departure(body: Body, name: SoundName, loud: number): Pick<Flight, 'departs'> {
+    const { sounds } = this;
+    return sounds ? { departs: (left) => void sounds.play(name, body.motion.pose.position, { loud, in: left }) } : {};
+  }
+
+  /** The sound with which it touches down `at` its goal. Called off with the flight, should that end before. */
+  private touchdown(name: SoundName, at: Spot, touch: Touch): Pick<Flight, 'touches' | 'sooner' | 'abort'> {
+    const { sounds } = this;
+    if (!sounds) return {};
+    let silence: (() => void) | null = null;
+    return {
+      sooner: sounds.before(name),
+      touches: (left) => {
+        silence = sounds.play(name, at, { ...touch, in: left });
+      },
+      abort: () => silence?.(),
+    };
+  }
+
+  /** From now on this card is drawn over the cloth; null: it lies still, or is taken up. */
+  private rub(body: Body | null): void {
+    if (body === this.rubbing) return;
+    if (this.rubbing) this.sounds?.rub(this.rubbedAt, 0);
+    this.rubbing = body;
+    if (body) this.rubbedAt.copy(body.motion.pose.position);
+  }
+
+  /** The deck makes room for the trump card, and comes down on it again. */
+  private updateDeckHop(rate: number, dt: number): void {
+    const { deckHop, sounds } = this;
+    this.deckHop = approach(deckHop, this.wantedDeckHop, rate, dt);
+    if (this.wantedDeckHop > 0 || !sounds) return;
+    // It eases down: where nothing is seen of the rest any more, it lies
+    const lies = CARD_T * Math.exp(rate * sounds.ahead);
+    if (deckHop > lies && this.deckHop <= lies) sounds.play('packet', this.layout.deck[this.snapshot!.dealer], { loud: 0.4, in: sounds.ahead });
+  }
+
+  /** The friction follows what the card really does from one frame to the next. */
+  private updateRub(dt: number): void {
+    const { rubbing, rubbedAt, sounds } = this;
+    if (!rubbing || !sounds || dt <= 0) return;
+    const { position } = rubbing.motion.pose;
+    const speed = Math.hypot(position.x - rubbedAt.x, position.z - rubbedAt.z) / dt;
+    rubbedAt.copy(position);
+    sounds.rub(position, speed);
+  }
+
+  /** Animations off: what has jumped to its place gets one sound, however much it was. */
+  private jump(moves: readonly Move[]): void {
+    const { sounds } = this;
+    const heard = (zones: readonly Where['zone'][]) => moves.find(({ from, place }) => zones.includes(place.zone) && from.zone !== place.zone);
+    const won = heard(['pile', 'scopa']);
+    const move = won ?? heard(['table', 'trick', 'play']) ?? heard(['hand']);
+    if (!sounds || !move || Math.abs(this.time - this.jumpedAt) < JUMPS_APART) return;
+    // A card that is only shown makes no sound, and must not take that of the move itself
+    if (move.place.zone === 'play' && !move.place.moving) return;
+    this.jumpedAt = this.time;
+    const { zone } = move.place;
+    sounds.play(won ? 'packet' : zone === 'hand' ? 'flick' : 'land', move.body.motion.pose.position, { loud: 0.7 });
+  }
+
   /** All cards back to the deck. Returns the seconds until dealing can start. */
   private gather(animate: boolean): number {
     // The lowest cards first, so that nothing passes through anything
     const order = [...this.bodies].filter((body) => body.where.zone !== 'away')
       .sort((a, b) => Number(b.where.zone === 'deck') - Number(a.where.zone === 'deck') || a.motion.pose.position.y - b.motion.pose.position.y);
-    let scattered = false;
+    const scattered = order.filter(({ where }) => where.zone !== 'deck');
     order.forEach((body, i) => {
       const loose = body.where.zone !== 'deck';
-      scattered ||= loose;
       body.id = null;
       body.card = null;
       body.where = { zone: 'deck', index: Math.min(i, DECK_SIZE - 1) };
       body.wantedShine = 0;
       this.settle(body);
       if (!animate) body.motion.snap();
-      else if (loose) this.toDeck(body, (i / DECK_SIZE) * 0.14);
+      else if (loose) this.toDeck(body, (i / DECK_SIZE) * 0.14, (at) => this.gathering(body, scattered, at));
       else body.motion.detach();
     });
-    return animate && scattered ? 0.52 : 0.1;
+    return animate && scattered.length > 0 ? 0.52 : 0.1;
   }
 
-  private toDeck(body: Body, wait: number): void {
+  /** Forty cards come together: a few of them stand for all, and with the last one the pack is squared. */
+  private gathering(body: Body, scattered: readonly Body[], at: Spot): Partial<Flight> {
+    const { length } = scattered;
+    const nth = scattered.indexOf(body);
+    if (nth === length - 1) return this.touchdown('square', at, {});
+    if (nth === 0) return this.departure(body, 'flick', 0.8);
+    return length > 8 && nth === Math.floor(length / 3) ? this.touchdown('packet', at, { loud: 0.45 }) : {};
+  }
+
+  private toDeck(body: Body, wait: number, sounds = (at: Spot): Partial<Flight> => this.touchdown('join', at, {})): void {
     body.motion.interrupt();
+    // The card may be dealt again before it gets there: then it belongs somewhere else already
+    const via = new Pose().copy(body.rest);
     this.fly(body, {
-      wait, sec: 0.36, via: new Pose().copy(body.rest), lift: 0.5, ease: carry, flip: [0, 0.7],
+      ...sounds(via.position),
+      wait, sec: 0.36, via, lift: 0.5, ease: carry, flip: [0, 0.7],
       land: () => {
         if (body.where.zone === 'deck') body.look.face = -1;
       },
@@ -647,7 +764,7 @@ export class CardTable implements InputTarget {
             if (body.motion.arrived > 0) body.motion.interrupt();
           } else {
             body.motion.interrupt();
-            this.fly(body, { sec: 0.4, lift: 0.4 });
+            this.fly(body, { sec: 0.4, lift: 0.4, ...this.touchdown('join', body.motion.pose.position, {}) });
           }
           break;
         case 'trump':
@@ -685,14 +802,17 @@ export class CardTable implements InputTarget {
       } else if (place.zone === 'hand') {
         const own = place.seat === 'human';
         this.fly(body, {
+          ...this.departure(body, 'flick', 0.85), ...this.touchdown('join', body.motion.pose.position, {}),
           wait, begin, sec: own ? 0.5 : 0.46, lift: own ? 0.35 : 0.7, sway: wobble * 0.35, tilt: 0.2, bend: 0.09, flip: own ? [0.3, 0.92] : [0.1, 0.8],
         });
       } else {
         this.fly(body, {
+          ...this.departure(body, 'flick', 0.85), ...this.touchdown('land', body.rest.position, { loud: 0.8 }),
           wait, begin, sec: 0.5, lift: 0.95, sway: wobble * 0.3, tilt: 0.22, bend: 0.09, flip: [0.12, 0.74],
         });
       }
-      at += place.zone === 'hand' && count > 2 ? 0.145 : stagger;
+      // Nobody deals like a clock
+      at += (place.zone === 'hand' && count > 2 ? 0.145 : stagger) * (1 + 0.07 * vary());
     }
   }
 
@@ -707,20 +827,22 @@ export class CardTable implements InputTarget {
     const { x, scale } = this.layout.deck[this.snapshot!.dealer];
     beside.position.x -= Math.sign(x) * 1.15 * scale;
     this.fly(body, {
+      ...this.departure(body, 'flick', 0.9), ...this.touchdown('land', beside.position, { loud: 0.85 }),
       wait, sec: 0.5, via: beside, lift: 0.9, flip: [0.1, 0.8], bend: 0.08,
       begin: () => this.showFace(body),
     });
+    const done = () => {
+      this.wantedDeckHop = 0;
+      if (this.rubbing === body) this.rub(null);
+    };
     this.fly(body, {
       wait: 0.14, sec: 0.34, ease: carry,
       begin: () => {
         this.wantedDeckHop = 0.34;
+        this.rub(body);
       },
-      land: () => {
-        this.wantedDeckHop = 0;
-      },
-      abort: () => {
-        this.wantedDeckHop = 0;
-      },
+      land: done,
+      abort: done,
     });
   }
 
@@ -738,8 +860,10 @@ export class CardTable implements InputTarget {
     }
     playsIn('lay');
     if (!place.moving) {
+      // Nobody's hand: the card is shown first, and then goes by itself
+      this.claims(body, 0.3 * this.speed, seconds(TURN_MS_3D.reveal + TURN_MS_3D.move) * this.speed);
       body.motion.interrupt();
-      this.fly(body, { sec: 0.42, lift: 0.15, ease: carry, flip: [0.1, 0.9] });
+      this.fly(body, { ...this.departure(body, 'join', 1), sec: 0.42, lift: 0.15, ease: carry, flip: [0.1, 0.9] });
       return;
     }
     const sec = place.seat === 'human' && from.zone === 'hand' ? TURN_MS_3D.playerMove : TURN_MS_3D.move;
@@ -768,6 +892,8 @@ export class CardTable implements InputTarget {
       from: start ? new Vector3(start.x, target.y, start.z) : undefined,
     });
     const times = playTimes(manner, sec, taking, seed);
+    const pulled = 0.7 * times.grip + 0.3 * times.out;
+    this.claims(body, pulled, times.laid);
     const open = this.faceUp('cpu');
     let clock = 0;
     let down = false;
@@ -775,13 +901,22 @@ export class CardTable implements InputTarget {
     const touchDown = () => {
       down = true;
       if (manner === 'snap') this.jolt(body);
+      // Pushed into its place, or sliding on a little: as fast as it goes
+      this.rub(body);
     };
+    const { sounds } = this;
+    const heard: Cue[] = !sounds ? [] : [
+      { at: pulled, run: (left) => void sounds.play('join', body.motion.pose.position, { in: left }) },
+      ...(manner === 'toss' ? [{ at: times.release, run: (left: number) => void sounds.play('flick', body.motion.pose.position, { in: left }) }] : []),
+      { at: times.laid - (manner === 'toss' || manner === 'snap' ? 0 : SEEN_DOWN), run: (left) => void sounds.play(manner === 'snap' ? 'smack' : 'land', target, { loud: COMES_DOWN[manner], in: left }) },
+    ];
     body.motion.interrupt();
     body.motion.steps.push({
       kind: 'carried',
       rate: 26 / Math.max(0.4, speed),
       follow: (dt, out) => {
         clock += dt;
+        runDue(heard, clock, body.motion.ahead);
         if (!down && clock >= times.laid) touchDown();
         // A little longer than it moves, so that it is let go exactly where it lies
         if (clock >= times.rest + 0.04 * speed) return false;
@@ -806,6 +941,10 @@ export class CardTable implements InputTarget {
       },
       land: () => {
         if (!down) touchDown();
+        this.rub(null);
+      },
+      abort: () => {
+        if (this.rubbing === body) this.rub(null);
       },
     });
   }
@@ -844,6 +983,8 @@ export class CardTable implements InputTarget {
     const [height, side, pace] = [vary(), vary(), vary()];
     body.motion.interrupt();
     this.fly(body, {
+      ...(released ? {} : this.departure(body, 'join', 1)),
+      ...this.touchdown('land', body.rest.position, { loud: released ? 0.8 : 0.9 + 0.1 * height }),
       sec: released ? 0.26 : sec * (0.95 + 0.05 * pace),
       lift: released ? 0.12 : 0.5 + 0.22 * height,
       windup: released ? 0 : 0.45 + 0.2 * pace,
@@ -853,6 +994,39 @@ export class CardTable implements InputTarget {
       ease: released ? carry : toss,
       land: () => body.motion.nudge(0.6 + 0.3 * height, -0.4 * side),
     });
+  }
+
+  /** What the opponent is about to take, and with which card: the seconds until they light up, and until they lie flat again. */
+  private claim: { bodies: readonly Body[]; lights: number; flat: number } | null = null;
+
+  /**
+   * Before a hand, an arm or a tail covers them, the player sees which cards
+   * are going to be taken, and which card takes them: all light up as soon as
+   * that one leaves the hand. `lands`: when it lies on the first of them.
+   */
+  private claims(by: Body, lights: number, lands: number): void {
+    this.unclaim();
+    const ids = this.snapshot!.play!.captured.map(({ id }) => id);
+    if (ids.length === 0 || this.still) return;
+    this.claim = {
+      bodies: [by, ...this.bodies.filter(({ id, where }) => where.zone === 'table' && ids.includes(id!))],
+      lights, flat: lands - CLAIMED.flat * this.speed,
+    };
+  }
+
+  private updateClaim(dt: number): void {
+    const { claim } = this;
+    if (!claim) return;
+    const waited = claim.lights > 0;
+    claim.lights -= dt;
+    claim.flat -= dt;
+    if (waited && claim.lights <= 0) for (const body of claim.bodies) body.claimed = true;
+  }
+
+  /** Nothing is being taken any more, or it is under the hand by now. */
+  private unclaim(): void {
+    this.claim = null;
+    for (const body of this.bodies) body.claimed = false;
   }
 
   private lastTaker: Seat | null = null;
@@ -914,6 +1088,14 @@ export class CardTable implements InputTarget {
     moves.forEach(({ body, from, place }, i) => {
       const held = marked && i === first;
       const cues: Cue[] = [];
+      const heard = this.takingSounds(gather, i, body, held);
+      // One after the other, as the packet takes them along
+      cues.push({
+        at: gather.caughtAt(i),
+        run: () => {
+          body.claimed = false;
+        },
+      });
       if (held) {
         cues.push({
           at: gather.shows,
@@ -933,7 +1115,7 @@ export class CardTable implements InputTarget {
       let time = 0;
       if (from.zone === 'hand') {
         this.showFace(body);
-        this.fly(body, { sec: reach, via: lay[i], lift: 0.5, tilt: 0.3 });
+        this.fly(body, { ...this.touchdown('land', lay[i].position, { loud: 0.9 }), sec: reach, via: lay[i], lift: 0.5, tilt: 0.3 });
         time = reach;
       }
       body.motion.steps.push({
@@ -941,21 +1123,49 @@ export class CardTable implements InputTarget {
         rate: 24 / Math.max(0.35, speed),
         follow: (dt, out) => {
           time += dt / speed;
-          while (cues.length > 0 && time >= cues[0].at) cues.shift()!.run();
+          runDue(cues, time);
+          runDue(heard, time, body.motion.ahead / speed);
+          if (i === order[0]) this.rub(gather.rubs(time) ? body : null);
           // A little longer than it moves, so that it is let go exactly where it lies
           if (time >= gather.endOf(i) + 0.03) return false;
           gather.card(i, time, out);
           return true;
         },
         land: () => {
-          for (const { run } of cues.splice(0)) run();
+          for (const { run } of cues.splice(0)) run(0);
+          if (this.rubbing === body) this.rub(null);
         },
         abort: () => {
           body.wantedShine = 0;
+          body.claimed = false;
+          if (this.rubbing === body) this.rub(null);
         },
       });
     });
     return isTrick ? 0.5 : gather.lands * 0.85;
+  }
+
+  /** What is heard of one of the cards that are being taken, beside the cloth under them. */
+  private takingSounds(gather: Gather, card: number, body: Body, held: boolean): Cue[] {
+    const { sounds, speed } = this;
+    const { order } = gather;
+    const heard: Cue[] = [];
+    if (!sounds) return heard;
+    const { position } = body.motion.pose;
+    const sound = (at: number, name: SoundName, touch: Touch) => {
+      heard.push({ at, run: (left) => void sounds.play(name, position, { ...touch, in: left * speed }) });
+    };
+    if (card !== order[0]) sound(gather.caughtAt(card), 'join', {});
+    if (held) {
+      sound(gather.shows, 'join', {});
+      // Laid across the pile with a slap
+      sound(gather.laid, 'smack', { loud: 0.7 });
+    } else if (card === order[order.length - 1]) {
+      // One card more or less is heard: louder, and deeper
+      const cards = order.length - (gather.laid > gather.lands ? 1 : 0);
+      sound(gather.lands - SEEN_DOWN, 'packet', { loud: clamp01(0.5 + 0.09 * cards), rate: Math.max(0.8, 1.1 - 0.035 * cards) });
+    }
+    return heard;
   }
 
   /** Where the card that made a scopa is held up: into the light, and into view. */
@@ -1010,21 +1220,25 @@ export class CardTable implements InputTarget {
     const quick = 1 / Math.max(0.35, this.speed);
     this.attention = approach(this.attention, snapshot?.canAct ? 1 : 0, 5 * quick, dt);
     this.lift = approach(this.lift, !this.layout.wide || this.slots.grid.rows > 1 ? LIFT.low : LIFT.high, 8, dt);
-    this.deckHop = approach(this.deckHop, this.wantedDeckHop, 16 * quick, dt);
+    this.updateDeckHop(16 * quick, dt);
     this.dropGlow = approach(this.dropGlow, this.drag.overTable ? 1 : 0, 10, dt);
     this.updateDrop(dt);
+    this.updateClaim(dt);
     if (this.untilReach > 0 && (this.untilReach -= dt / this.speed) <= 0) this.reachForTrick();
     for (const body of this.bodies) {
       this.updateTilt(body, dt);
       this.updateLook(body, dt, quick);
     }
     for (const body of this.bodies) this.move(body, dt);
+    this.updateRub(dt);
+    this.updateHoming();
     this.draw();
   }
 
   private move(body: Body, dt: number): void {
     const { motion } = body;
     if (body === this.dragged || body === this.dropped?.body) return;
+    motion.ahead = this.sounds?.ahead ?? 0;
     motion.rate = (body.where.zone === 'hand' && body.where.seat === 'cpu' ? 9 : 16) / Math.max(0.35, this.speed);
     motion.advance(dt);
   }
@@ -1066,6 +1280,7 @@ export class CardTable implements InputTarget {
         raise = Math.max(raise, 0.35);
         glow = Math.max(glow, 0.8);
       }
+      if (body.claimed && this.claim && this.claim.flat > 0) raise = Math.max(raise, CLAIMED.raise);
     } else if (snapshot?.trick?.winner && where.zone === 'trick') {
       const wins = where.seat === snapshot.trick.winner;
       glow = wins && !body.motion.busy ? 0.75 : 0;
@@ -1081,6 +1296,7 @@ export class CardTable implements InputTarget {
     body.shine = approach(body.shine, body.wantedShine, 9 * quick, dt);
     body.raise = approach(body.raise, raise, 13 * quick, dt);
     look.glow = approach(look.glow, Math.max(glow, body.shine), 11 * quick, dt);
+    look.mark = approach(look.mark, body.claimed ? 1 : 0, (body.claimed ? 11 : 7) * quick, dt);
     look.dim = approach(look.dim, dim, 6 * quick, dt);
     const stacked = (where.zone === 'deck' || where.zone === 'pile' || where.zone === 'scopa') && !body.motion.busy;
     look.shade = approach(look.shade, stacked && body.motion.pose.position.y > CARD_T * 1.5 ? 0 : 1, 10 * quick, dt);
@@ -1102,6 +1318,31 @@ export class CardTable implements InputTarget {
     body.tilt.y = approach(body.tilt.y, y * 0.14, 12, dt);
   }
 
+  /** Let go, but not played: it goes back into the hand. */
+  private sendHome(body: Body): void {
+    body.motion.detach();
+    this.homing = { body, far: 0, since: this.time };
+  }
+
+  private updateHoming(): void {
+    const { homing, sounds } = this;
+    if (!homing || !sounds) return;
+    const { body, far, since } = homing;
+    const { where, motion } = body;
+    // It is needed elsewhere after all
+    if (where.zone !== 'hand' || motion.busy) {
+      this.homing = null;
+      return;
+    }
+    this.place(body, placed);
+    homing.far = motion.pose.position.distanceTo(placed.position);
+    // Thrown away from the hand it only turns back first
+    const arrives = homing.far <= far && homing.far < HOME.near * Math.exp(motion.rate * sounds.ahead);
+    if (!arrives && this.time - since < HOME.within * this.speed) return;
+    this.homing = null;
+    sounds.play('join', placed.position, { loud: 0.8, in: sounds.ahead });
+  }
+
   private updateDrop(dt: number): void {
     if (this.drag.active && this.dragged) {
       const { hand, trick } = this.layout;
@@ -1111,7 +1352,7 @@ export class CardTable implements InputTarget {
     if (!this.dropped) return;
     this.dropped.patience -= dt;
     if (this.dropped.patience > 0) return;
-    this.dropped.body.motion.detach();
+    this.sendHome(this.dropped.body);
     this.dropped = null;
   }
 
@@ -1247,7 +1488,8 @@ export class CardTable implements InputTarget {
     if (!body) return;
     body.motion.interrupt();
     this.dragged = body;
-    this.dropped = null;
+    this.dropped = this.homing = null;
+    this.sounds?.play('join', body.motion.pose.position, {});
     // Held as if it lay in its place already: one that is still on its way comes to the pointer
     this.place(body, placed);
     const at = this.stage.toScreen(placed.position);
@@ -1270,7 +1512,7 @@ export class CardTable implements InputTarget {
     this.dragged = null;
     // Over the table it waits for the game's verdict, otherwise it returns at once
     if (over) this.dropped = { body, patience: DROP_PATIENCE };
-    else body.motion.detach();
+    else this.sendHome(body);
     this.actions.onHandCardDrop?.(body.id!, over);
   }
 

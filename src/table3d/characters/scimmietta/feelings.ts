@@ -57,7 +57,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
     {
       length: 1.7,
       keys: [
-        { at: 0, haste: 1.6, look: 'table', headOut: 0.18, lean: 11, lidL: 1.1, lidR: 1.1, browL: 1, browR: 1, pucker: 0.5, smileL: 0, smileR: 0 },
+        { at: 0, haste: 1.6, look: 'table', headOut: 0.18, lean: 11, lidL: 0.92, lidR: 0.92, browL: 1, browR: 1, pucker: 0.5, smileL: 0, smileR: 0 },
         { at: 0.9, haste: 1.3, look: 'player', lean: 0, headOut: 0, pucker: 0, puff: 0.5, tilt: 8 },
         { at: 1.35, puff: 0 },
       ],
@@ -102,7 +102,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
       length: 2.6,
       keys: [
         { at: 0, haste: 1.6, look: 'cards', fan: [-0.1, 0.4, -0.05], nod: -8, turn: -8, ...STARTLED, prop4: 0.3, jaw: 0.2 },
-        { at: 0.55, turn: 0, tilt: 8 },
+        { at: 0.55, turn: 0, tilt: 8, lidL: 0.88, lidR: 0.88 },
         { at: 1.05, turn: 8, tilt: -8 },
         { at: 1.5, haste: 1.8, look: 'player', turn: 0, tilt: 6, ...DELIGHT, rise: 0.15, jaw: 0.4, swing: GIGGLE, fan: [-0.35, 0.2, -0.45], wag: 1 },
         { at: 2.2, haste: 1.2, ...CALM, fan: [0, 0, 0] },
@@ -116,7 +116,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
       length: 2.7,
       keys: [
         { at: 0, haste: 1.9, look: 'table', ...STARTLED, rise: 0.14, lean: -8, jaw: 0.7, smileL: 0, smileR: 0, prop: 0.4 },
-        { at: 0.6, haste: 1.6, free: EMPTY, look: 'down', lean: 4, prop4: 0, jaw: 0.1, pucker: 0.5, nod: 8, swing: { nod: [4, 3] }, browTilt: -0.6 },
+        { at: 0.6, haste: 1.6, free: EMPTY, look: 'down', lidL: 0.84, lidR: 0.84, lean: 4, prop4: 0, jaw: 0.1, pucker: 0.5, nod: 8, swing: { nod: [4, 3] }, browTilt: -0.6 },
         { at: 1.6, haste: 1.4, swing: null, look: 'player', free: HANDS.oops, prop: 0, shrugL: 0.24, shrugR: 0.24, tilt: -13, ...POUT, puff: 0.6 },
         { at: 2.25, haste: 1.2, free: null, ...HAPPY_AGAIN, ...CALM, shrugL: 0, shrugR: 0 },
       ],
@@ -144,8 +144,8 @@ export const ACTS: Partial<Record<Act, Takes>> = {
       length: 3,
       keys: [
         { at: 0, haste: 2, look: 'table', ...STARTLED, free: HANDS.grab, shake: { by: [0.14, 0.1, 0.12], hz: 3.6 }, lean: 16, headOut: 0.16, jaw: 0.6, smileL: 0, smileR: 0 },
-        { at: 0.75, haste: 1.6, shake: null, look: 'down', free: EMPTY, lean: 3, headOut: 0, prop4: 0, jaw: 0, pucker: 0.4, nod: 0, tilt: 12, browL: 0.9, browR: 0.1 },
-        { at: 1.4, haste: 1.4, look: 'player', free: HANDS.oops, nod: 2, tilt: -9, rise: -0.14, ...POUT, lidL: 0.9, lidR: 0.9 },
+        { at: 0.75, haste: 1.6, shake: null, look: 'down', free: EMPTY, lidL: 0.88, lidR: 0.88, lean: 3, headOut: 0, prop4: 0, jaw: 0, pucker: 0.4, nod: 0, tilt: 12, browL: 0.9, browR: 0.1 },
+        { at: 1.4, haste: 1.4, look: 'player', free: HANDS.oops, nod: 2, tilt: -9, rise: -0.14, ...POUT, lidL: 0.8, lidR: 0.8 },
         { at: 2.4, haste: 1.2, free: null, ...HAPPY_AGAIN, ...CALM },
       ],
     },
@@ -166,7 +166,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
       length: 3.2,
       keys: [
         { at: 0, haste: 2.1, look: 'table', ...STARTLED, rise: 0.22, lean: -9, jaw: 0.8, smileL: 0, smileR: 0, prop: 0.4 },
-        { at: 0.45, haste: 1.9, look: 'player', free: { ...FIST_UP, at: [1.1, 0.72, 2.05] }, shake: { by: [0, 0.5, 0], hz: 3 }, ...POUT, pupil: 1, browTilt: 0.9, browL: -0.4, browR: -0.4, puff: 1.2, pucker: 0.2, earDrop: 0, lean: 8, rise: 0.08, prop: 0, prop4: 1, jaw: 0,
+        { at: 0.45, haste: 1.9, look: 'player', free: { ...FIST_UP, at: [1.1, 0.72, 2.05] }, shake: { by: [0, 0.5, 0], hz: 3 }, ...POUT, pupil: 1, lidL: 0.7, lidR: 0.7, browTilt: 0.9, browL: -0.4, browR: -0.4, puff: 1.2, pucker: 0.2, earDrop: 0, lean: 8, rise: 0.08, prop: 0, prop4: 1, jaw: 0,
           swing: { rise: [0.1, 3], turn: [7, 1.5] } },
         { at: 1.9, haste: 1.5, shake: null, swing: null, free: HANDS.nyah, puff: 0.3, prop3: 0.9, jaw: 0.35, rise: 0, lean: 5, tilt: 9 },
         { at: 2.6, haste: 1.2, free: null, prop3: 0, ...HAPPY_AGAIN, browL: 0.3, browR: 0.3, ...CALM },
@@ -189,9 +189,9 @@ export const ACTS: Partial<Record<Act, Takes>> = {
     length: 4.4,
     keys: [
       { at: 0, haste: 2.1, look: 'table', ...STARTLED, both: HANDS.up, wave: { degrees: 18, hz: 3.6 }, rise: 0.26, lean: -8, jaw: 1, smileL: 0, smileR: 0, browTilt: -0.9, fan: [0.1, 0.6, 0], swing: { turn: [12, 2.4] } },
-      { at: 0.95, haste: 1.7, wave: null, swing: null, both: HANDS.brim, fan: [0, 0, 0], ...POUT, jaw: 0, lean: 4, rise: 0, nod: 4 },
+      { at: 0.95, haste: 1.7, wave: null, swing: null, both: HANDS.brim, fan: [0, 0, 0], ...POUT, lidL: 0.88, lidR: 0.88, jaw: 0, lean: 4, rise: 0, nod: 4 },
       { at: 1.35, haste: 1.6, both: { ...HANDS.brim, at: [0.42, 0.55, 1.35] }, prop: 1.25, nod: 15, lean: 13, rise: -0.3, lidL: 0, lidR: 0, puff: 0.5 },
-      { at: 2.7, haste: 1.5, free: { ...HANDS.brim, at: [0.42, 0.95, 1.25] }, prop: 0.55, look: 'player', nod: 1, lean: 6, rise: -0.12, lidL: 0.3, lidR: 1.1, puff: 0, tilt: -9 },
+      { at: 2.7, haste: 1.5, free: { ...HANDS.brim, at: [0.42, 0.95, 1.25] }, prop: 0.55, look: 'player', nod: 1, lean: 6, rise: -0.12, lidL: 0.3, lidR: 0.92, puff: 0, tilt: -9 },
       { at: 3.4, haste: 1.7, free: { ...HANDS.brim, at: [0.42, 1.5, 0.75] }, prop: -0.3, ...HAPPY_AGAIN, ...DELIGHT, tilt: 8, lean: 0, rise: 0.06 },
       { at: 3.9, haste: 1.2, both: null, prop: 0, ...CALM },
     ],
@@ -220,7 +220,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
     {
       length: 2.1,
       keys: [
-        { at: 0, haste: 1.9, look: 'player', both: HANDS.nyah, wave: { degrees: 20, hz: 4 }, prop3: 1, jaw: 0.4, tilt: 9, lean: 6, lidL: 0.15, lidR: 0.95, browR: 0.9, squint: 0.5, wag: 1, swing: { tilt: [6, 1.9] } },
+        { at: 0, haste: 1.9, look: 'player', both: HANDS.nyah, wave: { degrees: 20, hz: 4 }, prop3: 1, jaw: 0.4, tilt: 9, lean: 6, lidL: 0.15, lidR: 0.82, browR: 0.9, squint: 0.5, wag: 1, swing: { tilt: [6, 1.9] } },
         { at: 1.05, haste: 1.6, wave: null, both: null, prop3: 0, ...DELIGHT, lean: 0, swing: GIGGLE },
         { at: 1.65, haste: 1.2, ...CALM },
       ],
@@ -242,9 +242,9 @@ export const ACTS: Partial<Record<Act, Takes>> = {
       length: 3.4,
       keys: [
         { at: 0, haste: 1.7, both: HANDS.eyes, lidL: 0, lidR: 0, frown: 0.6, smileL: -0.2, smileR: -0.2, rise: -0.08, nod: 6, fan: [-0.55, 0.95, -0.25], prop4: 0.8, shrugL: 0.2, shrugR: 0.2 },
-        { at: 0.9, haste: 1.7, free: HANDS.peep, fan: [-0.5, 0.4, -0.25], nod: 0, lidL: 1.1, lidR: 1.1, browL: 1, browR: 1, browTilt: -0.7, pupil: 0.8 },
+        { at: 0.9, haste: 1.7, free: HANDS.peep, fan: [-0.5, 0.4, -0.25], nod: 0, lidL: 0.92, lidR: 0.92, browL: 1, browR: 1, browTilt: -0.7, pupil: 0.8 },
         { at: 1.9, haste: 1.8, both: HANDS.eyes, fan: [-0.55, 0.95, -0.25], nod: 6, lidL: 0, lidR: 0 },
-        { at: 2.4, haste: 1.6, free: HANDS.peep, fan: [-0.5, 0.35, -0.25], nod: 0, lidL: 1.1, lidR: 1.1 },
+        { at: 2.4, haste: 1.6, free: HANDS.peep, fan: [-0.5, 0.35, -0.25], nod: 0, lidL: 0.92, lidR: 0.92 },
         { at: 3.0, haste: 1.2, both: null, fan: [0, 0, 0], shrugL: 0, shrugR: 0 },
       ],
     },
@@ -252,7 +252,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
     {
       length: 3,
       keys: [
-        { at: 0, haste: 1.6, fan: [-0.3, 0.32, -0.36], turn: -10, nod: -5, lidL: 1.1, lidR: 1.1, browL: 0.9, browR: 0.9, browTilt: -0.6, smileL: -0.2, smileR: -0.2, pupil: 0.8, prop4: 0.8, shrugL: 0.15, shrugR: 0.15, swing: { sneer: [0.4, 5], nod: [2.5, 5] } },
+        { at: 0, haste: 1.6, fan: [-0.3, 0.32, -0.36], turn: -10, nod: -5, lidL: 0.92, lidR: 0.92, browL: 0.9, browR: 0.9, browTilt: -0.6, smileL: -0.2, smileR: -0.2, pupil: 0.8, prop4: 0.8, shrugL: 0.15, shrugR: 0.15, swing: { sneer: [0.4, 5], nod: [2.5, 5] } },
         { at: 2.2, haste: 1.3, swing: null, fan: [0, 0, 0], turn: 0, shrugL: 0, shrugR: 0 },
       ],
     },
@@ -287,7 +287,7 @@ export const ACTS: Partial<Record<Act, Takes>> = {
     length: 2.6,
     keys: [
       { at: 0, haste: 1.9, look: 'table', ...STARTLED, jaw: 0.7, lean: 12, headOut: 0.14, smileL: 0, smileR: 0 },
-      { at: 0.45, haste: 1.7, look: 'player', free: THIS_MUCH, shake: { by: [0.05, 0.12, 0.05], hz: 3.4 }, lean: 6, headOut: 0.08, jaw: 0.2, frown: 0.6, browTilt: -0.7, lidL: 0.2, lidR: 1.05, tilt: -11, swing: { rise: [0.07, 3.4] } },
+      { at: 0.45, haste: 1.7, look: 'player', free: THIS_MUCH, shake: { by: [0.05, 0.12, 0.05], hz: 3.4 }, lean: 6, headOut: 0.08, jaw: 0.2, frown: 0.6, browTilt: -0.7, lidL: 0.2, lidR: 0.88, tilt: -11, swing: { rise: [0.07, 3.4] } },
       { at: 1.6, haste: 1.4, shake: null, swing: null, free: HANDS.cheeks, ...POUT, lidL: 0.8, lidR: 0.8, headOut: 0 },
       { at: 2.15, haste: 1.2, free: null, ...HAPPY_AGAIN, ...CALM },
     ],

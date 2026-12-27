@@ -24,7 +24,7 @@ const FUR_CAP = { color: 0x2c1710 };
 const FACE = { color: 0xe4c494, fuzz: 0.45, felt: 0.3, scatter: 0.4 };
 const MUZZLE = { color: 0xdcaa80, fuzz: 0.25, felt: 0.12, scatter: 0.5, roughness: 0.62 };
 const BLUSH = { color: 0xdf8468 };
-const LINER = { ...SURFACES.fur, color: 0x23120d, fuzz: 0.2, felt: 0.2 };
+const LINER = { ...SURFACES.fur, color: 0x23120d, fuzz: 0.05, felt: 0.2 };
 const MOUTH = { ...SURFACES.skin, color: 0x64191a, roughness: 0.75 };
 
 export const EYE: { at: Vec3; radius: number } = { at: [0.455, 0.06, 0.6], radius: 0.385 };
@@ -111,7 +111,7 @@ function skin(form: Shape, line: Vec3[]): Shape {
     .paint(heart, FACE, 0.025)
     .paint(muzzle, MUZZLE, 0.12, 0.85)
     .paint(ellipsoid(0.19, 0.14, 0.3).at(0.66, -0.32, 0.72).mirrored(), BLUSH, 0.12, 0.6)
-    .paint(liner, LINER, 0.018)
+    .paint(liner, LINER, 0.032)
     .fur({ amount: 0.035, width: 0.11, length: 0.5, from: middle, where: sphere(4).cut(0, heart.grow(0.05)), soft: 0.12 })
     .cut(0.05, folds)
     .cut(0.03, eyeSpace(ellipsoid(0.345, 0.33, 0.7).at(0, 0, 0.3)).mirrored())
@@ -140,7 +140,8 @@ function lid(side: 1 | -1): Shape {
   const half = sphere(EYE.radius + 0.04)
     .keep(0.012, halfSpace([0, -side, 0]), side > 0 ? halfSpace([0, 0, -1], [0, 0, -0.12]) : halfSpace([0, -0.57, -0.82]))
     .skin({ ...SURFACES.fur, ...FACE, color: 0xe2b98c })
-    .paint(halfSpace([0, side, 0], [0, side * 0.055, 0]), LINER, 0.03);
+    // The mesh is coarser than the rim: on the lower lid, which comes up in a blink, a hard edge would show as steps
+    .paint(halfSpace([0, side, 0], [0, side * 0.055, 0]), LINER, side > 0 ? 0.03 : 0.065, side > 0 ? 1 : 0.6);
   return half.at(...EYE.at).mirrored();
 }
 

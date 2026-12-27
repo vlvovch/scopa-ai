@@ -516,12 +516,17 @@ export const it: Translation = {
     threeDTitle: 'Siediti al tavolo, faccia a faccia con l’avversario',
     switchTo3d: 'Passa al tavolo 3D',
     switchTo2d: 'Passa al tavolo classico',
+    /** Under the opponents' portraits on the start screen */
+    strength: { random: 'Facile', heuristic: 'Medio', expert: 'Difficile' },
+    farSeat: 'Il giocatore 2 ti siederà di fronte',
     quality: 'Qualità 3D',
     qualities: { auto: 'Auto', low: 'Bassa', medium: 'Media', high: 'Alta' },
     qualityHint: 'Auto parte dalle capacità del dispositivo e si adatta mentre giochi.',
     voices: 'Voci degli avversari',
     voiceOptions: { speech: 'Parlano', murmur: 'Mormorano', off: 'Mute' },
     voicesNeedSound: 'L’audio è disattivato: non le sentirai.',
+    bubbles: 'Mostra sempre i fumetti',
+    bubblesHint: 'Utile se il dispositivo è silenziato: altrimenti compaiono solo se il gioco è senza voce.',
     cloths: {
       place: 'Abbinato all’ambiente',
       green: 'Panno verde',

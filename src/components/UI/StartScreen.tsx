@@ -15,6 +15,8 @@ import { LanguageToggle } from './LanguageToggle';
 import { useT } from '../../i18n/LanguageContext';
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
+import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
+import { useCardGlide } from './useCardGlide';
 import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from './OtherGameAnnouncement';
 import { AIConsentModal } from './AIConsentModal';
@@ -79,6 +81,7 @@ interface StartScreenProps {
 }
 
 const PRESET_SCORES = [11, 16, 21] as const;
+const CPU_TYPES: readonly CPUType[] = ['random', 'heuristic', 'expert'];
 
 // Helper to determine opponent category from AI type (+ model). The
 // categories are about cost: "AI (free)" holds what costs the player
@@ -160,6 +163,7 @@ export function StartScreen({
   const [selectedScore, setSelectedScore] = useState<number>(defaultTargetScore);
   const [gameMode, setGameMode] = useState<StartMode>('play');
   useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
+  const { card, remember } = useCardGlide(tableView);
   const [geminiModels, setGeminiModels] = useState<GeminiModelInfo[]>([]);
   const [openaiModels, setOpenAIModels] = useState<OpenAIModelInfo[]>([]);
   const [claudeModels, setClaudeModels] = useState<ClaudeModelInfo[]>([]);
@@ -492,159 +496,158 @@ export function StartScreen({
       </div>
     );
 
-    return (
-      <div className={styles.opponentSelector}>
-        <label className={styles.label}>{label}</label>
-        <div className={styles.dropdownRow}>
-          {/* Category dropdown */}
-          <select
-            className={styles.dropdown}
-            value={cat}
-            onChange={(e) => onCategoryChange(e.target.value as OpponentCategory)}
-          >
-            <option value="cpu">{t.start.categoryCpu}</option>
-            {(geminiFreeAvailable || openrouterAvailable) && <option value="free-ai">{t.start.categoryFreeAI}</option>}
-            {appleAvailable && <option value="device-ai">{t.start.categoryDeviceAI}</option>}
-            {aiAvailable && <option value="ai">{t.start.categoryAI}</option>}
-          </select>
+    const category = (
+      <select
+        className={styles.dropdown}
+        value={cat}
+        onChange={(e) => onCategoryChange(e.target.value as OpponentCategory)}
+      >
+        <option value="cpu">{t.start.categoryCpu}</option>
+        {(geminiFreeAvailable || openrouterAvailable) && <option value="free-ai">{t.start.categoryFreeAI}</option>}
+        {appleAvailable && <option value="device-ai">{t.start.categoryDeviceAI}</option>}
+        {aiAvailable && <option value="ai">{t.start.categoryAI}</option>}
+      </select>
+    );
 
-          {/* CPU type or AI provider dropdown */}
-          {cat === 'free-ai' ? (
-            <>
-              {/* The proxy Gemini (no key) and OpenRouter's free models */}
-              <select
-                className={styles.dropdown}
-                value={isFreeAI ? 'gemini-free' : currentModel}
-                onChange={(e) => onFreeChoice(e.target.value)}
-              >
-                {geminiFreeAvailable && (
-                  <optgroup label={t.start.freeGroupNoKey}>
-                    <option value="gemini-free">Gemini 3 Flash Preview</option>
-                  </optgroup>
-                )}
-                {openrouterAvailable && (
-                  <optgroup label={t.start.freeGroupOpenRouter}>
-                    {freeOpenRouter.map((model) => (
-                      <option key={model.id} value={model.id}>{model.displayName}</option>
-                    ))}
-                    {/* The selected model is always an option, so the <select>
-                        never shows another entry than the one in state (a
-                        saved model missing from a fallback or stale list). */}
-                    {isOpenRouterFree && !freeOpenRouter.some((m) => m.id === currentModel) && (
-                      <option value={currentModel}>
-                        {openRouterModelDisplayName(currentModel)}
-                        {isOpenRouterCatalogueLoaded() ? ` (${t.start.modelUnavailable})` : ''}
-                      </option>
-                    )}
-                    {!isOpenRouterFree && freeOpenRouter.length === 0 && (
-                      <option value={OPENROUTER_FREE_ROUTER}>
-                        {loadingOpenRouterModels ? t.start.loading : openRouterModelDisplayName(OPENROUTER_FREE_ROUTER)}
-                      </option>
-                    )}
-                  </optgroup>
-                )}
-              </select>
-              {isOpenRouterFree && toggles}
-            </>
-          ) : cat === 'device-ai' ? (
-            <span className={styles.freeAILabel}>
-              <AppleIntelligenceIcon size="1.1em" /> {AI_INFO.apple.name}
-            </span>
-          ) : cat === 'cpu' ? (
-            <select
-              className={styles.dropdown}
-              value={cpu}
-              onChange={(e) => onCPUTypeChange(e.target.value as CPUType)}
-            >
-              <option value="random">{AI_INFO.random.icon} {AI_INFO.random.name}</option>
-              <option value="heuristic">{AI_INFO.heuristic.icon} {AI_INFO.heuristic.name}</option>
-              <option value="expert">{AI_INFO.expert.icon} {AI_INFO.expert.name}</option>
+    // CPU type or AI provider dropdown
+    const choice = cat === 'free-ai' ? (
+      <>
+        {/* The proxy Gemini (no key) and OpenRouter's free models */}
+        <select
+          className={styles.dropdown}
+          value={isFreeAI ? 'gemini-free' : currentModel}
+          onChange={(e) => onFreeChoice(e.target.value)}
+        >
+          {geminiFreeAvailable && (
+            <optgroup label={t.start.freeGroupNoKey}>
+              <option value="gemini-free">Gemini 3 Flash Preview</option>
+            </optgroup>
+          )}
+          {openrouterAvailable && (
+            <optgroup label={t.start.freeGroupOpenRouter}>
+              {freeOpenRouter.map((model) => (
+                <option key={model.id} value={model.id}>{model.displayName}</option>
+              ))}
+              {/* The selected model is always an option, so the <select>
+                  never shows another entry than the one in state (a
+                  saved model missing from a fallback or stale list). */}
+              {isOpenRouterFree && !freeOpenRouter.some((m) => m.id === currentModel) && (
+                <option value={currentModel}>
+                  {openRouterModelDisplayName(currentModel)}
+                  {isOpenRouterCatalogueLoaded() ? ` (${t.start.modelUnavailable})` : ''}
+                </option>
+              )}
+              {!isOpenRouterFree && freeOpenRouter.length === 0 && (
+                <option value={OPENROUTER_FREE_ROUTER}>
+                  {loadingOpenRouterModels ? t.start.loading : openRouterModelDisplayName(OPENROUTER_FREE_ROUTER)}
+                </option>
+              )}
+            </optgroup>
+          )}
+        </select>
+        {isOpenRouterFree && toggles}
+      </>
+    ) : cat === 'device-ai' ? (
+      <span className={styles.freeAILabel}>
+        <AppleIntelligenceIcon size="1.1em" /> {AI_INFO.apple.name}
+      </span>
+    ) : cat === 'cpu' ? (
+      <select
+        className={styles.dropdown}
+        value={cpu}
+        onChange={(e) => onCPUTypeChange(e.target.value as CPUType)}
+      >
+        <option value="random">{AI_INFO.random.icon} {AI_INFO.random.name}</option>
+        <option value="heuristic">{AI_INFO.heuristic.icon} {AI_INFO.heuristic.name}</option>
+        <option value="expert">{AI_INFO.expert.icon} {AI_INFO.expert.name}</option>
+      </select>
+    ) : (
+      <>
+        {/* AI Provider dropdown */}
+        <CustomDropdown<AIProvider>
+          options={[
+            ...(geminiAvailable ? [{ value: 'gemini' as const, label: 'Gemini', icon: <GeminiIcon size="1.1em" /> }] : []),
+            ...(openaiAvailable ? [{ value: 'openai' as const, label: 'OpenAI', icon: <OpenAIIcon size="1.1em" /> }] : []),
+            ...(claudeAvailable ? [{ value: 'claude' as const, label: 'Claude', icon: <ClaudeIcon size="1.1em" /> }] : []),
+            ...(openrouterAvailable ? [{ value: 'openrouter' as const, label: 'OpenRouter', icon: <OpenRouterIcon size="1.1em" /> }] : []),
+          ]}
+          value={provider}
+          onChange={onAIProviderChange}
+          className={styles.providerDropdown}
+        />
+
+        {/* Model dropdown */}
+        {isGemini ? (
+          loadingGeminiModels ? (
+            <select className={styles.dropdown} disabled>
+              <option>{t.start.loading}</option>
             </select>
           ) : (
-            <>
-              {/* AI Provider dropdown */}
-              <CustomDropdown<AIProvider>
-                options={[
-                  ...(geminiAvailable ? [{ value: 'gemini' as const, label: 'Gemini', icon: <GeminiIcon size="1.1em" /> }] : []),
-                  ...(openaiAvailable ? [{ value: 'openai' as const, label: 'OpenAI', icon: <OpenAIIcon size="1.1em" /> }] : []),
-                  ...(claudeAvailable ? [{ value: 'claude' as const, label: 'Claude', icon: <ClaudeIcon size="1.1em" /> }] : []),
-                  ...(openrouterAvailable ? [{ value: 'openrouter' as const, label: 'OpenRouter', icon: <OpenRouterIcon size="1.1em" /> }] : []),
-                ]}
-                value={provider}
-                onChange={onAIProviderChange}
-                className={styles.providerDropdown}
-              />
+            <select
+              className={styles.dropdown}
+              value={currentModel}
+              onChange={(e) => onModelChange(e.target.value)}
+            >
+              {geminiModels.map((model) => (
+                <option key={model.id} value={model.id}>{model.displayName}</option>
+              ))}
+            </select>
+          )
+        ) : isOpenAI ? (
+          loadingOpenAIModels ? (
+            <select className={styles.dropdown} disabled>
+              <option>{t.start.loading}</option>
+            </select>
+          ) : (
+            <select
+              className={styles.dropdown}
+              value={currentModel}
+              onChange={(e) => onModelChange(e.target.value)}
+            >
+              {openaiModels.map((model) => (
+                <option key={model.id} value={model.id}>{model.displayName}</option>
+              ))}
+            </select>
+          )
+        ) : isClaude ? (
+          loadingClaudeModels ? (
+            <select className={styles.dropdown} disabled>
+              <option>{t.start.loading}</option>
+            </select>
+          ) : (
+            <select
+              className={styles.dropdown}
+              value={currentModel}
+              onChange={(e) => onModelChange(e.target.value)}
+            >
+              {claudeModels.map((model) => (
+                <option key={model.id} value={model.id}>{model.displayName}</option>
+              ))}
+            </select>
+          )
+        ) : isOpenRouter ? (
+          loadingOpenRouterModels ? (
+            <select className={styles.dropdown} disabled>
+              <option>{t.start.loading}</option>
+            </select>
+          ) : (
+            <select
+              className={styles.dropdown}
+              value={currentModel}
+              onChange={(e) => onModelChange(e.target.value)}
+            >
+              <OpenRouterModelOptions models={paidOpenRouter} selectedId={currentModel} featuredId={STRONGEST_SCOPA_OPENROUTER_MODEL} />
+            </select>
+          )
+        ) : null}
 
-              {/* Model dropdown */}
-              {isGemini ? (
-                loadingGeminiModels ? (
-                  <select className={styles.dropdown} disabled>
-                    <option>{t.start.loading}</option>
-                  </select>
-                ) : (
-                  <select
-                    className={styles.dropdown}
-                    value={currentModel}
-                    onChange={(e) => onModelChange(e.target.value)}
-                  >
-                    {geminiModels.map((model) => (
-                      <option key={model.id} value={model.id}>{model.displayName}</option>
-                    ))}
-                  </select>
-                )
-              ) : isOpenAI ? (
-                loadingOpenAIModels ? (
-                  <select className={styles.dropdown} disabled>
-                    <option>{t.start.loading}</option>
-                  </select>
-                ) : (
-                  <select
-                    className={styles.dropdown}
-                    value={currentModel}
-                    onChange={(e) => onModelChange(e.target.value)}
-                  >
-                    {openaiModels.map((model) => (
-                      <option key={model.id} value={model.id}>{model.displayName}</option>
-                    ))}
-                  </select>
-                )
-              ) : isClaude ? (
-                loadingClaudeModels ? (
-                  <select className={styles.dropdown} disabled>
-                    <option>{t.start.loading}</option>
-                  </select>
-                ) : (
-                  <select
-                    className={styles.dropdown}
-                    value={currentModel}
-                    onChange={(e) => onModelChange(e.target.value)}
-                  >
-                    {claudeModels.map((model) => (
-                      <option key={model.id} value={model.id}>{model.displayName}</option>
-                    ))}
-                  </select>
-                )
-              ) : isOpenRouter ? (
-                loadingOpenRouterModels ? (
-                  <select className={styles.dropdown} disabled>
-                    <option>{t.start.loading}</option>
-                  </select>
-                ) : (
-                  <select
-                    className={styles.dropdown}
-                    value={currentModel}
-                    onChange={(e) => onModelChange(e.target.value)}
-                  >
-                    <OpenRouterModelOptions models={paidOpenRouter} selectedId={currentModel} featuredId={STRONGEST_SCOPA_OPENROUTER_MODEL} />
-                  </select>
-                )
-              ) : null}
+        {toggles}
+      </>
+    );
 
-              {toggles}
-            </>
-          )}
-        </div>
-        {/* Description with thinking status */}
+    // Description with thinking status
+    const description = (
+      <>
         <p className={styles.aiDescription}>
           {t.aiDescriptions[currentAI] ?? AI_INFO[currentAI].description}
           {(cat === 'ai' || isOpenRouterFree) && (isGemini || isClaude || isOpenAI || isOpenRouter) && (
@@ -668,12 +671,15 @@ export function StartScreen({
           const isExhausted = gamesRemaining === 0 || !!rateLimitInfo?.globalExhausted;
           return (
             <>
-              <p className={styles.aiDescription} style={{ opacity: 0.7, fontSize: '0.85em' }}>
-                {t.start.freeAINoKey}
-                {gamesRemaining !== null
-                  ? t.start.gamesRemaining(gamesRemaining, rateLimitInfo!.gamesLimit)
-                  : t.start.limitedPerDay}
-              </p>
+              {/* The portrait needs the height: what the line above says is not said again */}
+              {!(tableView === '3d' && gamesRemaining === null) && (
+                <p className={styles.aiDescription} style={{ opacity: 0.7, fontSize: '0.85em' }}>
+                  {tableView !== '3d' && t.start.freeAINoKey}
+                  {gamesRemaining !== null
+                    ? t.start.gamesRemaining(gamesRemaining, rateLimitInfo!.gamesLimit)
+                    : t.start.limitedPerDay}
+                </p>
+              )}
               {isExhausted && (
                 <p className={styles.aiDescription} style={{ color: '#e57373', fontSize: '0.85em' }}>
                   {rateLimitInfo?.globalExhausted ? t.start.sharedLimitReached : t.start.dailyLimitReached}
@@ -682,6 +688,35 @@ export function StartScreen({
             </>
           );
         })()}
+      </>
+    );
+
+    // At the 3D table the opponent has a face: the CPU ones are chosen by it
+    if (tableView === '3d') {
+      return (
+        <OpponentSeat
+          label={label}
+          opponent={currentAI}
+          icon={AI_INFO[currentAI].icon}
+          category={category}
+          cpus={CPU_TYPES.map((bot) => ({ bot, name: AI_INFO[bot].name, icon: AI_INFO[bot].icon, about: t.aiDescriptions[bot] }))}
+          onChooseCpu={onCPUTypeChange}
+          models={cat === 'cpu' ? null : choice}
+          narrow={gameMode === 'watch'}
+        >
+          {cat !== 'cpu' && description}
+        </OpponentSeat>
+      );
+    }
+
+    return (
+      <div className={styles.opponentSelector}>
+        <label className={styles.label}>{label}</label>
+        <div className={styles.dropdownRow}>
+          {category}
+          {choice}
+        </div>
+        {description}
       </div>
     );
   };
@@ -713,7 +748,7 @@ export function StartScreen({
           ⚙️
         </button>
       )}
-      <div className={styles.content}>
+      <div ref={card} className={styles.content}>
         {onSwitchGame && (
           <div className={switcherStyles.startScreenRow}>
             <span className={styles.label} style={{ marginBottom: 0 }}>{t.common.chooseGame}</span>
@@ -853,6 +888,7 @@ export function StartScreen({
                 )}
               </div>
             </div>
+            {tableView === '3d' && <FarSeatNote />}
             {!aiAvailable && onOpenSettings && (
               <div className={styles.aiHint}>
                 <span>{t.start.wantWatchAI}</span>
@@ -877,7 +913,14 @@ export function StartScreen({
           </div>
         ) : (
           <div className={styles.startRow}>
-            <TableViewToggle value={tableView} onChange={onChangeTableView} withCaption />
+            <TableViewToggle
+              value={tableView}
+              onChange={(view) => {
+                remember();
+                onChangeTableView(view);
+              }}
+              withCaption
+            />
             <button
               className={styles.startButton}
               onClick={handleStartGame}

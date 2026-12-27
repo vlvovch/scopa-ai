@@ -54,7 +54,7 @@ CUE_MOOD = {
     "setteBello": "glad", "noCapture": "warm", "oppCapture": "warm", "oppBigCapture": "cross", "oppScopa": "cross",
     "oppSetteBello": "sad", "robbed": "cross", "robbedAgain": "cross", "robbedDespair": "cross", "resigned": "sad",
     "snatched": "glad", "nervous": "hushed", "relieved": "warm", "gloat": "glad", "respect": "warm",
-    "byAHair": "sad", "impatient": "warm", "poked": "cross", "winRound": "glad", "loseRound": "sad",
+    "byAHair": "sad", "impatient": "warm", "stillWaiting": "warm", "poked": "cross", "winRound": "glad", "loseRound": "sad",
     "tieRound": "warm", "winMatch": "glad", "loseMatch": "sad",
 }
 

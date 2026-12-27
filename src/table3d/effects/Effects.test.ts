@@ -64,3 +64,80 @@ describe.each([['a stack', CARD_W, CARD_H, PILE], ['the card of a scopa', CARD_H
     for (const distances of sides) expect(Math.min(...distances)).toBeLessThan(1.25 * COIN.radius);
   });
 });
+
+describe('what is heard of them', () => {
+  const listen = () => {
+    const effects = new Effects();
+    const heard: Array<{ name: string; at: number; x: number; toX?: number; loud: number }> = [];
+    let time = 0;
+    effects.sounds = {
+      ahead: 0,
+      play: (name, { x }, { loud = 1, in: left = 0, toX } = {}) => {
+        heard.push({ name, at: time + left, x, toX, loud });
+        return null;
+      },
+    };
+    const run = (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 1 / 60) {
+        time += 1 / 60;
+        effects.tick(1 / 60);
+      }
+    };
+    return { effects, heard, run };
+  };
+
+  it('is a few of the coins, when they strike, and not all of them at once', () => {
+    const { effects, heard, run } = listen();
+    effects.coinBurst(new Vector3());
+    // They are still in the air
+    run(0.4);
+    expect(heard).toHaveLength(0);
+    run(2.6);
+    expect(heard.length).toBeGreaterThan(3);
+    expect(heard.length).toBeLessThanOrEqual(6);
+    expect(heard.every(({ name }) => name === 'coin')).toBe(true);
+    heard.slice(1).forEach(({ at }, i) => expect(at - heard[i].at).toBeGreaterThan(0.05));
+    // The next burst rings as well
+    effects.coinBurst(new Vector3());
+    run(3);
+    expect(heard.length).toBeGreaterThan(7);
+    effects.dispose();
+  });
+
+  it.each([['human', -1], ['cpu', 1]] as const)('is one stroke of the broom, from where it comes (%s)', (seat, side) => {
+    const { effects, heard, run } = listen();
+    effects.scopa(seat);
+    run(0.1);
+    expect(heard).toHaveLength(0);
+    run(2);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toMatchObject({ name: 'broom', at: expect.closeTo(0.18, 1) });
+    expect(Math.sign(heard[0].x)).toBe(side);
+    effects.dispose();
+  });
+
+  it('is the same stroke and two coins at the same moments where nothing flies about', () => {
+    const seen = listen(), unseen = listen();
+    for (const seat of ['human', 'cpu'] as const) {
+      seen.effects.scopa(seat);
+      unseen.effects.hearScopa(seat);
+      seen.run(2);
+      unseen.run(2);
+    }
+    expect(unseen.heard).toHaveLength(2);
+    unseen.heard.forEach(({ at, ...stroke }, i) => {
+      expect(stroke).toEqual({ ...stroke, name: 'broom', x: seen.heard[i].x, toX: seen.heard[i].toX });
+      expect(Math.abs(at - seen.heard[i].at)).toBeLessThan(0.02);
+    });
+    const coins = listen(), two = listen();
+    coins.effects.coinBurst(new Vector3());
+    two.effects.hearCoins(new Vector3());
+    coins.run(3);
+    expect(two.heard.map(({ name }) => name)).toEqual(['coin', 'coin']);
+    expect(Math.abs(two.heard[0].at - coins.heard[0].at)).toBeLessThan(0.15);
+    expect(two.heard[1].at).toBeLessThan(coins.heard[coins.heard.length - 1].at);
+    // Nothing of it is to be seen
+    unseen.effects.object.children.concat(two.effects.object.children).forEach(({ visible }) => expect(visible).toBe(false));
+    for (const { effects } of [seen, unseen, coins, two]) effects.dispose();
+  });
+});

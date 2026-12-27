@@ -1,6 +1,7 @@
 // A little of the room the opponent sits in: whatever its voice says goes
-// through one of these. Subtle on purpose. A voice without any room sounds as
-// if it came from the loudspeaker, not from across the table.
+// through one of these, and the sounds of the cards through another. Subtle on
+// purpose. A voice without any room sounds as if it came from the loudspeaker,
+// not from across the table.
 
 import type { VenueId } from '../contract';
 import { seededRandom } from '../characters/sculpt/noise';
@@ -62,11 +63,12 @@ function clapIn(ctx: BaseAudioContext, venue: VenueId): AudioBuffer {
 }
 
 export class Room {
-  /** Voices are connected to this. */
+  /** What sounds in the room is connected to this. */
   readonly input: GainNode;
   private readonly wet: GainNode;
 
-  constructor(ctx: AudioContext, venue: VenueId) {
+  /** `share`: of the echo a voice gets here; what is close to the ear needs less. */
+  constructor(ctx: AudioContext, venue: VenueId, share = 1) {
     const echo = ECHOES[venue];
     this.input = ctx.createGain();
     const convolver = ctx.createConvolver();
@@ -74,7 +76,7 @@ export class Room {
     convolver.normalize = false;
     convolver.buffer = clapIn(ctx, venue);
     this.wet = ctx.createGain();
-    this.wet.gain.value = echo.wet;
+    this.wet.gain.value = echo.wet * share;
     this.input.connect(ctx.destination);
     this.input.connect(convolver);
     convolver.connect(this.wet);

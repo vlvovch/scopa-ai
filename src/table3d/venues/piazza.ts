@@ -4,12 +4,15 @@
 import { QUALITY } from '../stage/quality';
 import type { VenueFactory } from './Venue';
 import type { LightingRecipe } from './lighting';
-import { buildVenue } from './kit/VenueScene';
+import { buildVenue, type Prop } from './kit/VenueScene';
 import { festoon } from './kit/festoon';
 import { soapBubbles } from './piazzaBubbles';
 import { carnivalMask, confetti, gelato, paperLantern, peanuts, spritz } from './piazzaProps';
 import { piazzaSet } from './piazzaSet';
 import { PIAZZA_EYE, PIAZZA_RINGS, PIAZZA_STRINGS } from './piazzaStrings';
+
+/** How fast the lights sway, breathe and go round: unhurried, for they are right behind the opponent. */
+const PACE = 0.6;
 
 const PLANES = [-30, -18];
 const BLUR = 0.0105;
@@ -48,6 +51,8 @@ const LIGHTING: LightingRecipe = {
   },
 };
 
+const slowly = (prop: Prop): Prop => ({ ...prop, update: (time, flash) => prop.update?.(time * PACE, flash) });
+
 const createPiazza: VenueFactory = (options) =>
   buildVenue(
     {
@@ -62,7 +67,7 @@ const createPiazza: VenueFactory = (options) =>
       dust: { count: 0, color: 0xffffff },
       floor: { color: 0x6d4a44, gap: 0x38242c, tile: [1.6, 1.3] },
       props: ({ quality }) => [
-        festoon({ strings: PIAZZA_STRINGS, rings: PIAZZA_RINGS, eye: PIAZZA_EYE, layer: 0, plane: PLANES[0], blur: BLUR }),
+        slowly(festoon({ strings: PIAZZA_STRINGS, rings: PIAZZA_RINGS, eye: PIAZZA_EYE, layer: 0, plane: PLANES[0], blur: BLUR })),
         soapBubbles(Math.round(12 * QUALITY[quality].detail)),
         spritz([-6.25, 0, -2.35], [LIGHTING.key.position[0] + 6.25, LIGHTING.key.position[2] + 2.35]),
         paperLantern([-6.4, 0, -0.95], { scale: 0.88 }),

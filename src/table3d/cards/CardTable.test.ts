@@ -3,7 +3,7 @@
 
 import { Object3D, PerspectiveCamera, Vector3 } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { SEATS, type CardValue, type Seat, type Suit, type TableCard, type TableSnapshot } from '../contract';
+import { SEATS, type CardValue, type PlayInProgress, type Seat, type Suit, type TableCard, type TableSnapshot } from '../contract';
 import type { Stage } from '../stage/Stage';
 import type { CollectPlan, PlayCardPlan } from '../characters/Character';
 import { CARD_H, CARD_W } from '../space';
@@ -16,11 +16,11 @@ vi.mock('./cardMeshes', () => ({
   CardMeshes: class {
     object = new Object3D();
     setDeck = () => Promise.resolve();
-    write = vi.fn((index: number, pose: Pose, look: { face: number; glow: number; visible: boolean }) => {
+    write = vi.fn((index: number, pose: Pose, look: { face: number; glow: number; mark: number; visible: boolean }) => {
       if (!look.visible) return void drawn.delete(index);
       const along = (x: number, y: number, z: number) => new Vector3(x, y, z).applyQuaternion(pose.quaternion).y;
       const halo = pose.position.y - pose.scale * (Math.abs(along(CARD_W / 2 + GLOW_REACH, 0, 0)) + Math.abs(along(0, CARD_H / 2 + GLOW_REACH, 0)));
-      drawn.set(index, { at: pose.position.clone(), scale: pose.scale, up: along(0, 0, 1), face: look.face, glow: look.glow, halo });
+      drawn.set(index, { at: pose.position.clone(), scale: pose.scale, up: along(0, 0, 1), face: look.face, glow: look.glow, mark: look.mark, halo });
     });
     flush = vi.fn();
     dispose = vi.fn();
@@ -30,7 +30,7 @@ vi.mock('./cardMeshes', () => ({
 /** As in cardMeshes.ts. */
 const GLOW_REACH = 0.42;
 /** `halo`: the height of its lowest edge. */
-const drawn = vi.hoisted(() => new Map<number, { at: Vector3; scale: number; up: number; face: number; glow: number; halo: number }>());
+const drawn = vi.hoisted(() => new Map<number, { at: Vector3; scale: number; up: number; face: number; glow: number; mark: number; halo: number }>());
 
 const card = (id: string): TableCard => {
   const [suit, value] = id.split('-');
@@ -115,6 +115,63 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
       expect(glowing).toHaveLength(LYING.length);
       for (const { halo } of glowing) expect(halo).toBeGreaterThan(0.01);
     }
+  });
+
+  describe('shows which cards the other side is about to take, and with which', () => {
+    const lit = () => [...drawn.values()].filter(({ mark }) => mark > 0.5);
+    const announce = (play: Partial<PlayInProgress> = {}) => table.update({ ...start, play: { seat: 'cpu', card: PLAYED, captured: TAKEN, phase: 'reveal', ...play } });
+    /** The cards that are lit, but for the one that is on its way. */
+    const targets = () => LYING.filter(({ id }) => {
+      const { x, z } = table.spotOf(id)!;
+      return lit().some(({ at, up }) => up > 0.99 && Math.hypot(at.x - x, at.z - z) < 0.05);
+    });
+
+    for (const speed of [0.5, 1, 1.6]) {
+      it(`from the hand on, until they are caught, at speed ${speed}`, () => {
+        table.setSpeed(speed);
+        announce();
+        expect(lit()).toHaveLength(0);
+        run(0.62 * speed + 0.1);
+        expect(lit()).toHaveLength(3);
+        expect(targets()).toEqual(TAKEN);
+        table.update(moving('cpu'));
+        run(0.4 * speed);
+        expect(targets()).toEqual(TAKEN);
+        table.update(captured('cpu'));
+        run(2.6 * speed + 0.6);
+        expect(lit()).toHaveLength(0);
+        expect(onPile('cpu')).toHaveLength(3);
+      });
+    }
+
+    it('not when it only lays a card down', () => {
+      announce({ captured: [] });
+      for (let i = 0; i < 12; i++) {
+        run(0.1);
+        expect(lit()).toHaveLength(0);
+      }
+    });
+
+    it('not for what the player takes, whose own choice glows already', () => {
+      table.update({ ...start, turn: 'human', hands: { human: [PLAYED], cpu: [] } });
+      run(0.5);
+      table.update({ ...moving('human'), turn: 'human' });
+      for (let i = 0; i < 6; i++) {
+        run(0.1);
+        expect(lit()).toHaveLength(0);
+      }
+    });
+
+    it('no longer when the move is called off, or everything is dealt anew', () => {
+      for (const next of [start, { ...start, roundKey: 'r2' }]) {
+        announce();
+        run(0.8);
+        expect(lit().length).toBeGreaterThan(0);
+        table.update(next);
+        run(0.8);
+        expect(lit()).toHaveLength(0);
+      }
+    });
   });
 
   it('gives the opponent the very movement the cards make', () => {

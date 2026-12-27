@@ -40,10 +40,10 @@ export const HANDS_AT_REST = { empty: HANDS.table, free: HANDS.table } as const;
 /** Her troubles are a child's: a pout, puffed cheeks. They also take back her resting smile. */
 const GRIEVED = { smileL: -0.42, smileR: -0.42, pucker: 0.35 } as const;
 export const MOODS: Partial<Record<Mood, ChannelValues>> = {
-  happy: { ...USUAL.happy, lidL: 0.86, lidR: 0.86, lidLow: 0.15, jaw: 0.1, prop4: 0.25 },
+  happy: { ...USUAL.happy, lidL: 0.7, lidR: 0.7, lidLow: 0.15, jaw: 0.1, prop4: 0.25 },
   // All eyes: what is not understood can still be admired
-  focused: { lidL: 1, lidR: 1, lidLow: -0.08, browL: 0.15, browR: 0.5, browTilt: -0.15, pucker: 0.25, smileL: -0.2, smileR: -0.2, lean: 5, headOut: 0.08, nod: -5, wag: 0.4 },
-  worried: { ...USUAL.worried, ...GRIEVED, lidL: 0.9, lidR: 0.9, pupil: 0.85, frown: 0.6 },
+  focused: { lidL: 0.73, lidR: 0.73, lidLow: -0.08, browL: 0.15, browR: 0.5, browTilt: -0.15, pucker: 0.25, smileL: -0.2, smileR: -0.2, lean: 5, headOut: 0.08, nod: -5, wag: 0.4 },
+  worried: { ...USUAL.worried, ...GRIEVED, lidL: 0.76, lidR: 0.76, pupil: 0.85, frown: 0.6 },
   sad: { ...USUAL.sad, ...GRIEVED, lidL: 0.62, lidR: 0.62, frown: 1, pupil: 1.2, prop: 0.25, prop4: -0.25 },
   angry: { ...USUAL.angry, ...GRIEVED, frown: 0.8, sneer: 0, puff: 0.75, prop4: 0.7 },
 };
@@ -52,7 +52,8 @@ export const MOODS: Partial<Record<Mood, ChannelValues>> = {
 export const HOP = { rise: [0.1, 2.7], sway: [6, 1.35], jaw: [0.15, 2.7] } as const;
 export const GIGGLE = { rise: [0.045, 5.2], shrugL: [0.06, 5.2], shrugR: [0.06, 5.2], jaw: [0.16, 5.2] } as const;
 
-export const DELIGHT = { smileL: 1.1, smileR: 1.1, browL: 0.95, browR: 0.95, lidL: 0.95, lidR: 0.95, lidLow: 0.25, squint: 0.35, pupil: 1.15 } as const;
+// The iris is free of the upper lid from 0.82 on. Wider than that is for surprises: held for long, it is a stare
+export const DELIGHT = { smileL: 1.1, smileR: 1.1, browL: 0.95, browR: 0.95, lidL: 0.82, lidR: 0.82, lidLow: 0.25, squint: 0.35, pupil: 1.15 } as const;
 export const STARTLED = { lidL: 1.15, lidR: 1.15, browL: 1.1, browR: 1.1, lidLow: 0, squint: 0, pupil: 0.62, prop4: 1 } as const;
 export const CALM = { rise: 0, lean: 0, sway: 0, nod: 0, tilt: 0, jaw: 0, swing: null, shake: null, wave: null, prop4: 0 } as const;
 
@@ -61,18 +62,18 @@ export const PONDER: readonly Clip[] = [
   {
     length: 5.6,
     keys: [
-      { at: 0, haste: 1.5, look: 'cards', free: HANDS.scalp, shake: { by: [0.07, 0.1, 0.06], hz: 4.6 }, tilt: -12, nod: -11, browL: 0.9, browR: 0.1, browTilt: -0.4, lidL: 1.05, lidR: 0.95, lidLow: 0, pucker: 0.75, smileL: 0, smileR: 0, prop: -0.25 },
+      { at: 0, haste: 1.5, look: 'cards', free: HANDS.scalp, shake: { by: [0.07, 0.1, 0.06], hz: 4.6 }, tilt: -12, nod: -11, browL: 0.9, browR: 0.1, browTilt: -0.4, lidL: 0.88, lidR: 0.82, lidLow: 0, pucker: 0.75, smileL: 0, smileR: 0, prop: -0.25 },
       { at: 1.5, look: 'table', tilt: 9, headOut: 0.12, browL: 0.2, browR: 0.9 },
       { at: 2.6, look: 'up', free: HANDS.armpit, shake: { by: [0.02, 0.1, 0.06], hz: 5.2 }, tilt: -14, sway: 7, nod: 0, pucker: 0, jaw: 0.35, smileL: 0.9, smileR: 0.9, lidL: 0.7, lidR: 0.7, prop: 0 },
-      { at: 4.3, look: 'cards', free: null, shake: null, sway: 0, jaw: 0, tilt: 6, nod: -11, pucker: 0.5, lidL: 1, lidR: 1 },
+      { at: 4.3, look: 'cards', free: null, shake: null, sway: 0, jaw: 0, tilt: 6, nod: -11, pucker: 0.5, lidL: 0.84, lidR: 0.84 },
     ],
   },
   // Turns the cards upside down, and herself after them
   {
     length: 5.4,
     keys: [
-      { at: 0, haste: 1.4, look: 'cards', fan: [0.05, 1.45, -0.05], fanTurn: [0, 0, 118], tilt: -24, nod: -12, headOut: 0.1, lidL: 0.6, lidR: 1.1, lidLow: 0, browL: -0.2, browR: 1, pucker: 0.7, smileL: 0, smileR: 0 },
-      { at: 1.8, fan: [0.3, 0.7, 0], fanTurn: [0, 0, -28], tilt: 22, lidL: 1.1, lidR: 0.6, browL: 1, browR: -0.2 },
+      { at: 0, haste: 1.4, look: 'cards', fan: [0.05, 1.45, -0.05], fanTurn: [0, 0, 118], tilt: -24, nod: -12, headOut: 0.1, lidL: 0.6, lidR: 0.92, lidLow: 0, browL: -0.2, browR: 1, pucker: 0.7, smileL: 0, smileR: 0 },
+      { at: 1.8, fan: [0.3, 0.7, 0], fanTurn: [0, 0, -28], tilt: 22, lidL: 0.92, lidR: 0.6, browL: 1, browR: -0.2 },
       { at: 3.2, haste: 1.8, look: 'player', fan: [0, 0.1, 0], fanTurn: [0, 0, 0], tilt: 0, nod: -4, headOut: 0, ...DELIGHT, pucker: 0, rise: 0.12, prop4: 1 },
       { at: 4.2, haste: 1.2, look: 'cards', prop4: 0, rise: 0, nod: -11, tilt: -8, lidLow: 0 },
     ],
@@ -81,11 +82,11 @@ export const PONDER: readonly Clip[] = [
   {
     length: 5.8,
     keys: [
-      { at: 0, haste: 1.5, look: 'cards', fan: [-0.3, 0.32, -0.36], turn: -14, nod: -8, tilt: 6, pucker: 0.55, lidL: 1, lidR: 1, lidLow: 0, browL: 0.5, browR: 0.8, smileL: 0, smileR: 0, swing: { nod: [3, 4.2], sneer: [0.35, 4.2] } },
+      { at: 0, haste: 1.5, look: 'cards', fan: [-0.3, 0.32, -0.36], turn: -14, nod: -8, tilt: 6, pucker: 0.55, lidL: 0.84, lidR: 0.84, lidLow: 0, browL: 0.5, browR: 0.8, smileL: 0, smileR: 0, swing: { nod: [3, 4.2], sneer: [0.35, 4.2] } },
       { at: 0.85, haste: 1.8, look: 'player', turn: 7, nod: 5, pucker: 0, jaw: 0.42, swing: { jaw: [0.3, 3.1], squint: [0.3, 3.1] } },
       { at: 2.2, look: 'up', tilt: 12, nod: 2 },
       { at: 3.5, haste: 1.8, fan: [0, 0, 0], look: 'player', swing: null, turn: 0, nod: 0, sneer: 0.9, frown: 0.6, prop3: 0.9, jaw: 0.42, tilt: -10, lidL: 0.35, lidR: 0.35, squint: 0.5, browL: -0.3, browR: -0.3 },
-      { at: 4.6, haste: 1.2, look: 'cards', prop3: 0, jaw: 0, sneer: 0, frown: 0, squint: 0, lidL: 1, lidR: 1, nod: -11, tilt: 4 },
+      { at: 4.6, haste: 1.2, look: 'cards', prop3: 0, jaw: 0, sneer: 0, frown: 0, squint: 0, lidL: 0.84, lidR: 0.84, nod: -11, tilt: 4 },
     ],
   },
 ];
@@ -96,7 +97,7 @@ export const IDLES: readonly Clip[] = [
   {
     length: 2.6,
     keys: [
-      { at: 0, haste: 1.6, look: 'up', turn: 26, tilt: -6, browL: 0.8, browR: 0.8, lidL: 1, lidR: 1, jaw: 0.2, prop4: 1 },
+      { at: 0, haste: 1.6, look: 'up', turn: 26, tilt: -6, browL: 0.8, browR: 0.8, lidL: 0.84, lidR: 0.84, jaw: 0.2, prop4: 1 },
       { at: 0.7, haste: 1, turn: -28, tilt: 8 },
       { at: 1.5, haste: 1.8, look: 'player', turn: 0, tilt: 0, jaw: 0, ...DELIGHT, prop4: 0 },
     ],
@@ -137,7 +138,7 @@ export const CLIPS: Record<Reaction, Clip> = {
   pickUpCards: {
     length: 2.7,
     keys: [
-      { at: 0, haste: 1.6, look: 'cards', fan: [0.05, 1.4, 0], fanTurn: [0, 0, 118], tilt: -24, nod: -11, lidL: 1.1, lidR: 0.7, browL: 1, browR: 0, pucker: 0.6, smileL: 0, smileR: 0 },
+      { at: 0, haste: 1.6, look: 'cards', fan: [0.05, 1.4, 0], fanTurn: [0, 0, 118], tilt: -24, nod: -11, lidL: 0.92, lidR: 0.7, browL: 1, browR: 0, pucker: 0.6, smileL: 0, smileR: 0 },
       { at: 0.95, haste: 1.8, fan: [0, 0.2, 0], fanTurn: [0, 0, 0], tilt: 5, pucker: 0, ...DELIGHT, jaw: 0.5, rise: 0.16, wag: 1 },
       { at: 1.35, look: 'player', swing: GIGGLE, jaw: 0.2 },
       { at: 2.2, ...CALM, fan: [0, 0, 0] },
@@ -194,7 +195,7 @@ export const CLIPS: Record<Reaction, Clip> = {
   noCapture: {
     length: 1.7,
     keys: [
-      { at: 0, haste: 1.7, look: 'table', browL: 0.9, browR: 0.9, jaw: 0.35, lidL: 1.05, lidR: 1.05, smileL: 0, smileR: 0, pucker: 0.5 },
+      { at: 0, haste: 1.7, look: 'table', browL: 0.9, browR: 0.9, jaw: 0.35, lidL: 0.88, lidR: 0.88, smileL: 0, smileR: 0, pucker: 0.5 },
       { at: 0.35, haste: 1.6, look: 'player', free: HANDS.oops, shrugL: 0.24, shrugR: 0.24, tilt: -14, jaw: 0, pucker: 0, smileL: 0.9, smileR: 0.9, browTilt: -0.5 },
       { at: 1.15, haste: 1.2, free: null, shrugL: 0, shrugR: 0, tilt: 0 },
     ],
@@ -203,7 +204,7 @@ export const CLIPS: Record<Reaction, Clip> = {
   oppCapture: {
     length: 1.9,
     keys: [
-      { at: 0, haste: 1.4, look: 'table', lean: 9, headOut: 0.16, browL: 0.9, browR: 0.2, lidL: 1, lidR: 0.9, pucker: 0.45, smileL: 0, smileR: 0, tilt: 13 },
+      { at: 0, haste: 1.4, look: 'table', lean: 9, headOut: 0.16, browL: 0.9, browR: 0.2, lidL: 0.84, lidR: 0.8, pucker: 0.45, smileL: 0, smileR: 0, tilt: 13 },
       { at: 0.7, tilt: -13, browL: 0.2, browR: 0.9 },
       { at: 1.25, look: 'player', lean: 0, headOut: 0, tilt: 5, pucker: 0, smileL: 0.5, smileR: 0.5 },
     ],
@@ -226,7 +227,7 @@ export const CLIPS: Record<Reaction, Clip> = {
       { at: 0.95, haste: 2.3, ...STARTLED, prop4: 0, look: 'table', both: HANDS.apart, shake: null, swing: null, rise: 0.12, lean: 6, jaw: 0.2, wag: 0, fan: [0, 0.15, 0] },
       { at: 1.4, look: 'player', smileL: 0, smileR: 0, jaw: 0.6, prop4: 1, prop: 0.35, lean: -6, browTilt: -0.9, earBackL: 20, earBackR: 20 },
       { at: 1.85, haste: 1.7, both: HANDS.eyes, fan: [-0.55, 0.95, -0.25], lean: 9, rise: -0.16, nod: 9, jaw: 0.1, frown: 0.9, lidL: 0, lidR: 0, prop4: -0.25, earDrop: 26, earBackL: 0, earBackR: 0 },
-      { at: 2.75, haste: 1.3, free: HANDS.peep, fan: [-0.5, 0.45, -0.25], nod: 2, lidL: 1.05, lidR: 1.05, browL: 0.9, browR: 0.9, pupil: 1.2 },
+      { at: 2.75, haste: 1.3, free: HANDS.peep, fan: [-0.5, 0.45, -0.25], nod: 2, lidL: 0.88, lidR: 0.88, browL: 0.9, browR: 0.9, pupil: 1.2 },
       { at: 3.6, haste: 1.1, both: null, fan: [0, 0, 0], prop: 0, frown: 0.25, lean: 0, rise: 0, smileL: 0.45, smileR: 0.45, tilt: -10, shrugL: 0.12, shrugR: 0.12 },
     ],
   },
@@ -234,7 +235,7 @@ export const CLIPS: Record<Reaction, Clip> = {
     length: 2.8,
     keys: [
       { at: 0, haste: 1.9, look: 'table', ...STARTLED, free: HANDS.grab, shake: { by: [0.12, 0.12, 0.12], hz: 3.4 }, lean: 16, headOut: 0.15, jaw: 0.9, smileL: 0, smileR: 0, browTilt: -0.8 },
-      { at: 0.95, haste: 1.6, shake: null, look: 'player', both: HANDS.cheeks, lean: -4, headOut: 0, frown: 1, jaw: 0.7, prop4: 0, pupil: 1.25, earDrop: 22, swing: { turn: [10, 2.2] } },
+      { at: 0.95, haste: 1.6, shake: null, look: 'player', both: HANDS.cheeks, lidL: 0.88, lidR: 0.88, lean: -4, headOut: 0, frown: 1, jaw: 0.7, prop4: 0, pupil: 1.25, earDrop: 22, swing: { turn: [10, 2.2] } },
       { at: 2.0, haste: 1.1, both: null, swing: null, turn: 0, jaw: 0, puff: 0.7, frown: 0.6, nod: 8, lidL: 0.6, lidR: 0.6 },
       { at: 2.5, puff: 0, nod: 0 },
     ],
@@ -244,7 +245,7 @@ export const CLIPS: Record<Reaction, Clip> = {
     length: 4.2,
     keys: [
       { at: 0, haste: 1.4, free: HANDS.armpit, shake: { by: [0.02, 0.1, 0.06], hz: 5.2 }, sway: 7, tilt: -12, look: 'up', jaw: 0.25, lidL: 0.7, lidR: 0.7 },
-      { at: 1.4, haste: 1.7, shake: null, free: HANDS.flick, sway: 0, tilt: 0, jaw: 0, prop2: 1.5, look: 'up', lidL: 0.95, lidR: 0.95, smileL: 0.8, smileR: 0.8 },
+      { at: 1.4, haste: 1.7, shake: null, free: HANDS.flick, sway: 0, tilt: 0, jaw: 0, prop2: 1.5, look: 'up', lidL: 0.82, lidR: 0.82, smileL: 0.8, smileR: 0.8 },
       { at: 1.65, free: { ...HANDS.flick, at: [1.35, 1.35, 1.05] } },
       { at: 2.3, haste: 1.6, prop2: 0, look: 'player', free: HANDS.pat, shake: { by: [0, 0.18, 0], hz: 3.6 }, lean: 7, rise: 0.08, browL: 0.9, browR: 0.9, swing: { rise: [0.07, 3.6] } },
       { at: 3.5, haste: 1.2, free: null, ...CALM },
@@ -256,7 +257,7 @@ export const CLIPS: Record<Reaction, Clip> = {
     keys: [
       { at: 0, haste: 2.3, look: 'player', ...STARTLED, lean: -12, rise: 0.26, jaw: 0.4, shrugL: 0.24, shrugR: 0.24, smileL: 0, smileR: 0, earBackL: 26, earBackR: 26, fan: [0.2, 0.2, -0.3] },
       { at: 0.38, haste: 1.9, both: HANDS.nyah, wave: { degrees: 20, hz: 4.2 }, lean: 7, rise: 0.06, headOut: 0.16, shrugL: 0, shrugR: 0, earBackL: 0, earBackR: 0, tilt: 9, fan: [0, 0, 0],
-        prop3: 1.05, jaw: 0.42, puff: 0.5, sneer: 0.4, lidL: 0.12, lidR: 0.95, squint: 0.6, browL: -0.2, browR: 0.9, pupil: 1.1, prop4: 0, wag: 1, swing: { prop3: [0.1, 11], puff: [0.4, 11], tilt: [6, 1.9] } },
+        prop3: 1.05, jaw: 0.42, puff: 0.5, sneer: 0.4, lidL: 0.12, lidR: 0.82, squint: 0.6, browL: -0.2, browR: 0.9, pupil: 1.1, prop4: 0, wag: 1, swing: { prop3: [0.1, 11], puff: [0.4, 11], tilt: [6, 1.9] } },
       { at: 1.6, haste: 1.6, wave: null, both: null, prop3: 0, puff: 0, sneer: 0, ...DELIGHT, jaw: 0.25, headOut: 0, lean: 0, swing: GIGGLE },
       { at: 2.2, ...CALM },
     ],
@@ -265,7 +266,7 @@ export const CLIPS: Record<Reaction, Clip> = {
   winRound: {
     length: 4,
     keys: [
-      { at: 0, haste: 1.5, look: 'away', tilt: 12, browL: 1, browR: 0.4, lidL: 1.05, lidR: 1.05, pucker: 0.4, smileL: 0, smileR: 0 },
+      { at: 0, haste: 1.5, look: 'away', tilt: 12, browL: 1, browR: 0.4, lidL: 0.88, lidR: 0.88, pucker: 0.4, smileL: 0, smileR: 0 },
       { at: 0.45, look: 'player', free: HANDS.chest, tilt: -10, jaw: 0.35, pucker: 0, browL: 0.8, browR: 1 },
       { at: 0.95, haste: 1.8, rise: -0.16, lean: 6, ...DELIGHT },
       { at: 1.1, both: HANDS.up, wave: { degrees: 18, hz: 3.2 }, rise: 0.24, lean: -5, tilt: 0, nod: -7, jaw: 1, prop4: 1, wag: 1, fan: [0.15, 0.9, -0.1], swing: HOP },
@@ -287,7 +288,7 @@ export const CLIPS: Record<Reaction, Clip> = {
   tieRound: {
     length: 2.8,
     keys: [
-      { at: 0, haste: 1.5, look: 'player', tilt: 16, browL: 1, browR: 0.1, pucker: 0.6, smileL: 0, smileR: 0, lidL: 1, lidR: 1 },
+      { at: 0, haste: 1.5, look: 'player', tilt: 16, browL: 1, browR: 0.1, pucker: 0.6, smileL: 0, smileR: 0, lidL: 0.84, lidR: 0.84 },
       { at: 0.75, tilt: -16, browL: 0.1, browR: 1 },
       { at: 1.4, haste: 1.6, both: HANDS.oops, shrugL: 0.26, shrugR: 0.26, tilt: 8, pucker: 0, smileL: 0.9, smileR: 0.9, jaw: 0.25, browL: 0.8, browR: 0.8 },
       { at: 2.2, haste: 1.2, both: null, shrugL: 0, shrugR: 0, ...CALM },
@@ -302,7 +303,7 @@ export const CLIPS: Record<Reaction, Clip> = {
       { at: 1.4, wave: null, both: HANDS.clap, shake: { by: [0.4, 0, 0], hz: 3.6 }, fan: [-0.45, 0.45, 0.05], prop2: 1.4, prop4: 0, jaw: 0.75, rise: 0.22, swing: { rise: [0.1, 2.7], sway: [11, 1.35] } },
       { at: 2.7, shake: null, both: HANDS.up, wave: { degrees: 20, hz: 3.2 }, fan: [0.15, 1.05, -0.1], rise: 0.24, jaw: 1, prop4: 1, prop2: 0 },
       { at: 3.6, haste: 1.4, wave: null, swing: null, both: HANDS.chest, fan: [0, 0, 0], lean: 20, nod: 18, rise: 0, jaw: 0, lidL: 0, lidR: 0, prop: 1.15, prop4: 0 },
-      { at: 4.5, haste: 1.5, lean: 0, nod: 2, hold: null, free: HANDS.brim, lidL: 0.95, lidR: 0.95 },
+      { at: 4.5, haste: 1.5, lean: 0, nod: 2, hold: null, free: HANDS.brim, lidL: 0.82, lidR: 0.82 },
       { at: 4.95, haste: 1.9, free: { ...HANDS.brim, at: [0.42, 1.5, 0.75] }, prop: -0.3, nod: -6, tilt: 8, jaw: 0.4 },
       { at: 5.6, haste: 1.2, free: null, prop: 0, ...CALM },
     ],
@@ -313,9 +314,9 @@ export const CLIPS: Record<Reaction, Clip> = {
     keys: [
       { at: 0, haste: 1.9, look: 'table', ...STARTLED, rise: 0.16, jaw: 0.8, smileL: 0, smileR: 0, browTilt: -0.9, earBackL: 20, earBackR: 20 },
       { at: 0.5, haste: 1.6, both: HANDS.eyes, fan: [-0.55, 0.95, -0.25], lean: 11, rise: -0.22, nod: 11, jaw: 0, frown: 1, lidL: 0, lidR: 0, prop4: -0.3, prop: 0.35, earBackL: 0, earBackR: 0, earDrop: 28, wag: 0, look: 'player' },
-      { at: 1.7, haste: 1.2, free: HANDS.peep, fan: [-0.5, 0.45, -0.25], nod: 3, lidL: 1.05, lidR: 1.05, pupil: 1.3 },
+      { at: 1.7, haste: 1.2, free: HANDS.peep, fan: [-0.5, 0.45, -0.25], nod: 3, lidL: 0.88, lidR: 0.88, pupil: 1.3 },
       { at: 2.6, haste: 1.6, both: HANDS.eyes, lidL: 0, lidR: 0, nod: 11, fan: [-0.55, 0.95, -0.25] },
-      { at: 3.3, haste: 1.1, hold: null, free: HANDS.beg, fan: [0, 0, 0], prop: 0, lean: 7, rise: -0.05, nod: 2, tilt: -13, frown: 0.45, lidL: 0.95, lidR: 0.95, browL: 0.8, browR: 0.8, pupil: 1.45 },
+      { at: 3.3, haste: 1.1, hold: null, free: HANDS.beg, fan: [0, 0, 0], prop: 0, lean: 7, rise: -0.05, nod: 2, tilt: -13, frown: 0.45, lidL: 0.82, lidR: 0.82, browL: 0.8, browR: 0.8, pupil: 1.45 },
       { at: 4.7, haste: 1.4, smileL: 0.8, smileR: 0.8, frown: 0, browTilt: -0.3, earDrop: 0, prop4: 0, tilt: 10 },
       { at: 5.4, haste: 1.1, free: null, tilt: 0, lean: 0 },
     ],

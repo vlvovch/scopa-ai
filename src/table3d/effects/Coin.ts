@@ -23,6 +23,8 @@ export class Coin {
   readonly position = new Vector3();
   readonly turn = new Quaternion();
   size = 1;
+  /** The speed with which it struck something for the first time, for the one move() in which it did; else 0. */
+  blow = 0;
 
   private readonly velocity = new Vector3();
   /** How it is turned when the tilt is taken away. */
@@ -69,6 +71,7 @@ export class Coin {
 
   /** `ground`: the height of what lies below; null beside the table. */
   move(dt: number, ground: number | null): void {
+    this.blow = 0;
     for (let left = dt; left > 1e-6 && !this.settled; left -= STEP) this.fly(Math.min(STEP, left), ground);
     if (this.settled && ground !== null) this.roll(dt, ground);
     this.turn.copy(this.flat).premultiply(this.lean(this.tilt));
@@ -110,6 +113,7 @@ export class Coin {
       const slower = Math.max(0, 1 - (FRICTION * blow) / Math.max(slide, 1e-6));
       velocity.x *= slower;
       velocity.z *= slower;
+      if (this.struck === 0) this.blow = -speed;
       this.struck ||= dt;
     }
     if (velocity.y ** 2 + inertia * this.spin ** 2 < LIVELY || this.struck > PATIENCE) {

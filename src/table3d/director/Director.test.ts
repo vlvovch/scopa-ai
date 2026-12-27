@@ -39,7 +39,7 @@ describe('Director', () => {
   let cast: ReturnType<typeof fakeCharacter>;
   let said: Array<SpeechLine | null>;
   let director: Director;
-  let effects: { scopa: ReturnType<typeof vi.fn>; coinBurst: ReturnType<typeof vi.fn>; confetti: ReturnType<typeof vi.fn> };
+  let effects: Record<'scopa' | 'hearScopa' | 'coinBurst' | 'hearCoins' | 'confetti', ReturnType<typeof vi.fn>>;
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) director.tick(0.05); };
   const see = (events: TableEvent[], snapshot = base) => director.observe(snapshot, events);
 
@@ -49,7 +49,7 @@ describe('Director', () => {
     cast = fakeCharacter();
     said = [];
     const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
-    effects = { scopa: vi.fn(), coinBurst: vi.fn(), confetti: vi.fn() };
+    effects = { scopa: vi.fn(), hearScopa: vi.fn(), coinBurst: vi.fn(), hearCoins: vi.fn(), confetti: vi.fn() };
     director = new Director({ stage, effects, say: (line) => said.push(line) });
     director.sound = false;
     director.setCast('furbo', cast.character, null);
@@ -94,15 +94,6 @@ describe('Director', () => {
     expect(last(said)).toBeNull();
   });
 
-  it('grows impatient only while the player may act', () => {
-    see([{ type: 'turn', seat: 'human' }], { ...base, canAct: false });
-    run(40);
-    expect(cast.reactions).not.toContain('impatient');
-    see([], base);
-    run(17);
-    expect(cast.reactions.filter((r) => r === 'impatient')).toHaveLength(1);
-  });
-
   it('follows the card the player drags', () => {
     see([]);
     director.attention = new Object3D().position.set(1, 2, 3);
@@ -123,32 +114,128 @@ describe('Director', () => {
     expect(cast.reactions).toEqual(['capture']);
   });
 
-  it('keeps to one chain of remarks, however often it begins to think', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
-    const idle: TableSnapshot = { ...base, turn: 'cpu', canAct: false };
-    const thinking: TableSnapshot = { ...idle, thinking: 'cpu' };
-    // Three turns within the 9 seconds between two remarks
-    for (let turn = 0; turn < 3; turn++) {
-      see([{ type: 'thinking', seat: 'cpu', on: true }], thinking);
-      run(4);
-      see([{ type: 'thinking', seat: 'cpu', on: false }], idle);
-    }
-    see([{ type: 'thinking', seat: 'cpu', on: true }], thinking);
+  // -- while it thinks itself ---------------------------------------------------
+
+  const itsTurn: TableSnapshot = { ...base, turn: 'cpu', canAct: false };
+  /** One of its turns, `seconds` of thinking long; the lines said in it. */
+  const ponder = (seconds: number) => {
     said.length = 0;
-    run(3.4);
-    expect(said.filter(Boolean)).toHaveLength(0);
-    run(17);
-    expect(said.filter(Boolean)).toHaveLength(2);
+    see([{ type: 'thinking', seat: 'cpu', on: true }, { type: 'turn', seat: 'cpu' }], { ...itsTurn, thinking: 'cpu' });
+    run(seconds);
+    const lines = said.filter((line) => line !== null);
+    see([{ type: 'thinking', seat: 'cpu', on: false }], itsTurn);
+    run(1);
+    return lines;
+  };
+
+  it('mutters to itself now and then in the course of a match, however long it thinks', () => {
+    chance(11);
+    director.setCast('claude', cast.character, null);
+    const turns = Array.from({ length: 60 }, () => ponder(60).map(({ text }) => text));
+    expect(turns.some((lines, i) => lines.length > 0 && turns[i + 1]?.length > 0)).toBe(false);
+    expect(Math.max(...turns.map((lines) => lines.length))).toBe(2);
+    expect(turns.filter((lines) => lines.length).length).toBeLessThan(15);
+    const spoken = turns.flat();
+    expect(LINES.claude!.en.thinking).toEqual(expect.arrayContaining(spoken));
+    // An hour of it, and no line more than three times
+    expect(new Set(spoken).size).toBe(LINES.claude!.en.thinking!.length);
+    for (const text of spoken) expect(spoken.filter((one) => one === text).length).toBeLessThanOrEqual(3);
   });
 
-  it('spares a viewer who prefers less motion what flies about', () => {
+  it('never mutters in a turn of a few seconds', () => {
+    chance(12);
+    for (let i = 0; i < 40; i++) expect(ponder(9)).toEqual([]);
+  });
+
+  it('counts a turn once, however often it stops and begins to think in it', () => {
+    evenly();
+    director.setCast('furbo', cast.character, null);
+    for (let i = 0; i < 2; i++) expect(ponder(30)).toEqual([]);
+    see([{ type: 'thinking', seat: 'cpu', on: true }, { type: 'turn', seat: 'cpu' }], { ...itsTurn, thinking: 'cpu' });
+    said.length = 0;
+    for (let i = 0; i < 5; i++) {
+      run(2);
+      see([{ type: 'thinking', seat: 'cpu', on: false }], itsTurn);
+      run(30);
+      see([{ type: 'thinking', seat: 'cpu', on: true }], { ...itsTurn, thinking: 'cpu' });
+    }
+    expect(said.filter(Boolean)).toEqual([]);
+    run(10);
+    expect(said.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('mutters into the silence only, and not behind a dialog', () => {
+    evenly();
+    const player = somebody();
+    for (let i = 0; i < 2; i++) ponder(30);
+    player.seesTable.mockReturnValue(false);
+    see([{ type: 'thinking', seat: 'cpu', on: true }, { type: 'turn', seat: 'cpu' }], { ...itsTurn, thinking: 'cpu' });
+    said.length = 0;
+    run(40);
+    expect(said.filter(Boolean)).toEqual([]);
+    player.seesTable.mockReturnValue(true);
+    director.poke();
+    run(1);
+    expect(lines()).toHaveLength(1);
+    expect(LINES.furbo!.en.poked).toContain(lines()[0].text);
+    run(9);
+    expect(lines()).toHaveLength(2);
+    expect(LINES.furbo!.en.thinking).toContain(lines()[1].text);
+  });
+
+  // -- how often ----------------------------------------------------------------
+
+  it('says nothing about small things right after another remark', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(8);
+    see([{ type: 'capture', seat: 'cpu', cards: [], value: 0 }]);
+    run(1);
+    expect(cast.reactions).toEqual(['scopa', 'capture']);
+    expect(lines()).toHaveLength(1);
+    run(10);
+    see([{ type: 'capture', seat: 'cpu', cards: [], value: 0 }]);
+    run(1);
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('lets small lines rest: later on the act has to do', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    // The fox has one line for it. A capture every half minute
+    const heard = Array.from({ length: 60 }, () => {
+      said.length = 0;
+      see([{ type: 'capture', seat: 'human', cards: [], value: 0 }], itsTurn);
+      run(30);
+      return lines().length;
+    });
+    expect(heard[0]).toBe(1);
+    expect(heard.filter(Boolean).length).toBeLessThanOrEqual(3);
+  });
+
+  it('answers a poke, but not with the same words over and over', () => {
+    for (let i = 0; i < 10; i++) {
+      director.poke();
+      run(2);
+    }
+    expect(count('poked')).toBe(10);
+    expect(new Set(lines().map(({ text }) => text)).size).toBe(2);
+    expect(lines()).toHaveLength(2);
+    run(120);
+    director.poke();
+    run(0.5);
+    expect(lines().slice(2).map(({ text }) => LINES.furbo!.en.poked!.includes(text))).toEqual([true]);
+  });
+
+  it('spares a viewer who prefers less motion what flies about, but not the sound of it', () => {
     director.calm = true;
     see([{ type: 'scopa', seat: 'cpu' }, { type: 'setteBello', seat: 'cpu' }]);
     run(3);
     see([{ type: 'matchEnd', winner: 'human' }]);
     run(1);
     expect(cast.reactions).toEqual(['scopa', 'loseMatch']);
-    for (const effect of Object.values(effects)) expect(effect).not.toHaveBeenCalled();
+    for (const effect of ['scopa', 'coinBurst', 'confetti'] as const) expect(effects[effect]).not.toHaveBeenCalled();
+    expect(effects.hearScopa).toHaveBeenCalledExactlyOnceWith('cpu');
+    expect(effects.hearCoins).toHaveBeenCalledOnce();
   });
 
   it('never speaks for a person playing online', () => {
@@ -218,9 +305,9 @@ describe('Director', () => {
     see([{ type: 'scopa', seat: 'cpu' }]);
     // The act is over, the voice is not
     run(3);
-    see([{ type: 'capture', seat: 'cpu', cards: [], value: 0 }]);
+    see([{ type: 'capture', seat: 'cpu', cards: [], value: 1 }]);
     run(1);
-    expect(cast.reactions).toEqual(['scopa', 'capture']);
+    expect(cast.reactions).toEqual(['scopa', 'bigCapture']);
     expect(speaker.say).toHaveBeenCalledOnce();
     expect(lines()).toHaveLength(1);
     // Of the same weight, it takes over
@@ -230,7 +317,7 @@ describe('Director', () => {
     // Cut off, or over sooner than expected: now the small one is said as well
     end();
     run(2);
-    see([{ type: 'capture', seat: 'human', cards: [], value: 0 }]);
+    see([{ type: 'capture', seat: 'human', cards: [], value: 1 }]);
     run(1);
     expect(lines()).toHaveLength(3);
   });
@@ -283,13 +370,255 @@ describe('Director', () => {
     expect(cast.character.speak).toHaveBeenLastCalledWith(0);
   });
 
-  it('says one thing when it grows impatient', () => {
-    vi.spyOn(Math, 'random').mockReturnValue(0);
-    const { speaker } = withVoice(1);
+  it('says which lines are heard and need no bubble', () => {
+    withVoice(null);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(lines()).toMatchObject([{ heard: false }]);
+    withVoice(3);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    expect(lines()).toMatchObject([{ heard: true }]);
+    director.sound = false;
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(0.5);
+    expect(last(lines())).toMatchObject({ heard: false });
+  });
+
+  it('gives a line once more, to be read, when it is not heard after all', () => {
+    const { fail } = withVoice(4);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(3);
+    const [line] = lines();
+    fail();
+    expect(lines()).toHaveLength(2);
+    expect(lines()[1]).toMatchObject({ text: line.text, heard: false });
+    // Long enough to be read from now on
+    run(1.5);
+    expect(last(said)).toBe(lines()[1]);
+    run(1.5);
+    expect(last(said)).toBeNull();
+  });
+
+  it('forgets about a line that fails when it is over: another one is being said, or nobody sits there', () => {
+    const first = withVoice(3);
+    see([{ type: 'scopa', seat: 'human' }]);
+    run(0.5);
+    const [[, fail]] = first.speaker.say.mock.calls;
+    see([{ type: 'scopa', seat: 'cpu' }]);
+    run(0.5);
+    fail();
+    expect(lines()).toHaveLength(2);
+    expect(last(said)).toMatchObject({ heard: true });
+    director.hush();
+    first.fail();
+    expect(last(said)).toBeNull();
+  });
+
+  // -- a player who takes long -------------------------------------------------
+
+  /** Somebody at the table: what they do, and what they have before them. */
+  const somebody = () => {
+    const player = { stirred: false, isMoving: false, hasStirred: () => { const { stirred } = player; player.stirred = false; return stirred; }, seesTable: vi.fn(() => true) };
+    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
+    director = new Director({ stage, effects, player, say: (line) => said.push(line) });
+    director.sound = false;
+    director.setCast('furbo', cast.character, null);
+    said.length = 0;
+    return player;
+  };
+  const patience = PERSONAS.furbo.patience;
+  const yourTurn = () => see([{ type: 'turn', seat: 'human' }]);
+  const count = (act: Act) => cast.reactions.filter((one) => one === act).length;
+  /** The middle of every range: no pause is longer or shorter than meant. */
+  const evenly = () => vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  const cuesOf = (list: SpeechLine[]) => list.map(({ text }) => (['impatient', 'stillWaiting'] as const).find((cue) => LINES.furbo!.en[cue]!.includes(text)));
+
+  it.each(['scimmietta', 'furbo', 'esperto', 'claude', 'apple'] as const)('speaks up when the player takes long (%s)', (id) => {
+    for (let seed = 1; seed < 6; seed++) {
+      begin();
+      chance(seed * 77);
+      director.setCast(id, cast.character, null);
+      said.length = 0;
+      yourTurn();
+      run(PERSONAS[id].patience * 0.8);
+      expect(count('impatient')).toBe(0);
+      run(PERSONAS[id].patience * 0.4);
+      expect(count('impatient')).toBe(1);
+      expect(LINES[id]!.en.impatient).toContain(lines()[0].text);
+    }
+  });
+
+  it('has another word or two, never the same, and then only sighs', () => {
+    evenly();
+    yourTurn();
+    run(patience * 23);
+    const spoken = lines();
+    expect(cuesOf(spoken)).toEqual(['impatient', 'stillWaiting', 'stillWaiting', 'stillWaiting']);
+    expect(new Set(spoken.map(({ text }) => text)).size).toBe(4);
+    expect(count('impatient')).toBeGreaterThan(5);
+  });
+
+  it('is as patient at a fast table as at any other', () => {
+    evenly();
+    director.duration = 0.5;
+    yourTurn();
+    run(patience - 0.5);
+    expect(count('impatient')).toBe(0);
+    run(1);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it.each<[string, Partial<TableSnapshot>]>([
+    ['it is not the player’s turn', { turn: 'cpu', canAct: false, thinking: 'cpu' }],
+    ['nothing can be played, or the player only watches', { canAct: false }],
+    ['the cards are being dealt', { turn: null, canAct: false, phase: 'dealing' }],
+  ])('does not count time while %s', (_, patch) => {
+    evenly();
+    yourTurn();
+    see([], { ...base, ...patch });
+    run(60);
+    expect(count('impatient')).toBe(0);
     see([]);
-    run(17);
-    expect(cast.reactions).toEqual(['impatient']);
+    run(patience + 0.5);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('never hurries a person who plays online', () => {
+    director.setCast('maschera', cast.character, null);
+    yourTurn();
+    run(300);
+    expect(count('impatient')).toBe(0);
+  });
+
+  it('begins a shorter wait when the player picks a card', () => {
+    evenly();
+    yourTurn();
+    run(patience - 1);
+    see([], { ...base, selection: { ...base.selection, handCardId: 'cups-1' } });
+    run(patience / 2 - 0.5);
+    expect(count('impatient')).toBe(0);
+    run(patience / 2);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('gives even the least patient time to choose what the card is to take', () => {
+    evenly();
+    director.setCast('scimmietta', cast.character, null);
+    yourTurn();
+    run(6);
+    see([], { ...base, selection: { ...base.selection, handCardId: 'cups-7' } });
+    run(4);
+    // Another card for it, and one more: each time it begins anew
+    see([], { ...base, selection: { ...base.selection, handCardId: 'cups-7', chosenIds: ['cups-3'] } });
+    run(6.5);
+    expect(count('impatient')).toBe(0);
+    run(1);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('keeps quiet while the player holds a card, and for a while after', () => {
+    evenly();
+    yourTurn();
+    run(3);
+    director.attention = new Vector3();
+    run(40);
+    director.attention = null;
+    run(patience / 2 - 0.5);
+    expect(count('impatient')).toBe(0);
+    run(1);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('keeps quiet when the player has just touched something, or come back to the page', () => {
+    evenly();
+    const player = somebody();
+    yourTurn();
+    run(patience - 0.5);
+    player.stirred = true;
+    run(patience / 2 - 0.5);
+    expect(count('impatient')).toBe(0);
+    run(1);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('lets the mouse come to rest, but not for ever', () => {
+    evenly();
+    const player = somebody();
+    yourTurn();
+    player.isMoving = true;
+    run(patience + 2);
+    expect(count('impatient')).toBe(0);
+    player.isMoving = false;
+    run(0.1);
+    expect(count('impatient')).toBe(1);
+    cast.reactions.length = 0;
+    player.isMoving = true;
+    run(patience * 2 + 5);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('says nothing to somebody who has a dialog before them, and does not ask the page all the time', () => {
+    evenly();
+    const player = somebody();
+    player.seesTable.mockReturnValue(false);
+    yourTurn();
+    run(60);
+    expect(count('impatient')).toBe(0);
+    expect(player.seesTable.mock.calls.length).toBeLessThan(12);
+    // Whoever closes it has pressed something
+    player.seesTable.mockReturnValue(true);
+    player.stirred = true;
+    run(patience / 2 - 0.5);
+    expect(count('impatient')).toBe(0);
+    run(1);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('waits for what is going on: a line that is being said, a card on its way', () => {
+    evenly();
+    const { speaker, end } = withVoice(patience + 4);
+    see([{ type: 'turn', seat: 'human' }, { type: 'scopa', seat: 'cpu' }]);
+    run(patience + 3);
     expect(speaker.say).toHaveBeenCalledOnce();
+    expect(count('impatient')).toBe(0);
+    end();
+    run(3.5);
+    expect(count('impatient')).toBe(1);
+
+    begin();
+    const table = { action: new Vector3() as Vector3 | null, spotOf: () => null };
+    director.table = table;
+    yourTurn();
+    run(patience + 5);
+    expect(count('impatient')).toBe(0);
+    table.action = null;
+    run(1);
+    expect(count('impatient')).toBe(0);
+    run(0.5);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('starts afresh with what happened while nobody was looking', () => {
+    evenly();
+    yourTurn();
+    run(patience - 1);
+    director.catchUp(base);
+    run(patience - 1);
+    expect(count('impatient')).toBe(0);
+    run(2);
+    expect(count('impatient')).toBe(1);
+  });
+
+  it('looks at the player when it speaks up, and then at the cards in their hand as well', () => {
+    chance(5);
+    yourTurn();
+    run(patience * 0.8);
+    expect(cast.looks.some((at) => at && at.y > 4)).toBe(false);
+    while (!count('impatient')) run(0.05);
+    expect(last(cast.looks)?.toArray()).toEqual([0, 0, 0]);
+    run(12);
+    expect(cast.looks.some((at) => at && at.y > 4)).toBe(true);
   });
 
   // -- what the moves mean ----------------------------------------------------

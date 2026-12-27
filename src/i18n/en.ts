@@ -519,12 +519,17 @@ export const en = {
     threeDTitle: 'Sit at the table, face to face with your opponent',
     switchTo3d: 'Switch to the 3D table',
     switchTo2d: 'Switch to the classic table',
+    /** Under the opponents' portraits on the start screen */
+    strength: { random: 'Easy', heuristic: 'Medium', expert: 'Hard' },
+    farSeat: 'Player 2 will sit across from you',
     quality: '3D Quality',
     qualities: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' },
     qualityHint: 'Auto starts from what your device can do and adjusts while you play.',
     voices: 'Opponents’ voices',
     voiceOptions: { speech: 'Speak', murmur: 'Murmur', off: 'Silent' },
     voicesNeedSound: 'The sound is off: you will not hear them.',
+    bubbles: 'Always show speech bubbles',
+    bubblesHint: 'Useful if your device is muted: otherwise they appear only when no voice plays.',
     cloths: {
       place: 'Matches the place',
       green: 'Green felt',

@@ -13,6 +13,8 @@ import type { Translation } from '../../i18n/en';
 import { LanguageToggle } from '../../components/UI/LanguageToggle';
 import { GameSwitcher } from '../../components/UI/GameSwitcher';
 import { TableViewToggle } from '../../components/UI/TableViewToggle';
+import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
+import { useCardGlide } from '../../components/UI/useCardGlide';
 import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from '../../components/UI/OtherGameAnnouncement';
 import { AIConsentModal } from '../../components/UI/AIConsentModal';
@@ -83,6 +85,7 @@ const CPU_INFO: Record<CpuBotName, { icon: string; name: string }> = {
   heuristic: { icon: '🦊', name: 'Furbo' },
   expert: { icon: '🐍', name: 'Esperto' },
 };
+const CPU_BOTS = Object.keys(CPU_INFO) as CpuBotName[];
 
 const PROVIDER_INFO: Record<AIProvider, { icon: string; label: string }> = {
   gemini: { icon: '✦', label: 'Gemini' },
@@ -188,6 +191,7 @@ export function StartScreen({
   const [bestOf, setBestOf] = useState<number>(defaultBestOf);
   const [gameMode, setGameMode] = useState<BriscolaGameMode>('play');
   useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
+  const { card, remember } = useCardGlide(tableView);
   const isPreset = (PRESET_BEST_OF as readonly number[]).includes(bestOf);
 
   useEffect(() => {
@@ -430,107 +434,106 @@ export function StartScreen({
       </>
     );
 
-    return (
-      <div className={styles.opponentSelector}>
-        <label className={styles.label}>{label}</label>
-        <div className={styles.dropdownRow}>
-          {/* Category */}
-          <select
-            className={styles.dropdown}
-            value={cat}
-            onChange={(e) => handleCategoryChange(e.target.value as OpponentCategory)}
-          >
-            <option value="cpu">{t.start.categoryCpu}</option>
-            {(geminiFreeOk || openrouterOk) && <option value="free-ai">{t.start.categoryFreeAI}</option>}
-            {appleOk && <option value="device-ai">{t.start.categoryDeviceAI}</option>}
-            {anyAIOk && <option value="ai">{t.start.categoryAI}</option>}
-          </select>
+    const category = (
+      <select
+        className={styles.dropdown}
+        value={cat}
+        onChange={(e) => handleCategoryChange(e.target.value as OpponentCategory)}
+      >
+        <option value="cpu">{t.start.categoryCpu}</option>
+        {(geminiFreeOk || openrouterOk) && <option value="free-ai">{t.start.categoryFreeAI}</option>}
+        {appleOk && <option value="device-ai">{t.start.categoryDeviceAI}</option>}
+        {anyAIOk && <option value="ai">{t.start.categoryAI}</option>}
+      </select>
+    );
 
-          {cat === 'cpu' ? (
-            <select
-              className={styles.dropdown}
-              value={getCPUType(current)}
-              onChange={(e) => onChange(e.target.value as CpuBotName)}
-            >
-              {(Object.keys(CPU_INFO) as CpuBotName[]).map((k) => (
-                <option key={k} value={k}>
-                  {CPU_INFO[k].icon} {CPU_INFO[k].name}
-                </option>
-              ))}
-            </select>
-          ) : cat === 'free-ai' ? (
-            <>
-              {/* The proxy Gemini (no key) and OpenRouter's free models */}
-              <select
-                className={styles.dropdown}
-                value={current === 'gemini-free' ? 'gemini-free' : openrouterModel}
-                onChange={(e) => handleFreeChoice(e.target.value)}
-              >
-                {geminiFreeOk && (
-                  <optgroup label={t.start.freeGroupNoKey}>
-                    <option value="gemini-free">Gemini 3 Flash Preview</option>
-                  </optgroup>
-                )}
-                {openrouterOk && (
-                  <optgroup label={t.start.freeGroupOpenRouter}>
-                    {freeOpenRouter.map((m) => (
-                      <option key={m.id} value={m.id}>{m.displayName}</option>
-                    ))}
-                    {/* The selected model is always an option (see Scopa's picker) */}
-                    {isOpenRouterFree && !freeOpenRouter.some((m) => m.id === openrouterModel) && (
-                      <option value={openrouterModel}>
-                        {openRouterModelDisplayName(openrouterModel)}
-                        {isOpenRouterCatalogueLoaded() ? ` (${t.start.modelUnavailable})` : ''}
-                      </option>
-                    )}
-                    {!isOpenRouterFree && freeOpenRouter.length === 0 && (
-                      <option value={OPENROUTER_FREE_ROUTER}>{openRouterModelDisplayName(OPENROUTER_FREE_ROUTER)}</option>
-                    )}
-                  </optgroup>
-                )}
-              </select>
-              {isOpenRouterFree && toggles}
-            </>
-          ) : cat === 'device-ai' ? (
-            <span className={styles.freeAILabel}>
-              <AppleIntelligenceIcon size="1.1em" /> Apple Intelligence
-            </span>
-          ) : (
-            <>
-              {/* AI provider — uses Scopa's CustomDropdown so the SVG brand
-                  icons render inside the open list (native <select> can't
-                  show ReactNode options). */}
-              <CustomDropdown<AIProvider>
-                options={[
-                  ...(geminiOk
-                    ? [{ value: 'gemini' as const, label: 'Gemini', icon: <GeminiIcon size="1.1em" /> }]
-                    : []),
-                  ...(openaiOk
-                    ? [{ value: 'openai' as const, label: 'OpenAI', icon: <OpenAIIcon size="1.1em" /> }]
-                    : []),
-                  ...(claudeOk
-                    ? [{ value: 'claude' as const, label: 'Claude', icon: <ClaudeIcon size="1.1em" /> }]
-                    : []),
-                  ...(openrouterOk
-                    ? [{ value: 'openrouter' as const, label: 'OpenRouter', icon: <OpenRouterIcon size="1.1em" /> }]
-                    : []),
-                ]}
-                value={provider}
-                onChange={(p) => {
-                  onChange(p);
-                  if (p === 'openrouter' && isFreeOpenRouterModel(openrouterModel)) {
-                    onSetOpenRouterModel(DEFAULT_OPENROUTER_MODEL);
-                  }
-                }}
-              />
-
-              {/* Model picker for the chosen provider */}
-              {modelDropdownFor(provider)}
-
-              {toggles}
-            </>
+    const choice = cat === 'cpu' ? (
+      <select
+        className={styles.dropdown}
+        value={getCPUType(current)}
+        onChange={(e) => onChange(e.target.value as CpuBotName)}
+      >
+        {CPU_BOTS.map((k) => (
+          <option key={k} value={k}>
+            {CPU_INFO[k].icon} {CPU_INFO[k].name}
+          </option>
+        ))}
+      </select>
+    ) : cat === 'free-ai' ? (
+      <>
+        {/* The proxy Gemini (no key) and OpenRouter's free models */}
+        <select
+          className={styles.dropdown}
+          value={current === 'gemini-free' ? 'gemini-free' : openrouterModel}
+          onChange={(e) => handleFreeChoice(e.target.value)}
+        >
+          {geminiFreeOk && (
+            <optgroup label={t.start.freeGroupNoKey}>
+              <option value="gemini-free">Gemini 3 Flash Preview</option>
+            </optgroup>
           )}
-        </div>
+          {openrouterOk && (
+            <optgroup label={t.start.freeGroupOpenRouter}>
+              {freeOpenRouter.map((m) => (
+                <option key={m.id} value={m.id}>{m.displayName}</option>
+              ))}
+              {/* The selected model is always an option (see Scopa's picker) */}
+              {isOpenRouterFree && !freeOpenRouter.some((m) => m.id === openrouterModel) && (
+                <option value={openrouterModel}>
+                  {openRouterModelDisplayName(openrouterModel)}
+                  {isOpenRouterCatalogueLoaded() ? ` (${t.start.modelUnavailable})` : ''}
+                </option>
+              )}
+              {!isOpenRouterFree && freeOpenRouter.length === 0 && (
+                <option value={OPENROUTER_FREE_ROUTER}>{openRouterModelDisplayName(OPENROUTER_FREE_ROUTER)}</option>
+              )}
+            </optgroup>
+          )}
+        </select>
+        {isOpenRouterFree && toggles}
+      </>
+    ) : cat === 'device-ai' ? (
+      <span className={styles.freeAILabel}>
+        <AppleIntelligenceIcon size="1.1em" /> Apple Intelligence
+      </span>
+    ) : (
+      <>
+        {/* AI provider — uses Scopa's CustomDropdown so the SVG brand
+            icons render inside the open list (native <select> can't
+            show ReactNode options). */}
+        <CustomDropdown<AIProvider>
+          options={[
+            ...(geminiOk
+              ? [{ value: 'gemini' as const, label: 'Gemini', icon: <GeminiIcon size="1.1em" /> }]
+              : []),
+            ...(openaiOk
+              ? [{ value: 'openai' as const, label: 'OpenAI', icon: <OpenAIIcon size="1.1em" /> }]
+              : []),
+            ...(claudeOk
+              ? [{ value: 'claude' as const, label: 'Claude', icon: <ClaudeIcon size="1.1em" /> }]
+              : []),
+            ...(openrouterOk
+              ? [{ value: 'openrouter' as const, label: 'OpenRouter', icon: <OpenRouterIcon size="1.1em" /> }]
+              : []),
+          ]}
+          value={provider}
+          onChange={(p) => {
+            onChange(p);
+            if (p === 'openrouter' && isFreeOpenRouterModel(openrouterModel)) {
+              onSetOpenRouterModel(DEFAULT_OPENROUTER_MODEL);
+            }
+          }}
+        />
+
+        {/* Model picker for the chosen provider */}
+        {modelDropdownFor(provider)}
+
+        {toggles}
+      </>
+    );
+
+    const description = (
+      <>
         <p className={styles.aiDescription}>
           {getOpponentDescription(current, t)}
           {(cat === 'ai' || isOpenRouterFree) &&
@@ -558,7 +561,8 @@ export function StartScreen({
                 className={styles.aiDescription}
                 style={{ opacity: 0.7, fontSize: '0.85em' }}
               >
-                {t.start.freeAINoKey}
+                {/* The portrait needs the height, and "free proxy" stands above */}
+                {tableView !== '3d' && t.start.freeAINoKey}
                 {remaining !== null
                   ? t.start.gamesRemaining(remaining, info!.gamesLimit)
                   : t.start.limitedPerDay}
@@ -574,6 +578,35 @@ export function StartScreen({
             </>
           );
         })()}
+      </>
+    );
+
+    // At the 3D table the opponent has a face: the CPU ones are chosen by it
+    if (tableView === '3d') {
+      return (
+        <OpponentSeat
+          label={label}
+          opponent={current}
+          icon={cat === 'device-ai' ? '✦' : PROVIDER_INFO[provider].icon}
+          category={category}
+          cpus={CPU_BOTS.map((bot) => ({ bot, ...CPU_INFO[bot], about: getOpponentDescription(bot, t) }))}
+          onChooseCpu={onChange}
+          models={cat === 'cpu' ? null : choice}
+          narrow={gameMode === 'watch'}
+        >
+          {cat !== 'cpu' && description}
+        </OpponentSeat>
+      );
+    }
+
+    return (
+      <div className={styles.opponentSelector}>
+        <label className={styles.label}>{label}</label>
+        <div className={styles.dropdownRow}>
+          {category}
+          {choice}
+        </div>
+        {description}
       </div>
     );
   };
@@ -641,7 +674,7 @@ export function StartScreen({
           ⚙️
         </button>
       )}
-      <div className={styles.content}>
+      <div ref={card} className={styles.content}>
         {onSwitchGame && (
           <div className={switcherStyles.startScreenRow}>
             <span className={styles.label} style={{ marginBottom: 0 }}>{t.common.chooseGame}</span>
@@ -733,6 +766,7 @@ export function StartScreen({
               t.common.opponent
             )
           : (
+            <>
               <div className={styles.spectatorSetup}>
                 <div className={styles.spectatorPlayer}>
                   {renderOpponentSelector(
@@ -768,6 +802,8 @@ export function StartScreen({
                   )}
                 </div>
               </div>
+              {tableView === '3d' && <FarSeatNote />}
+            </>
             )
         }
 
@@ -786,7 +822,14 @@ export function StartScreen({
           </div>
         ) : (
           <div className={styles.startRow}>
-            <TableViewToggle value={tableView} onChange={onChangeTableView} withCaption />
+            <TableViewToggle
+              value={tableView}
+              onChange={(view) => {
+                remember();
+                onChangeTableView(view);
+              }}
+              withCaption
+            />
             <button
               className={styles.startButton}
               onClick={handleStartGame}

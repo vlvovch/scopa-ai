@@ -69,7 +69,7 @@ export default async function voices({ stage, params, container, button }: LabCo
     caption.textContent = `${cue}: ${text}`;
     if (params.get('act') !== '0') {
       figure.setThinking(cue === 'thinking');
-      if (cue !== 'thinking') figure.react(cue);
+      if (cue !== 'thinking') figure.react(cue === 'stillWaiting' ? 'impatient' : cue);
     }
     const murmured = persona.voice ? speechSeconds(text, persona.voice) : 1;
     const speech = speaker.say(text, () => figure.speak(murmured));

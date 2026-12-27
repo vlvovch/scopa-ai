@@ -54,7 +54,7 @@ npx vitest run src/table3d/speech
 ```
 
 - A pack always holds all lines of a voice, so without the takes of last time
-  the whole voice is recorded again: about 90 lines, ten minutes.
+  the whole voice is recorded again: about 100 lines, ten minutes.
 - `lines` makes two takes of each line, `match` compares them with the samples
   (now and then the model slips into another voice), and `proof` writes down what
   a speech recogniser hears in them. Run the three again, up to twice: lines

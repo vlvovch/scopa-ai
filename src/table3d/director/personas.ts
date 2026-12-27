@@ -36,9 +36,9 @@ export interface Persona {
   venue: VenueId;
   /** CSS colour: name chip, rim light, small touches. */
   accent: string;
-  /** Seconds before it grows impatient with a player who does not play. */
+  /** Seconds, more or less, before it says something to a player who does not play (Patience.ts). */
   patience: number;
-  /** 0..1: how often it comments. */
+  /** 0..1: how often it comments, and how much it has to say while it waits. */
   talkative: number;
   /** 0..1: how strongly the score shows in its mood. */
   sensitivity: number;
@@ -51,7 +51,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   scimmietta: {
     venue: HOME_VENUE.scimmietta,
     accent: '#d9423a',
-    patience: 11,
+    patience: 9,
     talkative: 0.75,
     sensitivity: 0.35,
     temper: { winning: 'happy', losing: 'sad', memory: 0.6, nerves: 0.45, cheek: 0.3, gallant: 0.35 },
@@ -60,7 +60,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   furbo: {
     venue: HOME_VENUE.furbo,
     accent: '#e0792f',
-    patience: 16,
+    patience: 12,
     talkative: 0.6,
     sensitivity: 0.8,
     temper: { winning: 'smug', losing: 'angry', memory: 0.85, nerves: 0.75, cheek: 0.7, gallant: 0.45 },
@@ -69,7 +69,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   esperto: {
     venue: HOME_VENUE.esperto,
     accent: '#2f9e6b',
-    patience: 26,
+    patience: 17,
     talkative: 0.4,
     sensitivity: 0.3,
     temper: { winning: 'smug', losing: 'sad', memory: 0.9, nerves: 0.45, cheek: 0.75, gallant: 0.6 },
@@ -78,7 +78,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   claude: {
     venue: HOME_VENUE.claude,
     accent: '#d97757',
-    patience: 30,
+    patience: 18,
     talkative: 0.45,
     sensitivity: 0.45,
     temper: { winning: 'happy', losing: 'sad', memory: 0.75, nerves: 0.6, cheek: 0.1, gallant: 0.75 },
@@ -87,7 +87,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   gemini: {
     venue: HOME_VENUE.gemini,
     accent: '#6f7dff',
-    patience: 20,
+    patience: 14,
     talkative: 0.45,
     sensitivity: 0.5,
     temper: { winning: 'happy', losing: 'sad', memory: 0.75, nerves: 0.55, cheek: 0.3, gallant: 0.5 },
@@ -96,7 +96,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   gpt: {
     venue: HOME_VENUE.gpt,
     accent: '#7fd6bd',
-    patience: 24,
+    patience: 16,
     talkative: 0.4,
     sensitivity: 0.35,
     temper: { winning: 'smug', losing: 'worried', memory: 0.8, nerves: 0.35, cheek: 0.4, gallant: 0.6 },
@@ -105,7 +105,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   openrouter: {
     venue: HOME_VENUE.openrouter,
     accent: '#b48a3c',
-    patience: 14,
+    patience: 10,
     talkative: 0.65,
     sensitivity: 0.6,
     temper: { winning: 'smug', losing: 'angry', memory: 0.7, nerves: 0.7, cheek: 0.45, gallant: 0.35 },
@@ -114,7 +114,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   apple: {
     venue: HOME_VENUE.apple,
     accent: '#d8c7f0',
-    patience: 28,
+    patience: 18,
     talkative: 0.3,
     sensitivity: 0.4,
     temper: { winning: 'happy', losing: 'sad', memory: 0.7, nerves: 0.5, cheek: 0.1, gallant: 0.7 },

@@ -17,13 +17,21 @@ function headRadius(width: number, height: number): number {
 /** Least distance from the window's edge, px. */
 const EDGE = 5;
 
+interface SpeechBubbleProps {
+  engine: TableEngine;
+  /** Its children lie in the upper corners of the window and are not to be covered. */
+  corners: RefObject<HTMLElement>;
+  /** Also while the voice is heard. */
+  always: boolean;
+}
+
 /**
- * What the opponent says, in a paper bubble that moves with its head. The
- * children of `corners` lie in the upper corners of the window and are not to
- * be covered.
+ * What the opponent says, in a paper bubble that moves with its head. A line
+ * that is heard needs none: then the words are there for screen readers only.
  */
-export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners: RefObject<HTMLElement> }) {
-  const [line, setLine] = useState<{ id: number; text: string } | null>(null);
+export function SpeechBubble({ engine, corners, always }: SpeechBubbleProps) {
+  const [line, setLine] = useState<{ id: number; text: string; heard: boolean } | null>(null);
+  const visible = line !== null && (always || !line.heard);
   /** Counts the changes of side in the middle of a line: the bubble pops up anew there. */
   const [turns, setTurns] = useState(0);
   const anchor = useRef<HTMLDivElement>(null);
@@ -34,6 +42,7 @@ export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners
   useEffect(() => {
     let timer = 0;
     let id = 0;
+    let text: string | null = null;
     let labels: TableLabels | null = null;
     let side: BubbleSide = 'right';
     follow.current = (begins) => {
@@ -57,12 +66,19 @@ export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners
       element.style.setProperty('--top', `${Math.round(hang.top)}px`);
       element.style.setProperty('--tail', `${Math.round(hang.tail)}px`);
     };
+    const clear = () => {
+      text = null;
+      setLine(null);
+    };
     const forgetSpeech = engine.onSpeech((spoken) => {
       window.clearTimeout(timer);
-      id += 1;
-      if (spoken) follow.current(true);
-      setLine(spoken && { id, text: spoken.text });
-      if (spoken) timer = window.setTimeout(() => setLine(null), spoken.sec * 1000);
+      // The same line once more, for it is not heard after all: a bubble that is there already stays
+      const begins = spoken?.text !== text;
+      if (begins) id += 1;
+      text = spoken?.text ?? null;
+      if (spoken) follow.current(begins);
+      setLine(spoken && { id, text: spoken.text, heard: spoken.heard });
+      if (spoken) timer = window.setTimeout(clear, spoken.sec * 1000);
     });
     const forgetHead = engine.onLabels((next) => {
       labels = next;
@@ -77,13 +93,14 @@ export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners
 
   // Only now is it known how large the bubble is
   useLayoutEffect(() => {
-    if (line) follow.current(false);
-  }, [line, turns]);
+    if (visible) follow.current(false);
+  }, [line, turns, visible]);
 
   return (
     <div ref={anchor} className={styles.anchor}>
+      {line && !visible && <span className={styles.unseen}>{line.text}</span>}
       <AnimatePresence key={turns}>
-        {line && (
+        {visible && (
           <motion.div
             key={line.id}
             ref={(element: HTMLDivElement | null) => {

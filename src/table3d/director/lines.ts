@@ -6,8 +6,12 @@
 import type { Act, PersonaId } from '../contract';
 
 export type Language = 'en' | 'it';
-/** Acts that may come with a line, plus idle remarks while pondering. */
-export type LineCue = Act | 'thinking';
+/**
+ * Acts that may come with a line, plus idle remarks: while pondering, and when
+ * the player ponders on after an 'impatient' or two. Nobody is to be hurried:
+ * these jokes are about the one who waits, not about the one who thinks.
+ */
+export type LineCue = Act | 'thinking' | 'stillWaiting';
 export type LineBook = Partial<Record<LineCue, readonly string[]>>;
 
 type Bilingual = Record<Language, LineBook>;
@@ -15,7 +19,7 @@ type Bilingual = Record<Language, LineBook>;
 const scimmietta: Bilingual = {
   it: {
     greet: ['Uh uh! Giochiamo!', 'Ih ih! Carte!'],
-    thinking: ['Uhm… questa? O questa?', 'Belle figure…'],
+    thinking: ['Uhm… questa? O questa?', 'Belle figure…', 'Ambarabà ciccì coccò…', 'Un’idea! …No, era fame.'],
     capture: ['Mia!', 'Ih ih ih!'],
     bigCapture: ['Tante! Tutte mie!', 'Uh uh uh!'],
     scopa: ['SCOPA! Uh uh uh!', 'Ho pulito! Ho pulito!'],
@@ -34,7 +38,8 @@ const scimmietta: Bilingual = {
     gloat: ['Ih ih! Non l’hai vista!'],
     respect: ['Ooooh! Rifallo! Rifallo!', 'Come hai fatto?!'],
     byAHair: ['Per un pelo! Un pelo!', 'Uffa, quasi!'],
-    impatient: ['Uh? Tocca a te!', 'Dai dai dai!'],
+    impatient: ['Uh? Tocca a te!', 'Uh uh! Quale? Quale?', 'Intanto mi gratto! Ih ih!'],
+    stillWaiting: ['Vuoi mezza banana?', 'Uh! Guarda, un piccione!', 'Io non penso mai! Ih ih!'],
     poked: ['Ih ih! Solletico!', 'Ehi! Giù le zampe!'],
     winRound: ['Ho vinto? HO VINTO!', 'Banane per tutti!'],
     loseRound: ['Uffa…', 'Ancora! Ancora!'],
@@ -44,7 +49,7 @@ const scimmietta: Bilingual = {
   },
   en: {
     greet: ['Ooh ooh! Let’s play!', 'Eee! Cards!'],
-    thinking: ['Hmm… this one? That one?', 'Pretty pictures…'],
+    thinking: ['Hmm… this one? That one?', 'Pretty pictures…', 'Eeny, meeny, miny, moe…', 'A thought! …No, just hungry.'],
     capture: ['Mine!', 'Hee hee hee!'],
     bigCapture: ['So many! All mine!', 'Ooh ooh ooh!'],
     scopa: ['SCOPA! Ooh ooh ooh!', 'All clean! All clean!'],
@@ -63,7 +68,8 @@ const scimmietta: Bilingual = {
     gloat: ['Hee hee! You missed it!'],
     respect: ['Ooooh! Do it again!', 'How did you do that?!'],
     byAHair: ['So close! SO close!', 'Aww, nearly!'],
-    impatient: ['Ooh? Your turn!', 'Go go go!'],
+    impatient: ['Ooh? Your turn!', 'Ooh ooh! Which one?', 'I’ll count my toes!'],
+    stillWaiting: ['Banana break?', 'Ooh! A pigeon! …Sorry.', 'Thinking? What’s that?'],
     poked: ['Hee hee! That tickles!', 'Hey! Paws off!'],
     winRound: ['I won? I WON!', 'Bananas for everyone!'],
     loseRound: ['Aww…', 'Again! Again!'],
@@ -76,7 +82,7 @@ const scimmietta: Bilingual = {
 const furbo: Bilingual = {
   it: {
     greet: ['Siediti, siediti…', 'Una partitina facile, eh?'],
-    thinking: ['Vediamo un po’…', 'Hmm… questa ti piace?'],
+    thinking: ['Vediamo un po’…', 'Hmm… questa ti piace?', 'Non sbirciare, eh.', 'Ti rovino la serata?'],
     capture: ['Grazie mille!', 'Questa la prendo io.'],
     bigCapture: ['Troppo gentile!', 'Ecco come si fa!'],
     scopa: ['Scopa! E buonanotte!', 'Scopa! Che eleganza!'],
@@ -96,7 +102,8 @@ const furbo: Bilingual = {
     gloat: ['Ce l’avevi sotto il naso!', 'E la volpe ringrazia.'],
     respect: ['Proprio come volevo io.', 'Te l’ho insegnata io, eh?'],
     byAHair: ['Tanto così! Tanto così!', 'Per un baffo!'],
-    impatient: ['Ti vedo in difficoltà…', 'Con comodo, eh.'],
+    impatient: ['Ti vedo in difficoltà…', 'Con comodo, eh.', 'La volpe sa aspettare.', 'Mi liscio i baffi, intanto.'],
+    stillWaiting: ['Mi si addormenta la coda.', 'Un bicchiere? Offri tu.', 'Un consiglio? Te lo vendo.'],
     poked: ['Giù le mani dal pelo!', 'Cerchi le carte? Eh no.'],
     winRound: ['Più furbo di te, amico.', 'Tutto secondo i piani.'],
     loseRound: ['Ti ho lasciato vincere.', 'Mah. Carte truccate.'],
@@ -106,7 +113,7 @@ const furbo: Bilingual = {
   },
   en: {
     greet: ['Sit down, sit down…', 'An easy little game, eh?'],
-    thinking: ['Let’s see now…', 'Hmm… would you like this?'],
+    thinking: ['Let’s see now…', 'Hmm… would you like this?', 'No peeking, eh.', 'Shall I ruin your evening?'],
     capture: ['Grazie mille!', 'I’ll take that one.'],
     bigCapture: ['Too kind of you!', 'That’s how it’s done!'],
     scopa: ['Scopa! And goodnight!', 'Scopa! Such elegance!'],
@@ -126,7 +133,8 @@ const furbo: Bilingual = {
     gloat: ['It was under your nose!', 'And the fox says thanks.'],
     respect: ['Just as I planned.', 'I taught you that one, eh?'],
     byAHair: ['This close! This close!', 'By a whisker!'],
-    impatient: ['Having trouble, are we?', 'Take your time, eh.'],
+    impatient: ['Having trouble, are we?', 'Take your time, eh.', 'A fox knows how to wait.', 'I’ll just groom my tail.'],
+    stillWaiting: ['My tail has gone to sleep.', 'Shall I order some olives?', 'A hint? I only take cash.'],
     poked: ['Hands off the fur!', 'After my cards? Oh no.'],
     winRound: ['Outfoxed, my friend.', 'All according to plan.'],
     loseRound: ['I let you win.', 'Bah. Marked cards.'],
@@ -139,7 +147,7 @@ const furbo: Bilingual = {
 const esperto: Bilingual = {
   it: {
     greet: ['Benvenuto. Accomodati.', 'Sssi comincia.'],
-    thinking: ['Interesssante…', 'Pazienza. Pazienza…'],
+    thinking: ['Interesssante…', 'Pazienza. Pazienza…', 'Penso, dunque sssibilo.', 'L’ho letto, una volta…'],
     capture: ['Come previsssto.', 'Naturalmente.'],
     bigCapture: ['Una mossa necesssaria.', 'Sssquisito.'],
     scopa: ['Scopa. Senza rancore.', 'Scopa. Ssstudia, giovane.'],
@@ -159,7 +167,8 @@ const esperto: Bilingual = {
     gloat: ['L’occhio giovane non vede.', 'Occasssione perduta.'],
     respect: ['M’inchino, giovane.', 'Una mossa da maestro.'],
     byAHair: ['Un sssolo gradino.', 'Per una sssquama.'],
-    impatient: ['Il tempo è dalla mia.', 'Prego… con calma.'],
+    impatient: ['Il tempo è dalla mia.', 'Prego… con calma.', 'La fretta è dei topi.', 'Pensare è un’arte antica.'],
+    stillWaiting: ['Ho cambiato pelle, intanto.', 'Sssorseggiamo un tè?', 'Ti osservo. Senza fretta.'],
     poked: ['Non sssi tocca.', 'Sss… attento.'],
     winRound: ['La pazienza paga.', 'Una lezione gratuita.'],
     loseRound: ['Ben giocato, giovane.', 'Anche i vecchi sbagliano.'],
@@ -169,7 +178,7 @@ const esperto: Bilingual = {
   },
   en: {
     greet: ['Welcome. Do sit down.', 'Ssso, we begin.'],
-    thinking: ['Interesssting…', 'Patience. Patience…'],
+    thinking: ['Interesssting…', 'Patience. Patience…', 'I think, therefore I hisss.', 'I read about this once…'],
     capture: ['As expected.', 'Naturally.'],
     bigCapture: ['A necesssary move.', 'Exquisssite.'],
     scopa: ['Scopa. No hard feelings.', 'Scopa. Ssstudy, young one.'],
@@ -189,7 +198,8 @@ const esperto: Bilingual = {
     gloat: ['Young eyes miss so much.', 'An opportunity lossst.'],
     respect: ['I bow to you, young one.', 'A master’s move.'],
     byAHair: ['One sssingle step.', 'By the breadth of a ssscale.'],
-    impatient: ['Time is on my side.', 'Please… no hurry.'],
+    impatient: ['Time is on my side.', 'Please… no hurry.', 'Haste is for mice.', 'Think, young one. Think.'],
+    stillWaiting: ['I have shed a skin since.', 'A little tea, perhapsss?', 'I can wait. I never blink.'],
     poked: ['One does not touch.', 'Sss… careful.'],
     winRound: ['Patience pays.', 'A free lesson.'],
     loseRound: ['Well played, young one.', 'Even the old ones err.'],
@@ -202,7 +212,7 @@ const esperto: Bilingual = {
 const claude: Bilingual = {
   it: {
     greet: ['Ciao! Che bello giocare.', 'Pronto quando vuoi.'],
-    thinking: ['Fammici pensare…', 'Hmm, posizione curiosa.'],
+    thinking: ['Fammici pensare…', 'Hmm, posizione curiosa.', 'Da una parte… dall’altra…', 'Anzi… no, aspetta.', 'Che bel rompicapo.', 'Ci rimugino un attimo.'],
     capture: ['Questa mi serve.', 'Ecco fatto.'],
     bigCapture: ['Oh, un bel gruppetto!'],
     scopa: ['Scopa! Scusa, eh.', 'Scopa! Che soddisfazione.'],
@@ -221,7 +231,8 @@ const claude: Bilingual = {
     gloat: ['È rimasta. Fortuna mia!'],
     respect: ['Che bella mossa! Sul serio.', 'Questa me la segno!'],
     byAHair: ['Per un soffio!', 'Mancava così poco!'],
-    impatient: ['Prenditi il tuo tempo.'],
+    impatient: ['Prenditi il tuo tempo.', 'Nessuna fretta, davvero.', 'Si sta bene qui, vero?', 'Anch’io ci penserei un po’.'],
+    stillWaiting: ['Pensi quasi quanto me!', 'Vuoi guardare il mare?', 'Stai tramando qualcosa?'],
     poked: ['Oh! Ciao.', 'Sì? Sono qui.'],
     winRound: ['Bella partita, davvero.'],
     loseRound: ['Te la sei meritata!'],
@@ -231,7 +242,7 @@ const claude: Bilingual = {
   },
   en: {
     greet: ['Hi! Lovely to play.', 'Ready when you are.'],
-    thinking: ['Let me think…', 'Hmm, a curious position.'],
+    thinking: ['Let me think…', 'Hmm, a curious position.', 'On the one hand… hmm.', 'Actually… no, wait.', 'What a lovely puzzle.', 'Just mulling it over…'],
     capture: ['I could use that one.', 'There we go.'],
     bigCapture: ['Oh, a nice little bunch!'],
     scopa: ['Scopa! Sorry about that.', 'Scopa! How satisfying.'],
@@ -250,7 +261,8 @@ const claude: Bilingual = {
     gloat: ['Still there. Lucky me!'],
     respect: ['What a lovely move! Truly.', 'I’m remembering that one!'],
     byAHair: ['By a whisker!', 'So very close!'],
-    impatient: ['Take all the time you need.'],
+    impatient: ['Take all the time you need.', 'No rush at all, truly.', 'Lovely out here, isn’t it?', 'I’d have to think too.'],
+    stillWaiting: ['You’d make a fine AI!', 'Want to think out loud?', 'You’re plotting, aren’t you?'],
     poked: ['Oh! Hello.', 'Yes? I’m here.'],
     winRound: ['Good game, really.'],
     loseRound: ['You earned that one!'],
@@ -263,7 +275,7 @@ const claude: Bilingual = {
 const gemini: Bilingual = {
   it: {
     greet: ['Le stelle sono pronte!', 'Due menti, un mazzo.'],
-    thinking: ['Allineo le stelle…', 'Un’orbita alla volta…'],
+    thinking: ['Allineo le stelle…', 'Un’orbita alla volta…', 'Chiedo consiglio alla luna…', 'Ho la testa fra le nuvole…', 'Rincorro una cometa…', 'Quante strade, lassù…'],
     capture: ['In orbita!', 'Attratta dalla gravità.'],
     bigCapture: ['Una costellazione!'],
     scopa: ['Scopa stellare!', 'Scopa! Cielo sereno.'],
@@ -282,7 +294,8 @@ const gemini: Bilingual = {
     gloat: ['Era lassù, bastava guardare.'],
     respect: ['Brilli, sai?'],
     byAHair: ['Un soffio di cometa!'],
-    impatient: ['Il cielo gira, intanto…'],
+    impatient: ['Il cielo gira, intanto…', 'Una, due, tre stelle…', 'Anche la luna va piano.', 'Gli astri non hanno fretta.'],
+    stillWaiting: ['È nata una galassia, sai?', 'Vuoi una stella in prestito?', 'Terra chiama tavolo!'],
     poked: ['Attento alle orbite!'],
     winRound: ['Era scritto nelle stelle.'],
     loseRound: ['Mercurio è retrogrado.'],
@@ -292,7 +305,7 @@ const gemini: Bilingual = {
   },
   en: {
     greet: ['The stars are ready!', 'Two minds, one deck.'],
-    thinking: ['Aligning the stars…', 'One orbit at a time…'],
+    thinking: ['Aligning the stars…', 'One orbit at a time…', 'Let me ask the moon…', 'Head in the clouds… sorry.', 'Following a comet…', 'So many paths up there…'],
     capture: ['Into orbit!', 'Just gravity at work.'],
     bigCapture: ['A whole constellation!'],
     scopa: ['A stellar scopa!', 'Scopa! Clear skies.'],
@@ -311,7 +324,8 @@ const gemini: Bilingual = {
     gloat: ['You only had to look up.'],
     respect: ['You shine, you know?'],
     byAHair: ['By a comet’s tail!'],
-    impatient: ['Meanwhile, the sky turns…'],
+    impatient: ['Meanwhile, the sky turns…', 'One star, two stars, three…', 'Comets take their time too.', 'No hurry. Space is big.'],
+    stillWaiting: ['Oh look, a new galaxy!', 'Care to borrow a star?', 'Houston, we’re pondering.'],
     poked: ['Mind the orbits!'],
     winRound: ['It was in the stars.'],
     loseRound: ['Mercury is in retrograde.'],
@@ -324,7 +338,7 @@ const gemini: Bilingual = {
 const gpt: Bilingual = {
   it: {
     greet: ['Buonasera. Cominciamo?', 'Tutto in ordine.'],
-    thinking: ['Un momento, prego.', 'Valuto le opzioni…'],
+    thinking: ['Un momento, prego.', 'Valuto le opzioni…', 'Consulto i miei appunti.', 'Una cosa alla volta.', 'Pro e contro, in colonna.', 'Una piega ancora da stirare.'],
     capture: ['Ottimo.', 'Con precisione.'],
     bigCapture: ['Molto efficiente.'],
     scopa: ['Scopa. Tavolo in ordine.', 'Scopa. Pulizia perfetta.'],
@@ -343,7 +357,8 @@ const gpt: Bilingual = {
     gloat: ['Un’omissione, credo.'],
     respect: ['Mossa impeccabile.'],
     byAHair: ['Differenza: uno. Uno solo.'],
-    impatient: ['Posso esserti d’aiuto?'],
+    impatient: ['Posso esserti d’aiuto?', 'Resto a disposizione.', 'Nessuna urgenza, prego.', 'Con calma. È in programma.'],
+    stillWaiting: ['Ho lucidato i tasti. Tutti.', 'Gradisci un sottofondo?', 'Riassumo il silenzio?'],
     poked: ['Delicato, grazie.'],
     winRound: ['Risultato soddisfacente.'],
     loseRound: ['Ottima esecuzione. Tua.'],
@@ -353,7 +368,7 @@ const gpt: Bilingual = {
   },
   en: {
     greet: ['Good evening. Shall we?', 'Everything in order.'],
-    thinking: ['One moment, please.', 'Weighing the options…'],
+    thinking: ['One moment, please.', 'Weighing the options…', 'Consulting my notes.', 'One thing at a time.', 'Pros and cons, in columns.', 'A crease still to iron out.'],
     capture: ['Excellent.', 'With precision.'],
     bigCapture: ['Very efficient.'],
     scopa: ['Scopa. The table is tidy.', 'Scopa. Spotless.'],
@@ -372,7 +387,8 @@ const gpt: Bilingual = {
     gloat: ['An oversight, I believe.'],
     respect: ['An impeccable move.'],
     byAHair: ['Difference: one. Just one.'],
-    impatient: ['Can I be of any help?'],
+    impatient: ['Can I be of any help?', 'At your disposal.', 'All in good time.', 'No urgency on record.'],
+    stillWaiting: ['I’ve dusted my keys. Twice.', 'Some piano, perhaps?', 'Shall I sum up the silence?'],
     poked: ['Gently, please.'],
     winRound: ['A satisfactory result.'],
     loseRound: ['Fine execution. Yours.'],
@@ -385,7 +401,7 @@ const gpt: Bilingual = {
 const openrouter: Bilingual = {
   it: {
     greet: ['Pronto? In linea!', 'Centralino! Chi gioca?'],
-    thinking: ['Resti in linea…', 'Le passo l’interno giusto…'],
+    thinking: ['Resti in linea…', 'Le passo l’interno giusto…', 'Quale spina, quale spina…', 'Chiedo ai piani alti…', 'Quanti cavi, mamma mia…', 'Un attimo, ho due linee!'],
     capture: ['Collegato!', 'Linea presa!'],
     bigCapture: ['Chiamata di gruppo!'],
     scopa: ['Scopa! Linee libere!', 'Drin drin! Scopa!'],
@@ -404,7 +420,8 @@ const openrouter: Bilingual = {
     gloat: ['Una chiamata persa!'],
     respect: ['Linea diretta coi maestri!'],
     byAHair: ['Una cifra! Per una cifra!'],
-    impatient: ['Pronto? È ancora lì?', 'Occupato? Richiamo?'],
+    impatient: ['Pronto? È ancora lì?', 'Occupato? Richiamo?', 'Con calma, paga la ditta!', 'La linea è tutta sua!'],
+    stillWaiting: ['Intanto mi pettino i cavi!', 'Metto la musichetta?', 'Chiamata a lunga riflessione!'],
     poked: ['Non staccare i cavi!'],
     winRound: ['Comunicazione riuscita!'],
     loseRound: ['Numero sbagliato, uffa.'],
@@ -414,7 +431,7 @@ const openrouter: Bilingual = {
   },
   en: {
     greet: ['Hello? You’re through!', 'Operator! Who’s playing?'],
-    thinking: ['Please hold the line…', 'Finding the right extension…'],
+    thinking: ['Please hold the line…', 'Finding the right extension…', 'Which plug, which plug…', 'Let me ask upstairs…', 'So many wires, dear me…', 'Hang on, I’m on two lines!'],
     capture: ['Connected!', 'Got the line!'],
     bigCapture: ['A conference call!'],
     scopa: ['Scopa! All lines clear!', 'Ring ring! Scopa!'],
@@ -433,7 +450,8 @@ const openrouter: Bilingual = {
     gloat: ['One missed call!'],
     respect: ['A direct line to genius!'],
     byAHair: ['One digit! By one digit!'],
-    impatient: ['Hello? Still there?', 'Engaged? Shall I call back?'],
+    impatient: ['Hello? Still there?', 'Engaged? Shall I call back?', 'No rush, the firm’s paying!', 'The line’s all yours, dear!'],
+    stillWaiting: ['Just untangling my cables!', 'Shall I play the hold music?', 'Your silence matters to us!'],
     poked: ['Don’t pull the cables!'],
     winRound: ['Call completed!'],
     loseRound: ['Wrong number, bah.'],
@@ -446,7 +464,7 @@ const openrouter: Bilingual = {
 const apple: Bilingual = {
   it: {
     greet: ['Ciao.', 'Eccomi, qui con te.'],
-    thinking: ['Un attimo…'],
+    thinking: ['Un attimo…', 'Hmm… vediamo.', 'Penso, pian pianino.', 'Una cosa semplice…', 'Un’ideina… forse.'],
     capture: ['Presa.', 'Semplice.'],
     bigCapture: ['Oh, bello.'],
     scopa: ['Scopa. Tutto pulito.'],
@@ -464,7 +482,8 @@ const apple: Bilingual = {
     gloat: ['Ancora qui.'],
     respect: ['Che eleganza.'],
     byAHair: ['Quasi.'],
-    impatient: ['Sono qui.'],
+    impatient: ['Sono qui.', 'Quando vuoi.', 'Fai con calma.', 'Ti aspetto.'],
+    stillWaiting: ['Shh… qui si pensa.', 'Ti tengo compagnia.', 'Chi ride per primo perde.'],
     poked: ['Plin!'],
     winRound: ['Che bello.'],
     loseRound: ['Bravo.'],
@@ -474,7 +493,7 @@ const apple: Bilingual = {
   },
   en: {
     greet: ['Hello.', 'Here, right beside you.'],
-    thinking: ['One moment…'],
+    thinking: ['One moment…', 'Hmm… let’s see.', 'Thinking, very softly.', 'Something simple…', 'A little idea… maybe.'],
     capture: ['Got it.', 'Simple.'],
     bigCapture: ['Oh, nice.'],
     scopa: ['Scopa. All clean.'],
@@ -492,7 +511,8 @@ const apple: Bilingual = {
     gloat: ['Still here.'],
     respect: ['How elegant.'],
     byAHair: ['Almost.'],
-    impatient: ['I’m here.'],
+    impatient: ['I’m here.', 'Whenever you like.', 'No hurry.', 'I can wait.'],
+    stillWaiting: ['Shh… someone’s thinking.', 'I’ll keep you company.', 'First to giggle loses.'],
     poked: ['Pling!'],
     winRound: ['That was nice.'],
     loseRound: ['Well done.'],

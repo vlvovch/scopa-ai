@@ -1,0 +1,525 @@
+/* The choice of an opponent by portraits (OpponentSeat.tsx), in the start
+   screen's card: its colours, borders and golden "selected" are those of
+   StartScreen.module.css. Heights are fixed, so that nothing moves when the
+   pictures arrive. */
+
+.seat {
+  --picture: 88px;
+  /* The figure beside the dropdowns of a language model, a square: as high as its caption and one of them */
+  --figure: 72px;
+  margin-bottom: var(--space-5);
+}
+
+/* Caption and category on one line: the height goes to the portraits */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.label {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.cpus {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.cpu {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+
+/* Over the whole card, unseen: this is what is touched, focused and read out */
+.radio {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.card {
+  display: block;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.radio:hover + .card {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.radio:checked + .card {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 15px rgba(212, 175, 55, 0.4);
+}
+
+.radio:focus-visible + .card {
+  outline: 2px solid var(--color-accent-light);
+  outline-offset: 2px;
+}
+
+/* A little lamplight behind the head */
+.portrait {
+  display: flex;
+  justify-content: center;
+  height: var(--picture);
+  overflow: hidden;
+  background: radial-gradient(ellipse 60% 75% at 50% 45%, rgba(255, 217, 150, 0.22), rgba(255, 217, 150, 0) 100%), rgba(0, 0, 0, 0.22);
+}
+
+/* As high as its place at any width of that, so that nobody loses his hat; to
+   the sides it fades, for a shoulder or a tail goes on where the picture ends */
+.portrait img {
+  flex: none;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  mask-image: linear-gradient(90deg, transparent 4%, #000 14%, #000 86%, transparent 96%);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 2.25rem;
+}
+
+.who {
+  display: block;
+  padding: 3px 2px 4px;
+  line-height: 1.2;
+  transition: background 0.15s, color 0.15s;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strength {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+}
+
+.radio:checked + .card .who {
+  background: var(--color-accent);
+}
+
+.radio:checked + .card .name,
+.radio:checked + .card .strength {
+  color: #000;
+}
+
+.chosen {
+  display: none;
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+
+.chosen strong {
+  color: var(--color-text-primary);
+}
+
+.note {
+  margin: -5px 0 var(--space-2);
+  line-height: 1.2;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-style: italic;
+}
+
+/* Watch mode. No room for the names under the pictures: read out, not shown */
+.narrow {
+  --picture: 60px;
+  margin-bottom: 0;
+}
+
+.narrow .cpus {
+  gap: var(--space-1);
+}
+
+.narrow .who {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.narrow .chosen {
+  display: block;
+}
+
+/* A language model: the figure has a column of its own, beside it are the
+   caption, the category and the provider, below them the model and its buttons.
+   Every line is as wide as the card, whatever the names in the dropdowns. */
+.withModel {
+  display: grid;
+  grid-template-columns: var(--figure) auto minmax(0, 1fr) auto auto;
+  grid-template-rows: 1fr;
+  gap: var(--space-2);
+}
+
+.withModel > * {
+  grid-column: 1 / -1;
+}
+
+.withModel > .portrait {
+  grid-area: 1 / 1 / span 2;
+  width: var(--figure);
+  height: var(--figure);
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+}
+
+.withModel .head,
+.withModel .models {
+  display: contents;
+}
+
+.withModel .label {
+  grid-column: 2 / -1;
+  align-self: end;
+  margin: 0 0 calc(-1 * var(--space-1)) 2px;
+  text-align: left;
+}
+
+.withModel select {
+  width: 100%;
+  min-width: 0;
+  /* Safari: a longer name than fits would make the page wider, unseen */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.withModel .models > :first-child {
+  grid-column: 3 / -1;
+  min-width: 0 !important;
+}
+
+.withModel .models > select:not(:only-child) {
+  grid-column: 1 / 4;
+}
+
+/* The buttons: one thing in Scopa, two in Briscola */
+.withModel .models > div:last-child {
+  grid-column: 4 / -1;
+}
+
+/* As high as the dropdowns beside them */
+.withModel .models > div:first-child {
+  font-size: 0.85rem;
+}
+
+.withModel .models > div:first-child > :first-child {
+  height: 100%;
+  padding: 5px 10px;
+}
+
+/* The name of a provider never pushes the arrow out of its box */
+.withModel .models > div:first-child > :first-child > :first-child {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Its list, when it is open, would stick out of the card at the right */
+.withModel .models > div:first-child > :nth-child(2) {
+  right: 0;
+  left: auto;
+  width: max-content;
+  min-width: 100%;
+}
+
+.withModel .models button {
+  padding-block: 5px;
+}
+
+/* The free models have no provider: with buttons the model has a line of its own, too ... */
+.withModel:has(.models > select:first-child:not(:last-child)) .head select {
+  grid-column: 2 / -1;
+}
+
+/* ... and one dropdown alone stands beside the figure, the category beside its caption, as with the CPU.
+   With :where() this weighs no more than the rules above: watch mode has no room for it and says so below */
+.withModel:where(:has(.models > :only-child)) .label {
+  grid-column: 2;
+  align-self: center;
+  margin: 0 var(--space-1) 0 2px;
+}
+
+.withModel:where(:has(.models > :only-child)) .head select {
+  grid-column: 3 / -1;
+}
+
+.withModel .models > :only-child {
+  grid-column: 2 / -1;
+}
+
+/* What follows is as near as with the classic table */
+.withModel > p {
+  margin-top: calc(-1 * var(--space-1));
+}
+
+@media (min-width: 601px) {
+  .narrow .head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+  }
+
+  /* Half as wide: the figure beside the category, everything else in lines of its own; the third column is one half */
+  .narrow.withModel {
+    --figure: 52px;
+    grid-template-columns: var(--figure) minmax(0, calc(50% - var(--figure) - 9px)) minmax(0, 1fr);
+    gap: var(--space-2) 6px;
+  }
+
+  .narrow.withModel .models > button {
+    grid-column: 1 / 3;
+  }
+
+  .narrow.withModel .models > button:last-child {
+    grid-column: 3;
+  }
+
+  .narrow.withModel .label,
+  .narrow.withModel .head select {
+    grid-column: 2 / -1;
+    align-self: end;
+    justify-self: stretch;
+    margin: 0;
+    text-align: center;
+  }
+
+  .narrow.withModel .models > :is(div, select, span):nth-child(n) {
+    grid-column: 1 / -1;
+  }
+
+  .narrow.withModel .models > div:last-child:not(:first-child) {
+    justify-self: center;
+  }
+
+  .narrow.withModel .head select {
+    padding-right: 18px;
+    padding-left: 6px;
+    background-position: right 4px center;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .seat {
+    --picture: 76px;
+    --figure: 66px;
+  }
+
+  .narrow {
+    --picture: 50px;
+  }
+
+  .withModel .models > div:first-child {
+    font-size: 0.8rem;
+  }
+
+  .withModel .models > div:first-child > :first-child {
+    padding-inline: 6px;
+  }
+
+  .withModel .models > div:first-child > :first-child,
+  .withModel .models > div:first-child > :first-child > :first-child {
+    gap: 5px;
+  }
+
+  .withModel {
+    gap: var(--space-2) 6px;
+  }
+
+  .withModel select {
+    padding-right: 20px;
+    padding-left: 6px;
+    background-position: right 5px center;
+  }
+
+  /* On one line with its caption, not as wide as the card */
+  .narrow:not(.withModel) .head select {
+    width: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .label {
+    font-size: 0.7rem;
+  }
+
+  .name {
+    font-size: 0.8rem;
+  }
+}
+
+/* Short windows: the start button must not leave the screen */
+@media (max-height: 820px) {
+  .seat {
+    --picture: 72px;
+    --figure: 62px;
+  }
+
+  .narrow {
+    --picture: 56px;
+  }
+
+  .head {
+    margin-bottom: 6px;
+  }
+}
+
+@media (max-height: 700px) {
+  .seat {
+    --picture: 58px;
+    --figure: 58px;
+    margin-bottom: var(--space-2);
+  }
+
+  .narrow {
+    --picture: 44px;
+    margin-bottom: 0;
+  }
+}
+
+/* A small phone with the browser's bars */
+@media (max-height: 600px) {
+  .seat {
+    --picture: 40px;
+  }
+
+  .head {
+    margin-bottom: 3px;
+  }
+
+  .cpus {
+    gap: var(--space-1);
+  }
+
+  /* Name and strength on one line */
+  .who {
+    padding: 2px 0;
+    font-size: 0.6rem;
+    white-space: nowrap;
+  }
+
+  .name,
+  .strength {
+    display: inline;
+    font-size: inherit;
+  }
+}
+
+/* "Scimmietta Facile" does not fit there: two lines again, and the picture gives up some of its height */
+@media (max-height: 600px) and (max-width: 372px) {
+  .seat:not(.narrow) {
+    --picture: 34px;
+  }
+
+  .who {
+    line-height: 1.1;
+  }
+
+  .name,
+  .strength {
+    display: block;
+  }
+}
+
+/* A phone held sideways: names beside the pictures */
+@media (max-height: 420px) and (min-width: 601px) {
+  .seat:not(.narrow) {
+    --picture: 32px;
+  }
+
+  .seat:not(.narrow) .card {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .seat:not(.narrow) .card .portrait {
+    flex: 0 0 44px;
+  }
+
+  .seat:not(.narrow) .who {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    font-size: 0.65rem;
+    line-height: 1.2;
+  }
+
+  .narrow {
+    --picture: 34px;
+  }
+}
+
+/* The smallest phones */
+@media (max-width: 380px) {
+  .withModel {
+    --figure: 48px;
+  }
+
+  .withModel .models > div:first-child {
+    font-size: 0.75rem;
+  }
+
+  .withModel .models > div:first-child > :first-child,
+  .withModel .models > div:first-child > :first-child > :first-child {
+    gap: 3px;
+  }
+
+  .withModel select {
+    padding-right: 18px;
+    padding-left: 5px;
+  }
+}
+
+/* No room for category and provider side by side: the category goes up beside the caption */
+@media (max-width: 350px) {
+  .withModel .label {
+    grid-column: 2;
+    align-self: center;
+    margin: 0 2px;
+  }
+
+  .withModel .head select {
+    grid-column: 3 / -1;
+  }
+
+  .withModel .models > div:first-child {
+    grid-column: 2 / -1;
+  }
+}

@@ -10,7 +10,7 @@ import { sumPoints } from '../../games/briscola/scoring';
 import type { Card, PlayerId } from '../../games/briscola/types';
 import type { GameSettings } from '../../hooks/useSettings';
 import { briscolaSnapshot } from '../adapters/briscola';
-import { personaFor } from '../adapters/persona';
+import { companyFor, personaFor } from '../adapters/persona';
 import type { TableActions } from '../contract';
 import { Table3D } from '../Table3D';
 import type { HudSeat, TableHud } from './hud';
@@ -36,7 +36,6 @@ export interface BriscolaTable3DProps {
   points: Record<PlayerId, number> | 'count' | null;
   pilesOpen: boolean;
   badges: Record<PlayerId, ReactNode>;
-  status: ReactNode;
   timer?: ReactNode;
   odds?: ReactNode;
   cardNotes?: Record<string, ReactNode>;
@@ -47,7 +46,7 @@ export interface BriscolaTable3DProps {
 
 export function BriscolaTable3D({
   table3d, settings, state, covered, watching, opponent, labels, names, points, pilesOpen, badges,
-  status, timer, odds, cardNotes, onPlayCard, onOpenPile, menu,
+  timer, odds, cardNotes, onPlayCard, onOpenPile, menu,
 }: BriscolaTable3DProps) {
   const { players, round, roundNumber } = state.status === 'drawing' ? state.preDrawGame : state.game;
   const matchKey = useMatchKey(roundNumber, round.deck.length + players.human.hand.length + players.cpu.hand.length);
@@ -84,7 +83,7 @@ export function BriscolaTable3D({
         seats: { human: seat('human'), cpu: seat('cpu') },
         roundNumber,
         trumpSuit: round.trumpSuit,
-        status: state.status === 'dealing' || state.status === 'drawing' ? null : status,
+        company: companyFor(opponent, watching),
         buttons: [],
         timer,
         odds,

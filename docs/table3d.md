@@ -9,8 +9,8 @@ their own time.
 Status: online only as a test version, playscopa.net/3d
 ([deployment.md](deployment.md#the-3d-test-version-at-3d)). Nothing keeps it out
 of the other builds. One for the iOS app contains the 3D table and its switch
-too, with the voices of all opponents (about 7 MB), and it has not been tried in
-the app's web view.
+too, with the voices of all opponents (about 9 MB) and the sounds of the cards
+(0.2 MB), and it has not been tried in the app's web view.
 
 ## How it fits together
 
@@ -26,6 +26,7 @@ ScopaApp / BriscolaApp                  state machine, timers, handlers (shared 
                   ├─ characters/        the opponents (Character interface)
                   ├─ effects/           broom, coins, confetti
                   ├─ speech/            the opponent's voice: recordings, lips, the echo of the place
+                  ├─ sound/             what is heard of cards, coins and the broom
                   └─ director/          snapshot diff → events → reactions, looks, camera, remarks
 ```
 
@@ -58,7 +59,20 @@ the site before) is offered on the start screen, in the settings and beside
 the table, where it switches in the middle of a game. `?table=3d` and
 `?table=2d` choose it by link; the parameter leaves the address bar at once.
 The system's reduced-motion setting stills the camera and leaves out coins,
-confetti and the broom.
+confetti and the broom; broom and coins are still heard.
+
+**The opponent** is chosen by portraits while 3D is the chosen view
+(`ui/OpponentSeat.tsx`, in both start screens): the three CPU opponents are radio
+buttons, a language model has its dropdowns and beside them the figure that will
+sit there. In 2D the start screens have the dropdowns alone and no portrait is
+loaded. The portraits (`ui/portraits/`, 304 x 216 pixels, less than 100 kB
+together) are taken from the figures of the game by one command,
+`npx tsx scripts/portraits/make.ts`: run it again when a figure has changed. The
+light, and how each of them looks and is framed, are in `lab/portrait.lab.ts`.
+Their files are called `table3d-*`, and that keeps them out of the service
+worker's precache; like the scripts of the 3D table they are kept once loaded. The
+place of a portrait is there before it is, and if it never comes the emoji of the
+dropdown stands in.
 
 `view3dQuality` is a fixed tier or `auto` (`stage/quality.ts`). What the player
 notices first is whether the cards are sharp, so a small window, on a phone,
@@ -108,7 +122,11 @@ playing area calm and darker than the cards.
 `murmur`, a voice without words, or `off`. It is about the 3D table's opponents
 only; `soundEnabled` off silences them too. Voices are only fetched for
 `speech`, with the sound on. A change applies at once, also in the middle of a
-line. See [How they speak](#how-they-speak).
+line. A line that is heard has no speech bubble; `speechBubbles` (off by
+default) brings it back, for players who cannot hear what the page believes they
+hear: the phone on silent, no loudspeaker, hard of hearing. Settings offer it only
+with `speech` and the sound on, for in all other cases the bubbles are there
+anyway. See [How they speak](#how-they-speak).
 
 ### Loading, and when it fails
 
@@ -116,8 +134,10 @@ three.js, the view, every opponent and every place are lazy chunks of their
 own (`table3d-*.js`, and `TableView-*.css`; named in `vite.config.ts`). The
 view is loaded when 3D is chosen or first shown, opponent and place when they
 are needed; if 3D is the chosen view, all of it already on the start screen
-(below). The service worker does not precache them; it keeps what has been
-loaded until the next release.
+(below). The service worker does not precache them, nor the voices and the
+sounds of the cards; it keeps what has been loaded until the next release.
+`scripts/build/precache.ts` says what everybody gets, and stops the build at a
+kind of file it does not know.
 
 The opponent's voice is fetched meanwhile. A finished scene waits two seconds
 for it at most (`VOICE_MS` in `TableEngine.ts`); until it is there, the opponent
@@ -204,8 +224,8 @@ while offline (that would use up the only attempt) or with data saving on. **In
 2D nothing of the 3D table is loaded or made.**
 
 - The engine builds without a view (`prepareTable` in `TableEngine.ts`): no
-  frame loop, no game, no sound; only the voice pack is fetched. Its picture has
-  the shape of the window, but a quarter of its size.
+  frame loop, no game, no sound; only the voice pack and the card sounds are
+  fetched. Its picture has the shape of the window, but a quarter of its size.
 - The options come from `ui/engineOptions.ts` for the start screen and the view
   alike. If they differed the scene would be made twice.
 - An opponent nobody waits for any more is skipped, and if it is just being
@@ -273,7 +293,9 @@ figure is there at once on the next visit. In high quality an opponent takes
 - The summaries lie over the scene. While 3D is shown, `body` has
   `data-table3d`; with that, `Table3D.module.css` makes room for the opponent
   beside (upright: above) whatever is marked `data-summary`.
-- Card sounds are the games' own, from their timers, as in 2D.
+- The games go on asking for their own sounds, as in 2D, but nothing is heard of
+  them while the 3D table makes its own ([Sound](#sound)); only the end of a
+  match still sounds from there.
 - The engine outlives its view by 30 s, so that a return from 2D is there at
   once, and longer if the player is back on the start screen (see
   [Made on the start screen](#made-on-the-start-screen)). A view that comes up takes a running round as it is;
@@ -380,7 +402,8 @@ plastic game assets.
   other; no visible primitive shapes stuck together.
 - **Material**: matte clay, felt, fur suggested by sculpted tufts, brushed
   brass, glazed ceramic, worn wood. Eyes are the glossiest thing in the
-  picture: deep, wet, with a clear highlight.
+  picture: deep, wet, with a clear highlight. Large ones have more to them, see
+  Eyes and looks below.
 - **Light**: a warm key from above over the table, cool dusk behind, a rim
   light that separates the opponent from the background. The background is
   out of focus with soft bokeh; the cards are always crisp and evenly lit.
@@ -471,11 +494,64 @@ something lies there for the player to take (`nervous`, then `relieved` or
   it is left out then, bubble and all, and only the act is performed. One of the
   same or a greater weight takes over. The end of a round has the last word: what
   the last move calls for is performed without a line, for the closing one
-  follows within a second or two. The masked guest has neither lines nor a
-  voice: a real person sits there.
+  follows within a second or two. The masked guest has neither lines nor a voice:
+  a real person sits there.
+- **A remark is to stay something special** over a whole match. `Sayings.ts` knows
+  what was said: no line of a cue comes again before all its others were, and then
+  it rests, 8 minutes after the first time, 16 after the second. If all are
+  resting, the act has to do without a line. Exempt (`REST` in `Director.ts`) are a
+  scopa and the end of a round; the sette bello rests half as long, the answer to a
+  poke about a minute. Small talk (a card taken, laid down, spared) is left out
+  within 12 seconds of any other word. So two lines are enough for a cue that comes
+  often: before recording more, ask whether it has to speak that often.
+- A player who takes long (`Patience.ts`, `Director.watchTheClock`) is spoken to
+  after `patience` seconds of the persona, 9 to 18, or twice as long as this player
+  usually takes, if that is more: whoever always thinks for half a minute is not
+  taking long. Give or take 15 %. First comes a line of `impatient`, then, in the
+  same turn, of `stillWaiting`, after pauses two, three and four times as long; from
+  the third time on the first may be of either kind. After three remarks in a turn,
+  four from a talkative one, it only looks and sighs. Whoever has been told is left
+  in peace in the next turns: the patience is three times as long then, and comes
+  back within about seven turns. All of it in real seconds, whatever the animation
+  speed; only below 20 pictures a second it takes longer, because no frame counts
+  for more than 0.05 s.
+- It does not hurry anybody who is at it (`Attendance.ts`). A touch, a key, a
+  card picked or held, a return to the tab begin a new wait of half the pause,
+  and whoever has picked a card has at least 7 s to choose what it takes. A moving
+  mouse holds the remark up for 4 s at most, and it waits until a line, an act or
+  a card on its way is over. Under a dialog or a summary it says nothing: it asks
+  the page what lies in the middle of the table, and only when it is about to
+  speak. A new dialog needs nothing for that, as long as it covers the window.
+- While it thinks itself (`Musing.ts`, `Director.ponder`; a language model may take
+  a minute for every card) most turns pass in silence. It says a line of `thinking`
+  after 13 to 17 seconds, the talkative ones sooner, give or take 20 %, and a second
+  and last one after a pause two and a half times as long. Then it is silent for at
+  least three turns, later in the match for eight. The bots of the three animals
+  answer within a second or two, so theirs are hardly ever heard.
 - Watch them at `lab3d.html?lab=feel&scene=robbed&n=3&who=furbo` (the scenes
   are listed at the top of `lab/feel.lab.ts`), single ones with
   `lab=character&persona=claude&reaction=snatched&take=1`.
+
+### Eyes and looks
+
+Furbo, Esperto, the masked guest and Scimmietta have the eyes of
+`characters/face/Eyes.ts`; the androids have their own (`android/eyeBalls.ts`),
+and all of them look around with `face/Gaze.ts`. The larger an eye, the sooner it
+turns uncanny. What was done for Scimmietta's:
+
+- **Depth** (`EyeLook.socket`): the ball lies in the shade of its socket and of
+  the lid, the iris is a bowl with fibres in it, one soft window is mirrored, and
+  lamps behind the head do not shine through it.
+- **No white above the iris** except in a moment of surprise: her iris is free of
+  the upper lid from `lidL` 0.82 on. `scimmietta/eyes.test.ts` checks moods, pauses
+  and performances.
+- **No squint and no fixed stare** (`EyeManner`): each eye turns a few degrees
+  outwards; now and then she looks elsewhere for half a second, with the eyes, not
+  the head; a blink shuts them altogether and lets the lids up more slowly, and the
+  next one waits until they are open; the pupils are never quite still
+  (`scimmietta/eyes.ts`).
+
+Whoever has neither `socket` nor a `manner` looks and moves as without them.
 
 ### How they speak
 
@@ -506,6 +582,16 @@ Players only load the recordings.
 - **Silence** is there within 0.2 s, the echo included, when the player goes back
   to 2D or to the start screen, changes the setting, turns the sound off or
   leaves the page in the background.
+- **The bubble** is for lines that are not heard. The director knows
+  (`SpeechLine.heard`: the recording is playing), `ui/SpeechBubble.tsx` only
+  follows: no bubble for a line that is heard, unless the player wants them all.
+  With the sound off, a murmur, a silent opponent or a sound the browser holds up
+  there is one. If a recording fails after all (it cannot be decoded, has not
+  begun after 1.2 s, the browser or the player stops the sound in the middle of
+  it), the same line comes once more with `heard: false`: the bubble is there at
+  once, the mouth goes on by itself, and the rest is not heard later.
+- A screen reader gets every line, bubble or not: what is heard is in the page as
+  hidden text, in the same place.
 - The bubble stays until the line has been said, unless the summary covers the
   table first: then the voice finishes without it.
 
@@ -513,9 +599,9 @@ Players only load the recordings.
 longer fits, and `speech/packs.test.ts` names the voice packs to make again:
 record the line and pack the voice as
 [scripts/voices/README.md](../scripts/voices/README.md) describes. Until then
-this line is murmured. The test also refuses packs that were only made to try
-things out (`"made": "placeholder"`), more than 900 kB in one of them and more
-than 9 MB in all. Listen to the result at `lab3d.html?lab=voices&who=furbo&lang=it`: every
+this line is murmured, with a bubble. The test also refuses packs that were only
+made to try things out (`"made": "placeholder"`), more than 900 kB in one of them
+and more than 9 MB in all. Listen to the result at `lab3d.html?lab=voices&who=furbo&lang=it`: every
 line with its act, one by one or all in a row; with `close` the camera is near
 enough to watch the lips.
 
@@ -555,7 +641,40 @@ otherwise becomes `lay`. `slide` and `show` take longer, so the games must ask f
 `turnMs('move')` when that step begins, not before. In the lab:
 `lab3d.html?lab=cards&scene=cpu&who=furbo&manner=toss&seed=0.4`.
 
+### Whose turn it is, in words
+
+`ui/turnText.ts` makes the text beside the hand from the snapshot, for both
+games; `ui/TurnPanel.tsx` shows it. (The 2D tables write their own.)
+
+- "X is thinking…" stands there as long as `snapshot.thinking` says so, like the
+  opponent's pose (`setThinking`), and gives way to "X plays…" when the game
+  announces the move, before the card leaves the fan. That stays until the
+  cards are away. "Your turn" means `snapshot.canAct`, nothing else.
+- With the animations set to fast one of the three CPU bots has decided after
+  0.3 s: then "X plays…" comes at once, and "is thinking…" only after 0.9 s. Not
+  so for a language model (`companyFor` in `adapters/persona.ts`), which needs
+  longer. With the animations off nothing is written that does not last 0.15 s.
+- Two bots that are watched, and a person online, have "X's turn" until their
+  cards are away.
+- "X takes it" (Briscola) waits until the second card lies there.
+- The line keeps its place when it is empty: buttons and the timer do not jump.
+- A screen reader hears "Your turn", who takes a trick, and that a round is over;
+  that somebody is thinking only after 2.5 s. The visible text is hidden from it.
+
 ### How cards are taken
+
+As soon as the opponent's card is out of the fan (0.3 to 0.5 s after it was chosen),
+that card and those it will take get a copper-coloured rim and glow, and come
+up a little (`CardTable.claims`): the player sees for about a second what is
+going to happen, before the hand or the tail is over them. Each goes out as the
+packet takes it along. It takes no extra time. Copper, because gold is the
+player's own choice (`CardLook.mark` and `glow`). In watch mode the near seat has
+it too, but the player's own captures do not: they were chosen with a glow already.
+In Briscola there is one card to beat, and the winning one glows.
+
+Esperto's tail draws the cards along. Its loop round them is kept short (`LOOP` and
+`ALONG` in `TailSweep.ts`): the farther from its end, the thicker the tail, and
+the more of the other cards it hides.
 
 `cards/gather.ts` lays out one movement for the cards and for the hand on them.
 The hand turns the packet well past its edge before it lets go; at a scopa it
@@ -563,13 +682,54 @@ tips the others onto the pile, keeps the card that was played, holds it out
 over the table and lays it across the pile. At instant speed and in a hidden
 tab `CardTable.update` performs nothing: the cards are simply where they belong.
 
+### Sound
+
+At the 3D table every sound belongs to something one sees, at the moment and
+the place where it touches something. `cards/CardTable.ts` and
+`effects/Effects.ts` say so (`TableSounds`), `sound/CardSounds.ts` plays it.
+
+- **When.** A flight has `departs` and `touches` (`cards/motion.ts`), a card in
+  the opponent's hand the moments of its gesture, a capture those of `Gather`.
+  What is called off is not heard. A card drawn over the cloth hisses as loud and
+  as bright as it is fast in that frame. Forty cards that are gathered make two
+  sounds and the tap that squares the pack, a burst of coins six at most. A card
+  that is let go without being played is heard when it is back in the hand.
+- **What is silent**: cards on the table that move up to make room. Nobody's hand
+  does that, so a sound would only ask who did.
+- **How.** Another variant than the last time, a little louder or softer, higher
+  or lower; to the left or right by its place, softer from the far side, in a
+  trace of the room of the voice. At most nine at once.
+- **How loud.** All clips of the pack are at -23 dB (K-weighted, the loudest
+  eighth of a second), and `LEVEL` says what each is worth. On that scale the
+  voices are at -16.5 dB (median of all lines; from one opponent to the other -15.5
+  to -17.5), the games' own sounds around -18.5, a card laid in the middle of the
+  table at about -25 and one that is dealt at -27.
+- **Late loudspeakers.** A sound starts in the frame that shows the contact. Where
+  the browser states a delay of more than 40 ms for the loudspeaker (Bluetooth),
+  it is asked for that much earlier, up to 0.2 s: `ahead`.
+- **Animations off**: one sound for the whole move.
+- **Silence** within 0.2 s, as for the voice, and nothing is kept for later: not
+  in a hidden tab, nor while the browser holds the sound up.
+- **The games' own sounds** (`hooks/useSound.ts`) are silent only while the table
+  is up and its sounds are there (`hearTable`). Until the pack has come, or if it
+  does not, they are heard as in 2D. `play` stays the same function all the while:
+  turn timers depend on it. One of them is heard in 3D as well: the chips at the
+  end of a match (`victory`). They come with the summary that lies over the table,
+  not from the table.
+
+The pack is `sound/cards.pack` (format: `sound/kit.ts`), less than 300 kB, made by
+`scripts/sounds/`, loaded with the table and only with the sound on. To see what
+is played, put a function into `__cardSounds`: it is told the name, time, loudness,
+side, pitch and length of every sound.
+
 ### Making another opponent
 
 1. `contract.ts`: its name in `PersonaId` and `PERSONA_IDS`, its place in
    `HOME_VENUE`. The compiler then asks for the next three.
 2. `characters/<id>/<id>.ts` exports `create`; one line in
    `characters/index.ts` loads it.
-3. `director/personas.ts`: accent, patience, temper, and `voice`, which is how
+3. `director/personas.ts`: accent, patience (seconds before it speaks to a player
+   who takes long), temper, and `voice`, which is how
    it murmurs (`null`: it makes no sound at all, and does not speak either).
 4. `director/manner.ts`: how it likes to play its cards.
 5. `director/lines.ts`: its remarks in English and Italian. Without them it
@@ -581,12 +741,22 @@ tab `CardTable.update` performs nothing: the cards are simply where they belong.
    (`talkOver` in `rig/Humanoid.ts`). One with a rig of its own, like Esperto,
    calls `Talk.update` and `Talk.lead` in its `update`.
 8. `adapters/persona.ts`: which bot it plays for.
+   Its portrait for the start screen: how it sits in `lab/portrait.lab.ts`, a line
+   in `ui/portraits.ts` and in `scripts/portraits/make.ts`, then run that.
 9. Its performances into `characters/feelings.test.ts`, or
    `characters/android/clips.test.ts` for an android.
 
 **An animal** or anybody else with a head and two arms is sculpted with
 `characters/sculpt/` and moved by `characters/rig/`; the head of
 `rig/Humanoid.ts` has the steps, `furbo/` is the example.
+
+**Furbo's fur** is his own (`furbo/coat.ts`): the sculpture has only the big
+locks, and his copy of the shared material draws finer ones that are combed the
+way the hair grows. Borders between orange, cream and dark are painted wide and
+soft (`TONE` in the `glow` channel, which only androids use as light); each lock
+then decides on which side of the border it is, so the colours interlock in
+tufts. Nobody else's material or shader changes. The combing is worked out on
+every visit, after the sculpture has come from the cache or the workers.
 
 **An android** is a set of values for `characters/android/`; the heads of
 `android.ts` and `AndroidHead.ts` have the steps, `claude/` is the example. The
@@ -616,6 +786,13 @@ kit's parts that are not plain from their names:
    blurred layers and thrown away. `osteria.ts` and `osteriaSet.ts` are the
    example.
 4. `contract.ts`, `HOME_VENUE`: who is at home there.
+
+The zone around the opponent's head has to be calm, or it competes with the face.
+In the piazza the feast is at the sides: a veil of haze in the set is densest behind
+the head, and lamps, lanterns and pennants are dimmer towards the middle (`unrest`
+in `piazzaStrings.ts`). Both are in the photograph or in the colours, so they cost
+nothing per frame. An upright phone sees only that middle: there the veil is less
+than half as dense (`hazeIn`), or nothing of the feast would be left.
 
 Look at it with `lab3d.html?lab=venue&venue=<id>`, and with an opponent in
 `lab=character&persona=furbo&venue=<id>`.

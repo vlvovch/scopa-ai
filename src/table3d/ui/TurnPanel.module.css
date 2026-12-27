@@ -18,6 +18,10 @@
   text-align: center;
 }
 
+.silent {
+  visibility: hidden;
+}
+
 .moves {
   display: flex;
   align-items: center;

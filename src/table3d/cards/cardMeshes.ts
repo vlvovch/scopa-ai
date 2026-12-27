@@ -19,8 +19,10 @@ export interface CardLook {
   face: number;
   /** 1 = normal, lower = further from the action. */
   dim: number;
-  /** Golden rim, 0..1. */
+  /** Golden rim, 0..1: something for the player to do, or done well. */
   glow: number;
+  /** Copper rim, 0..1: the other side is taking this card, or takes with it. */
+  mark: number;
   /** Strength of the contact shadow: 0 for cards that lie on other cards. */
   shade: number;
   visible: boolean;
@@ -76,12 +78,15 @@ function glowMaterial(): ShaderMaterial {
     blendDst: OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */ `
       attribute vec4 aState;
+      attribute float aMark;
       varying vec2 vAt;
       varying float vGlow;
+      varying float vMark;
       varying float vNear;
       ${BEHIND}
       void main() {
         vGlow = aState.w;
+        vMark = aMark;
         vNear = aState.y;
         vAt = position.xy * vec2(${(CARD_W / 2 + GLOW_REACH).toFixed(3)}, ${(CARD_H / 2 + GLOW_REACH).toFixed(3)});
         vec4 local = vec4(vAt, -behind(aState.x), 1.0);
@@ -91,6 +96,7 @@ function glowMaterial(): ShaderMaterial {
     fragmentShader: /* glsl */ `
       varying vec2 vAt;
       varying float vGlow;
+      varying float vMark;
       varying float vNear;
       ${ROUNDED_BOX}
       void main() {
@@ -98,7 +104,7 @@ function glowMaterial(): ShaderMaterial {
         float fade = 1.0 - smoothstep(${(GLOW_REACH * 0.55).toFixed(3)}, ${GLOW_REACH.toFixed(3)}, d);
         // Cards in the hand are close to the eye: a narrower halo looks the same size
         float halo = (0.6 * exp(-d / 0.04) + mix(0.4, 0.24, vNear) * exp(-d / mix(0.15, 0.09, vNear))) * fade * vGlow;
-        gl_FragColor = vec4(vec3(1.0, 0.62, 0.18) * halo, halo * 0.75);
+        gl_FragColor = vec4(mix(vec3(1.0, 0.62, 0.18), vec3(1.0, 0.33, 0.12), vMark) * halo, halo * 0.75);
       }`,
   });
 }
@@ -118,6 +124,8 @@ export class CardMeshes {
   private readonly material: MeshStandardMaterial;
   private readonly face: InstancedBufferAttribute;
   private readonly state: InstancedBufferAttribute;
+  /** How much of the glow is copper, 0..1. */
+  private readonly mark: InstancedBufferAttribute;
   private readonly shadow: InstancedBufferAttribute;
   private readonly uniforms: CardUniforms;
   private textures: DeckTextures | null = null;
@@ -137,11 +145,13 @@ export class CardMeshes {
     };
     this.face = dynamic(1);
     this.state = dynamic(4);
+    this.mark = dynamic(1);
     this.shadow = dynamic(4);
 
     const geometry = createCardGeometry();
     geometry.setAttribute('aFace', this.face);
     geometry.setAttribute('aState', this.state);
+    geometry.setAttribute('aMark', this.mark);
     this.material = createCardMaterial(this.uniforms);
     this.cards = new InstancedMesh(geometry, this.material, capacity);
     this.cards.customDepthMaterial = createCardDepthMaterial();
@@ -155,6 +165,7 @@ export class CardMeshes {
 
     const glowPlane = new PlaneGeometry(2, 2);
     glowPlane.setAttribute('aState', this.state);
+    glowPlane.setAttribute('aMark', this.mark);
     this.glows = new InstancedMesh(glowPlane, glowMaterial(), capacity);
     // The glow sits right behind its card
     this.glows.instanceMatrix = this.cards.instanceMatrix;
@@ -193,7 +204,9 @@ export class CardMeshes {
     size.setScalar(look.visible ? pose.scale : 0);
     this.cards.setMatrixAt(index, matrix.compose(pose.position, pose.quaternion, size));
     this.face.setX(index, look.face);
-    this.state.setXYZW(index, pose.bend, pose.held, look.dim, look.glow);
+    const { glow, mark } = look;
+    this.state.setXYZW(index, pose.bend, pose.held, look.dim, Math.max(glow, mark));
+    this.mark.setX(index, mark > 0 ? mark / (glow + mark) : 0);
     if (pose.held > 0.9) this.writeShadowBehind(index, pose, look.visible ? 1 : 0);
     else this.writeShadow(index, pose.position, pose.quaternion, look.visible ? look.shade : 0, pose.scale);
   }
@@ -237,6 +250,7 @@ export class CardMeshes {
     this.shadows.instanceMatrix.needsUpdate = true;
     this.face.needsUpdate = true;
     this.state.needsUpdate = true;
+    this.mark.needsUpdate = true;
     this.shadow.needsUpdate = true;
   }
 

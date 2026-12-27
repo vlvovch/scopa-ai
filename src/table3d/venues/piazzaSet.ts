@@ -24,6 +24,7 @@ import {
   Shape,
   ShapeGeometry,
   SphereGeometry,
+  Vector2,
   Vector3,
   type ColorRepresentation,
   type Material,
@@ -39,7 +40,7 @@ import { between, pick, seeded, type Random } from './kit/random';
 import type { SetLamp, StageSet } from './kit/set';
 import type { Pace } from './kit/pace';
 import { cordAt } from './kit/festoon';
-import { PIAZZA_CAROUSEL, PIAZZA_EYE, PIAZZA_STRINGS } from './piazzaStrings';
+import { HAZE, hazeIn, PIAZZA_CAROUSEL, PIAZZA_EYE, PIAZZA_STRINGS } from './piazzaStrings';
 
 type Layer = 'far' | 'near';
 type Builder = SetBuilder<Layer>;
@@ -123,6 +124,14 @@ export async function piazzaSet(renderer: WebGLRenderer, pace: Pace): Promise<St
   }
   countryside(kit);
   build.add('far', paving, square(), {});
+  // A veil before all that is far away, densest behind the opponent's head: there the feast is only a glow
+  const picture = renderer.getDrawingBufferSize(new Vector2());
+  const sheet = VEIL.glsl(hazeIn(picture.x / picture.y));
+  const veil = materials.glow(HAZE, VEIL.strength, shaderTexture(renderer, { width: 256, height: 128, glsl: sheet, repeat: false }));
+  veil.transparent = true;
+  veil.depthWrite = false;
+  veil.fog = false;
+  build.add('far', veil, new PlaneGeometry(VEIL.width, VEIL.height), { at: [0, PIAZZA_EYE + VEIL.v * 16.4, -16.4] });
 
   // -- the houses around the square ------------------------------------------
 
@@ -249,6 +258,20 @@ const SKY = /* glsl */ `
     c = mix(c, vec3(0.9, 0.42, 0.32), cloud * 0.6);
     return vec4(c, 1.0);
   }`;
+
+/** Haze in the middle of the picture, as a sheet that hangs in front of the strings; `v` as for all places here. */
+const VEIL = {
+  strength: 0.62,
+  width: 13,
+  height: 9,
+  v: 0.06,
+  glsl: (density: number) => /* glsl */ `
+  vec4 texel(vec2 uv) {
+    vec2 p = (uv - 0.5) * 2.0;
+    float d = length(p);
+    return vec4(1.0, 1.0, 1.0, ${density.toFixed(3)} * smoothstep(1.0, 0.15, d));
+  }`,
+};
 
 /** Large worn slabs with pale bands, as squares are paved in Tuscany. */
 const PAVING = /* glsl */ `
@@ -555,11 +578,11 @@ function strollers(kit: Kit): void {
     walker(u, z, between(random, 1.5, 1.8));
   }
   // children running ahead of them
-  walker(-0.125, -22, 1.05, 0xe8523c);
-  walker(0.162, -19, 1.1, 0xe8b04a);
-  // what a phone shows beside the opponent: a couple on the left, a child with balloons on the right
-  walker(-0.186, -19, 1.72, 0x2f8a92);
-  walker(-0.158, -19.3, 1.6, 0xf0a03c);
+  walker(-0.125, -22, 1.05, 0xb8705c);
+  walker(0.162, -19, 1.1, 0xd8aa59);
+  // what a phone shows beside the opponent, in rather quiet colours: a couple on the left, a child with balloons on the right
+  walker(-0.186, -19, 1.72, 0x38878f);
+  walker(-0.158, -19.3, 1.6, 0xe39d46);
   for (const [du, y, tint] of [[0.008, 1.95, 0xf27aa0], [0.032, 2.15, 0xf6b82e], [0.016, 2.4, 0x3f9ad0]] as const) {
     build.add('far', matte, unitBall(), { at: [(0.162 + du) * 19, y, -19], scale: [0.21, 0.25, 0.21], tint });
   }

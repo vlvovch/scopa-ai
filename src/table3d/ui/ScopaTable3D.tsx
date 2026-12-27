@@ -10,11 +10,11 @@ import type { Card, PlayerId } from '../../games/scopa/types';
 import type { GameSettings } from '../../hooks/useSettings';
 import type { Translation } from '../../i18n/en';
 import { useT } from '../../i18n/LanguageContext';
-import { personaFor } from '../adapters/persona';
+import { companyFor, personaFor } from '../adapters/persona';
 import {
   pileFacts, scopaMultiplayerSnapshot, scopaSnapshot, type ScopaMultiplayerInput, type ScopaTableInput,
 } from '../adapters/scopa';
-import type { Seat, TableActions, TableSnapshot } from '../contract';
+import type { Seat, TableActions } from '../contract';
 import { Table3D } from '../Table3D';
 import type { HudButton, HudCelebration, HudSeat, TableHud } from './hud';
 import { useMatchKey } from './useMatchKey';
@@ -97,10 +97,6 @@ function celebrationsOf(props: CommonProps, nameOf: (seat: Seat) => string | nul
   ];
 }
 
-/** Not while cards are dealt, nor while the leftovers of a finished round still lie there. */
-const inPlay = (snapshot: TableSnapshot, status: string) =>
-  status === 'playing' && snapshot.phase === 'playing' && !snapshot.dealStage;
-
 interface WatchControls {
   paused: boolean;
   onTogglePause: () => void;
@@ -149,18 +145,12 @@ export function ScopaTable3D(props: ScopaTable3DProps) {
     };
   };
   const seats = { human: seat('human'), cpu: seat('cpu') };
-  // Of the snapshot, like the dot beside the names: nobody's while a catch is being carried off
-  const { turn } = snapshot;
-  const status = () => {
-    if (!turn || !inPlay(snapshot, state.status)) return null;
-    if (!watch) return turn === 'human' ? t.game.yourTurn : t.game.thinking(seats.cpu.name);
-    return `${t.game.turnOf(seats[turn].name)}${watch.paused ? t.game.pausedSuffix : ''}`;
-  };
 
   const hud: TableHud = {
     seats,
     roundNumber: state.roundNumber,
-    status: status(),
+    company: companyFor(bots.cpu!.aiType, watch !== null),
+    paused: watch?.paused,
     ...moveHud,
     buttons: watch ? [pauseButton(watch, t)] : moveHud.buttons,
     odds,
@@ -221,7 +211,6 @@ function useScopaCards({ state, moving }: ScopaOnlineTable3DProps['game']): Reco
 
 export function ScopaOnlineTable3D(props: ScopaOnlineTable3DProps) {
   const { game, names, pileStats, timer, onOpenPile, handlers, settings, table3d, covered, menu } = props;
-  const t = useT();
   const { state } = game;
   const matchKey = useMatchKey(
     state.roundNumber,
@@ -229,7 +218,6 @@ export function ScopaOnlineTable3D(props: ScopaOnlineTable3DProps) {
   );
   const snapshot = scopaMultiplayerSnapshot({ ...game, matchKey, scopaCards: useScopaCards(game) });
   const moveHud = useMoveHud(props.move, snapshot.canAct, false);
-  const { turn } = snapshot;
 
   const seat = (id: Seat): HudSeat => ({
     label: <><PersonIcon /> {names[id]}</>,
@@ -241,7 +229,7 @@ export function ScopaOnlineTable3D(props: ScopaOnlineTable3DProps) {
   const hud: TableHud = {
     seats: { human: seat('human'), cpu: seat('cpu') },
     roundNumber: state.roundNumber,
-    status: turn && inPlay(snapshot, state.status) ? (turn === 'human' ? t.game.yourTurn : t.game.turnOf(names.cpu)) : null,
+    company: 'person',
     ...moveHud,
     timer,
     celebrations: celebrationsOf(props, (id) => (id === 'human' ? null : names.cpu)),

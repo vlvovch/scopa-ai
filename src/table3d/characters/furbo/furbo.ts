@@ -8,8 +8,9 @@ import { createHumanoid, type HumanoidSpec } from '../rig/Humanoid';
 import type { BoneDef } from '../rig/skeleton';
 import { strands, SURFACES } from '../sculpt/materials';
 import type { Vec3 } from '../sculpt/sdf';
-import { bodyParts, TAIL_BONES } from './body';
+import { bodyParts, TAIL, TAIL_BONES, THROAT } from './body';
 import { CLIPS } from './clips';
+import { alongLimb, away, comb, straight, wearCoat, type Combing } from './coat';
 import { BROW, CAP, EAR, EYE, headParts, JAW } from './head';
 
 const PLAN: BodyPlan = { ...SEATED, eye: EYE, jaw: JAW, brow: BROW, ear: EAR };
@@ -23,6 +24,20 @@ const WHISKERS: Vec3[][] = [
   [[0.29, -0.26, 1.24], [0.66, -0.24, 1.3], [1.08, -0.36, 1.12]],
   [[0.27, -0.32, 1.22], [0.6, -0.38, 1.26], [0.94, -0.58, 1.1]],
 ];
+
+// Which way his hair runs
+const EAR_AXIS = new Vector3(...EAR.tip).sub(new Vector3(...EAR.base)).normalize().toArray();
+const FACE_HAIR = away(ofHead([0, -0.02, 1.7]), 0.04, 0.5, 0.5);
+const EAR_HAIR = straight(EAR_AXIS, 0.055, 0.4);
+const THROAT_HAIR = away(THROAT, 0.026, 0.5);
+const TAIL_HAIR = alongLimb(TAIL, 7, 0.36);
+const ARM_HAIR = straight([-0.2, -0.17, 0.965], 0.05, 0.3);
+
+export const hairOf = (bone: string): Combing => {
+  if (bone.startsWith('ear')) return EAR_HAIR;
+  if (bone.startsWith('tail')) return TAIL_HAIR;
+  return bone === 'neck' ? THROAT_HAIR : /^(fore|twist|hand|[LR][\dT])/.test(bone) ? ARM_HAIR : FACE_HAIR;
+};
 
 const X = new Vector3(1, 0, 0);
 const tip = new Quaternion();
@@ -53,7 +68,14 @@ const SPEC: HumanoidSpec = {
     const both = WHISKERS.flatMap((w) => [w, w.map(([x, y, z]): Vec3 => [-x, y, z])]);
     const whiskers = new Mesh(strands(both, 0.011, { ...SURFACES.horn, color: 0x2a1812 }), figure.material);
     figure.addToHead(whiskers);
-    return () => whiskers.geometry.dispose();
+    const hair = figure.skeleton.bones.map(({ name }) => hairOf(name));
+    comb(figure.meshes.head.geometry, hair);
+    comb(figure.meshes.body.geometry, hair.map((of) => (of === FACE_HAIR ? THROAT_HAIR : of)));
+    const takeOff = wearCoat(figure.material);
+    return () => {
+      whiskers.geometry.dispose();
+      takeOff();
+    };
   },
   frame: (figure) => {
     figure.skeleton.get('cap').bend(tip.setFromAxisAngle(X, (-CAP_LIFT * figure.value('prop') * Math.PI) / 180));

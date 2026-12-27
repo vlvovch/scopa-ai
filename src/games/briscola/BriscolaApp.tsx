@@ -2772,8 +2772,6 @@ function BriscolaBoard({
           : null;
   const seatIsUser = currentSeat === 'human' && !humanBotName;
   const seatAndText = (seat: PlayerId, text: string) => {
-    // One text, which can wrap: the 3D view's pill is narrow on a phone
-    if (table3d.active) return <span>{seat === 'human' ? humanLabel : cpuBotLabel} {text}</span>;
     // (turnLabelStyle gives padding, colors etc.) The inner flex row is
     // what gets the AIPlayerLabel and trailing text onto a shared baseline
     // (otherwise inline-flex + inline text drift vertically apart).
@@ -2811,7 +2809,6 @@ function BriscolaBoard({
           points={showPileStats ? pilePoints ?? 'count' : null}
           pilesOpen={pilesClickable}
           badges={{ human: modelBadge('human', 'bottom'), cpu: modelBadge('cpu', 'bottom') }}
-          status={turnText}
           timer={turnTimer}
           odds={belowHand}
           cardNotes={handAnnotations}

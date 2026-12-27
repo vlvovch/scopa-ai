@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
 import type { TableSnapshot } from './contract';
 import { Director } from './director/Director';
+import { CardSounds } from './sound/CardSounds';
 import { Speaker } from './speech/Speaker';
 import { acquireTableEngine, dismissTable, prepareTable, releaseEngine, type EngineOptions, type TableEngine } from './TableEngine';
 
@@ -85,6 +86,8 @@ vi.mock('./characters', () => ({
 }));
 vi.mock('./characters/sculpt/sculptor', () => ({ startSculpting: world.startSculpting, stopSculpting: world.stopSculpting }));
 vi.mock('./characters/sculpt/keep', () => ({ keepSculptures: world.keepSculptures }));
+// What is fetched here are voices; the card sounds have a test of their own
+vi.mock('./sound/packUrl', () => ({ KIT_URL: null }));
 vi.mock('./speech/packUrls', () => ({ packUrl: (persona: string, language: string) => `${persona}.${language}` }));
 vi.mock('./effects/Effects', () => ({ Effects: class { object = new Object3D(); dispose = vi.fn(); } }));
 vi.mock('./cards/CardTable', () => ({
@@ -656,13 +659,13 @@ describe('TableEngine', () => {
     attach();
     void engine.configure(options);
     await finish('osteria', 'furbo');
-    const [, changed] = vi.mocked(document.addEventListener).mock.calls.find(([type]) => type === 'visibilitychange')!;
+    const told = vi.mocked(document.addEventListener).mock.calls.filter(([type]) => type === 'visibilitychange');
     const hide = (hidden: boolean) => {
       Object.assign(document, { hidden });
-      (changed as () => void)();
+      told.forEach(([, changed]) => (changed as () => void)());
     };
     engine.pokeOpponent();
-    expect(said).toHaveBeenLastCalledWith({ text: expect.any(String), sec: expect.any(Number) });
+    expect(said).toHaveBeenLastCalledWith({ text: expect.any(String), sec: expect.any(Number), heard: false });
     stop.mockClear();
     world.stage.start.mockClear();
     hide(true);
@@ -672,6 +675,37 @@ describe('TableEngine', () => {
     hide(false);
     expect(world.stage.start).toHaveBeenCalledOnce();
     expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it('is heard as long as somebody sees it, and leaves the sounds to the game in the dark', async () => {
+    const show = vi.spyOn(CardSounds.prototype, 'show');
+    const configured = vi.spyOn(CardSounds.prototype, 'configure');
+    const now = () => show.mock.lastCall![0];
+    const leave = attach();
+    void engine.configure({ ...options, soundEnabled: true, voice: 'off' });
+    expect(now()).toBe('away');
+    await finish('osteria', 'furbo');
+    expect(now()).toBe('seen');
+    expect(configured).toHaveBeenLastCalledWith({ on: true, venue: 'osteria', cloth: 'redCheck' });
+
+    const told = vi.mocked(document.addEventListener).mock.calls.filter(([type]) => type === 'visibilitychange');
+    const hide = (hidden: boolean) => {
+      Object.assign(document, { hidden });
+      told.forEach(([, changed]) => (changed as () => void)());
+    };
+    hide(true);
+    expect(now()).toBe('hidden');
+    hide(false);
+    expect(now()).toBe('seen');
+
+    // The next opponent is made in the dark
+    void engine.configure({ ...options, soundEnabled: true, voice: 'off', opponent: 'esperto' });
+    await settle();
+    expect(now()).toBe('away');
+    await finish('studio', 'esperto');
+    expect(now()).toBe('seen');
+    leave();
+    expect(now()).toBe('away');
   });
 
   it('takes a game that went on without a view as it is, and a new one as news', async () => {

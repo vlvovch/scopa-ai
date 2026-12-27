@@ -57,6 +57,8 @@ export interface GameSettings {
   tableCloth: TableCloth;
   /** The voices of the 3D table's opponents (soundEnabled off silences them too) */
   opponentVoice: OpponentVoice;
+  /** Their speech bubbles also while the voice is heard; without a voice there always is one */
+  speechBubbles: boolean;
   /** Gemini model to use (when cpuAI is 'gemini' or 'gemini-singleturn') */
   geminiModel: string;
   /** OpenAI model to use (when cpuAI is 'openai' or 'openai-singleturn') */
@@ -137,6 +139,7 @@ const DEFAULT_SETTINGS: GameSettings = {
   view3dQuality: 'auto',
   tableCloth: 'place',
   opponentVoice: 'speech',
+  speechBubbles: false,
   // Balanced defaults (2026-09): the newest Flash, OpenAI's small 5.6 model,
   // Sonnet 5, and the same OpenAI model through OpenRouter. Cheap and quick
   // enough for a whole game; the pickers offer the stronger ones.
@@ -198,6 +201,7 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
   if (!VIEW_3D_QUALITIES.includes(merged.view3dQuality)) merged.view3dQuality = DEFAULT_SETTINGS.view3dQuality;
   if (!TABLE_CLOTHS.includes(merged.tableCloth)) merged.tableCloth = DEFAULT_SETTINGS.tableCloth;
   if (!OPPONENT_VOICES.includes(merged.opponentVoice)) merged.opponentVoice = DEFAULT_SETTINGS.opponentVoice;
+  if (typeof merged.speechBubbles !== 'boolean') merged.speechBubbles = DEFAULT_SETTINGS.speechBubbles;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;
 }

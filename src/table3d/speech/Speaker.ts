@@ -31,6 +31,8 @@ export interface Speech {
 
 /** Seconds in which a voice fades that is cut off. */
 const FADE = 0.06;
+/** Seconds after which a recording that has not begun to sound is given up: the line would come too late. */
+const LATE = 1.2;
 /** Browsers only estimate how long the sound takes to the ear: more than this is not believed. */
 const MOST_LATENCY = 0.5;
 
@@ -57,10 +59,35 @@ class Utterance implements Lips {
   private track: LipTrack | null = null;
   private startedAt = 0;
   private seconds = 0;
+  private lost: () => void = () => {};
 
   constructor(private readonly ctx: AudioContext, room: Room) {
     this.out = ctx.createGain();
     this.out.connect(room.input);
+  }
+
+  /**
+   * The browser may stop all sound at any time (a phone call, another app), or
+   * say that it runs while its clock stands still (Safari): that is the end of
+   * the line, and `lost` is called.
+   */
+  watch(lost: () => void): void {
+    this.lost = lost;
+    this.ctx.addEventListener('statechange', this.onState);
+    window.setTimeout(() => {
+      if (!this.source || this.ctx.currentTime <= this.startedAt) this.giveUp();
+    }, LATE * 1000);
+  }
+
+  private readonly onState = (): void => {
+    if (this.ctx.state !== 'running') this.giveUp();
+  };
+
+  /** Not to be heard to its end, although nothing else is going to be said. */
+  giveUp(): void {
+    if (this.over || this.ended) return;
+    this.stop();
+    this.lost();
   }
 
   play(buffer: AudioBuffer): void {
@@ -70,6 +97,7 @@ class Utterance implements Lips {
     source.onended = () => {
       this.ended = true;
       this.out.disconnect();
+      this.ctx.removeEventListener('statechange', this.onState);
     };
     source.start();
     this.source = source;
@@ -93,6 +121,7 @@ class Utterance implements Lips {
   stop(): void {
     if (this.over || this.ended) return;
     this.over = true;
+    this.ctx.removeEventListener('statechange', this.onState);
     const { ctx: { currentTime: now }, out, source } = this;
     out.gain.setValueAtTime(out.gain.value, now);
     out.gain.linearRampToValueAtTime(0, now + FADE);
@@ -116,7 +145,12 @@ export class Speaker {
   cast(next: Casting): void {
     const prev = this.casting;
     this.casting = next;
-    if (next.persona !== prev?.persona || next.venue !== prev.venue || next.voice !== prev.voice) this.stop();
+    if (next.persona !== prev?.persona || next.venue !== prev.venue) this.stop();
+    else if (next.voice !== prev.voice) {
+      // In the middle of a line: whoever turns the voice off wants to read the rest
+      this.line?.giveUp();
+      this.stop();
+    }
     const { persona, language } = next;
     if (this.pack && (this.pack.persona !== persona || this.pack.language !== language)) this.pack = null;
     // What is there or on its way is not asked for again; what could not be loaded is (load())
@@ -161,10 +195,12 @@ export class Speaker {
 
   /**
    * Says a line; whatever was being said fades out. Returns the speech, or
-   * null if there is none to follow: a murmur, or silence. If the recording
-   * turns out to be broken it is murmured after all, and `murmured` called.
+   * null if no words are heard: a murmur, or silence. The recording may also
+   * fail later, but never before this has returned: then `unheard` is called,
+   * once. A broken one is murmured after all; one that the browser holds up,
+   * or stops in the middle, is over.
    */
-  say(text: string, murmured: () => void): Speech | null {
+  say(text: string, unheard: () => void): Speech | null {
     if (document.hidden) return null;
     this.breakOff();
     const { casting, pack } = this;
@@ -182,6 +218,7 @@ export class Speaker {
       return null;
     }
     const line = this.begin(ctx, casting);
+    line.watch(unheard);
     void this.play(ctx, line, clip).catch((error: unknown) => {
       // One such clip and this browser will not decode the others either (the app's web view on a Mac has no MP3)
       if (this.pack === pack) this.pack = null;
@@ -189,7 +226,7 @@ export class Speaker {
       if (line.over) return;
       line.stop();
       this.murmur(ctx, casting, text, manner);
-      murmured();
+      unheard();
     });
     return { seconds: clip.seconds, lips: line };
   }
@@ -198,8 +235,8 @@ export class Speaker {
     // A copy: decoding takes the buffer away
     const buffer = await ctx.decodeAudioData(bytes.slice().buffer);
     if (line.over) return;
-    // Too late for this one: it would be heard when the player comes back
-    if (document.hidden || ctx.state !== 'running') line.stop();
+    // It would be heard when the player comes back
+    if (document.hidden) line.stop();
     else line.play(buffer);
   }
 

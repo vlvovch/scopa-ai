@@ -68,6 +68,15 @@ export interface Flight {
   land?: () => void;
   /** The flight was called off, or never began. */
   abort?: () => void;
+  /**
+   * What is heard when it sets off, and when it touches what it lands on; not
+   * for one that is called off, nor for one that nobody sees (snap). `left`:
+   * seconds until then, for they are called a little early: by MovingCard.ahead,
+   * and `touches` by `sooner` as well.
+   */
+  departs?: (left: number) => void;
+  touches?: (left: number) => void;
+  sooner?: number;
 }
 
 /** In somebody's hand, or under it; `follow` writes the pose and says whether it goes on. */
@@ -131,6 +140,8 @@ export class MovingCard {
   readonly steps: Step[] = [];
   /** How quickly the card closes the gap to where it belongs (1/s). */
   rate = 15;
+  /** So many seconds before it happens a sound has to be asked for (sound/CardSounds.ts). */
+  ahead = 0;
 
   private readonly from = new Pose();
   private readonly velocity = new Vector3();
@@ -149,6 +160,9 @@ export class MovingCard {
   /** null: between two steps; otherwise the step that has begun. */
   private current: Step | null = null;
   private attached = false;
+  /** Of this flight: heard as it set off / as it touched down. */
+  private departed = false;
+  private touched = false;
 
   /** `place` writes where the card belongs at this moment. */
   constructor(private readonly place: (out: Pose) => void) {}
@@ -168,8 +182,7 @@ export class MovingCard {
   /** Call off whatever the card was doing. It carries on from where it is. */
   interrupt(): void {
     const called = this.steps.splice(0);
-    this.current = null;
-    this.clock = 0;
+    this.rewind();
     for (const step of called) step.abort?.();
     this.detach();
   }
@@ -184,11 +197,17 @@ export class MovingCard {
   /** Put the card where it belongs, at once. */
   snap(): void {
     for (const step of this.steps.splice(0)) step.land?.();
-    this.current = null;
-    this.clock = 0;
+    this.rewind();
     this.place(this.pose);
     this.clearOffset();
     this.velocity.set(0, 0, 0);
+  }
+
+  /** The next step has not begun. */
+  private rewind(): void {
+    this.current = null;
+    this.clock = 0;
+    this.departed = this.touched = false;
   }
 
   /** Let go of a card that was moved from outside: it keeps its speed. */
@@ -218,8 +237,7 @@ export class MovingCard {
       const rest = this.perform(step, left);
       if (rest === null) return;
       this.steps.shift();
-      this.current = null;
-      this.clock = 0;
+      this.rewind();
       left = rest;
       this.velocity.set(0, 0, 0);
       if (step.kind !== 'fly' || step.via) {
@@ -258,6 +276,7 @@ export class MovingCard {
   private fly(step: Flight, dt: number): number | null {
     const wait = step.wait ?? 0;
     this.clock += dt;
+    this.sound(step, wait - this.clock);
     if (this.clock < wait) return null;
     const { pose, from } = this;
     if (step.via) goal.copy(step.via);
@@ -323,6 +342,19 @@ export class MovingCard {
     const support = 0.012 + (Math.min(goal.position.y, 1) - CARD_T / 2 - 0.012) * k;
     position.y = Math.max(position.y, support + overhang(quaternion, pose.scale));
     return null;
+  }
+
+  /** `left`: until the flight begins. */
+  private sound(step: Flight, left: number): void {
+    const { ahead } = this;
+    if (!this.departed && left <= ahead) {
+      this.departed = true;
+      step.departs?.(left);
+    }
+    if (!this.touched && left + step.sec <= ahead + (step.sooner ?? 0)) {
+      this.touched = true;
+      step.touches?.(left + step.sec);
+    }
   }
 
   private keepOffset(target: Pose): void {

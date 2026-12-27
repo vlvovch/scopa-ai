@@ -7,17 +7,19 @@ import {
 } from '../sculpt/sdf';
 import type { SculptPart } from '../sculpt/sculptor';
 import type { BodyPlan } from '../rig/body';
+import { COLOURS, TONE } from './coat';
 
-export const FUR = { ...SURFACES.fur, color: 0xc05a1c };
+export const FUR = { ...SURFACES.fur, color: COLOURS.orange, felt: 1, ...TONE.orange };
 const FUR_DEEP = { color: 0x98400f };
-export const FUR_WHITE = { color: 0xe9d8ba };
-export const FUR_DARK = { ...SURFACES.fur, color: 0x38211a, scatter: 0.1 };
+const FUR_DARK = { ...SURFACES.fur, color: COLOURS.dark, felt: 1, scatter: 0.1, ...TONE.dark };
 const LINER = { ...SURFACES.fur, color: 0x24130f, fuzz: 0.2, felt: 0.2 };
 const TWEED = { ...SURFACES.tweed, color: 0x7a654a };
-const MOUTH = { ...SURFACES.skin, color: 0x5c1a17, roughness: 0.4 };
+const MOUTH = { ...SURFACES.skin, color: 0x5c1a17, roughness: 0.4, ...TONE.orange };
 
 export const EYE: { at: Vec3; radius: number } = { at: [0.47, 0.14, 0.72], radius: 0.345 };
 export const JAW: Vec3 = [0, -0.36, 0.12];
+/** The sculpted locks of the head run away from here. */
+const MUZZLE: Vec3 = [0, -0.05, 1.5];
 export const BROW: Vec3 = [0.47, 0.545, 0.975];
 export const EAR: { base: Vec3; tip: Vec3 } = { base: [0.72, 0.85, -0.2], tip: [1.2, 1.95, -0.3] };
 
@@ -25,18 +27,25 @@ export const EAR: { base: Vec3; tip: Vec3 } = { base: [0.72, 0.85, -0.2], tip: [
 export const CAP: { hinge: Vec3; peak: Vec3 } = { hinge: [0, 0.75, -1.05], peak: [0, 0.95, 1.2] };
 
 /** One lock of fur: wide under the skin, ending in a point. */
-export const lock = (from: Vec3, mid: Vec3, tip: Vec3, r: number) => tube([[...from, r], [...mid, r * 0.7], [...tip, 0.012]], 6);
+export const lock = (from: Vec3, mid: Vec3, tip: Vec3, r: number, steps = 4) => tube([[...from, r], [...mid, r * 0.7], [...tip, 0.012]], steps);
 
 const eyeSpace = (shape: Shape): Shape => shape.rotate(0, 6, 13).at(EYE.at[0], EYE.at[1], EYE.at[2]);
 
-/** Side whiskers: locks laid over each other from the ear down to the jaw. */
+/** A slimmer lock with a belly, drawn out to a long point like a wet brush. */
+export const tuft = (from: Vec3, belly: Vec3, bend: Vec3, tip: Vec3, r: number) =>
+  tube([[...from, r * 0.75], [...belly, r], [...bend, r * 0.55], [...tip, 0.01]], 3);
+
+/** Side whiskers: locks laid over each other from the ear down to the jaw, and thinner ones that show between them. */
 function cheekRuff(): Shape {
-  return blend(0.06,
+  return blend(0.08,
     lock([0.78, 0.18, -0.12], [1.1, 0.12, -0.2], [1.36, -0.04, -0.28], 0.2),
     lock([0.74, 0.0, 0.02], [1.16, -0.12, -0.06], [1.5, -0.36, -0.16], 0.26),
     lock([0.72, -0.2, 0.12], [1.14, -0.42, 0.04], [1.42, -0.76, -0.06], 0.27),
     lock([0.62, -0.38, 0.2], [0.98, -0.7, 0.12], [1.16, -1.08, 0.04], 0.25),
     lock([0.46, -0.5, 0.26], [0.68, -0.86, 0.2], [0.8, -1.2, 0.13], 0.2),
+    lock([0.8, 0.1, -0.2], [1.12, 0.02, -0.28], [1.42, -0.2, -0.36], 0.17),
+    lock([0.8, -0.16, -0.06], [1.16, -0.32, -0.12], [1.46, -0.58, -0.18], 0.18),
+    lock([0.72, -0.4, 0.06], [1.04, -0.62, 0.0], [1.28, -0.94, -0.06], 0.18),
   ).mirrored();
 }
 
@@ -61,12 +70,11 @@ function skin(): Shape {
     lock([0.14, -0.66, 0.8], [0.22, -0.84, 0.74], [0.27, -0.98, 0.62], 0.12).mirrored(),
   );
 
-  const muzzle: Vec3 = [0, -0.05, 1.5];
   const mask = blend(0.1,
     ellipsoid(0.42, 0.42, 1.3).at(0, -0.56, 0.95),
     ellipsoid(0.62, 0.42, 1).at(0, -1.02, 0.6),
     ellipsoid(0.72, 0.52, 1).rotate(0, 0, -30).at(0.92, -0.7, 0.1).mirrored(),
-  ).fur({ amount: 0.11, width: 0.075, length: 0.4, from: muzzle, seed: 3 });
+  );
   // Dark rims, drawn out a little at the outer corners, and only on the lids themselves
   const liner = eyeSpace(
     blend(0.04, ellipsoid(0.345, 0.23, 0.7).at(0, 0, 0.3), limb([0.2, 0.06, 0.3], [0.45, 0.12, 0.1], 0.09, 0.02)).keep(0, sphere(EYE.radius + 0.1)),
@@ -83,13 +91,15 @@ function skin(): Shape {
   return blend(0.1, upper, jaw)
     .skin(FUR)
     .paint(ellipsoid(0.2, 0.9, 1).at(0, 0.62, 1.0), FUR_DEEP, 0.18, 0.75)
-    .paint(browSpot, FUR_WHITE, 0.05, 0.9)
-    .paint(mask, FUR_WHITE, 0.03)
+    .paint(browSpot, TONE.cream, 0.09)
+    // Short as velvet around the nose
+    .paint(ellipsoid(0.5, 0.42, 0.5).at(0, -0.2, 1.32), { felt: 0.5 }, 0.2)
+    .paint(mask, TONE.cream, 0.14)
     .paint(liner, LINER, 0.018)
-    .fur({ amount: 0.04, width: 0.1, length: 0.9, from: muzzle, where: sphere(4).cut(0, ellipsoid(0.95, 1.05, 1.1).at(0, -0.05, 1.25)), soft: 0.3 })
+    .fur({ amount: 0.04, width: 0.1, length: 0.9, from: MUZZLE, where: sphere(4).cut(0, ellipsoid(0.95, 1.05, 1.1).at(0, -0.05, 1.25)), soft: 0.3 })
     .cut(0.03, eyeSpace(ellipsoid(0.32, 0.205, 0.7).at(0, 0, 0.3)).mirrored())
     // A drawn line of the lips: white on white would not show across the table
-    .paint(lips.grow(0.02).keep(0, box(0.33, 1, 3)), { color: 0x5a2c20 }, 0.02, 0.85)
+    .paint(lips.grow(0.02).keep(0, box(0.33, 1, 3)), { color: 0x5a2c20, felt: 0.2, ...TONE.orange }, 0.02, 0.85)
     .cut(0.035, blend(0.06, lips, hollow).skin(MOUTH));
 }
 
@@ -102,24 +112,32 @@ function nose(): Shape {
     .skin({ ...SURFACES.leather, color: 0x1c1110, roughness: 0.24, felt: 0.25 });
 }
 
+/** Without the hair in them, which needs a finer mesh. */
 function ears(): Shape {
   const outline = [[-0.38, -0.25], [-0.34, 0.42], [-0.05, 1.12], [0.03, 1.14], [0.33, 0.42], [0.4, -0.25]] as const;
   const outer = blend(0.12, slab(outline, 0.13, 0.12, 5), ellipsoid(0.38, 0.45, 0.24).at(0, 0, -0.05));
   const inner = slab([[-0.25, -0.2], [-0.22, 0.4], [-0.02, 0.93], [0.02, 0.93], [0.23, 0.38], [0.28, -0.2]], 0.2, 0.12, 5).at(0, 0, 0.23);
-  const tuft = blend(0.05,
-    lock([-0.12, -0.1, 0.0], [-0.12, 0.2, 0.12], [-0.16, 0.5, 0.1], 0.11),
-    lock([0.03, -0.1, 0.0], [0.04, 0.26, 0.13], [0.03, 0.62, 0.11], 0.12),
-    lock([0.17, -0.1, 0.0], [0.17, 0.18, 0.12], [0.2, 0.42, 0.1], 0.1),
-  );
-  const ear = outer.skin(FUR)
-    .paint(
-      halfSpace([0, -1, 0], [0, 0.72, 0]).fur({ amount: 0.12, width: 0.09, length: 0.3, along: [0, -1, 0], seed: 5 }),
-      { color: 0x38211a }, 0.04,
-    )
-    .cut(0.05, inner.skin({ ...SURFACES.fur, color: 0xd9a582, scatter: 0.6 }));
-  return join(ear, tuft.skin({ ...SURFACES.fur, color: 0xdcc4a0 }))
-    .rotate(-8, 16, -22).at(...EAR.base).mirrored();
+  // The point, and hair that grows from the head up the edges
+  const fringe = [
+    tuft([-0.01, 0.8, 0], [0, 0.96, 0], [0.0, 1.14, 0], [0.03, 1.36, -0.03], 0.1),
+    tuft([0.28, -0.3, 0.02], [0.37, -0.08, 0.03], [0.41, 0.14, 0.03], [0.37, 0.42, 0.0], 0.1),
+    tuft([-0.28, -0.3, 0.02], [-0.37, -0.05, 0.03], [-0.4, 0.16, 0.03], [-0.36, 0.44, 0.0], 0.1),
+  ];
+  const ear = blend(0.05, outer, ...fringe).skin(FUR)
+    .paint(halfSpace([0, -1, 0], [0, 0.72, 0]), TONE.dark, 0.16)
+    .cut(0.05, inner.skin({ ...FUR, color: 0xd9a582, scatter: 0.6 }));
+  return inPlace(ear);
 }
+
+const inPlace = (ear: Shape): Shape => ear.rotate(-8, 16, -22).at(...EAR.base).mirrored();
+
+/** Long pale hair in the ears, a loose bunch that sweeps up from the inner edge. */
+const earHair = (): Shape => inPlace(blend(0.09,
+  lock([-0.24, -0.1, 0.03], [-0.2, 0.16, 0.1], [-0.05, 0.42, 0.13], 0.12),
+  lock([-0.1, -0.12, 0.03], [-0.04, 0.26, 0.14], [0.1, 0.72, 0.12], 0.13),
+  lock([0.06, -0.12, 0.03], [0.1, 0.18, 0.13], [0.2, 0.5, 0.12], 0.12),
+  lock([0.2, -0.12, 0.02], [0.22, 0.08, 0.1], [0.27, 0.29, 0.1], 0.1),
+).skin({ ...FUR, color: 0xcfae84 }));
 
 /** The coppola: a flat crown pulled forward over a short peak, worn askew. */
 function cap(): Shape {
@@ -146,8 +164,8 @@ const lid = (side: 1 | -1): Shape =>
 const brow = (): Shape =>
   blend(0.03,
     tube([[-0.25, -0.03, 0.0, 0.05], [-0.08, 0.035, 0.04, 0.066], [0.14, 0.05, -0.02, 0.05], [0.34, -0.02, -0.18, 0.012]], 6),
-    lock([-0.16, 0.0, 0.03], [-0.23, 0.05, 0.04], [-0.27, 0.1, 0.03], 0.045),
-    lock([0.06, 0.05, 0.0], [0.18, 0.095, -0.05], [0.29, 0.1, -0.13], 0.04),
+    lock([-0.16, 0.0, 0.03], [-0.23, 0.05, 0.04], [-0.27, 0.1, 0.03], 0.045, 6),
+    lock([0.06, 0.05, 0.0], [0.18, 0.095, -0.05], [0.29, 0.1, -0.13], 0.04, 6),
   ).skin(FUR_DARK).at(...BROW).mirrored();
 
 function teeth(): Shape {
@@ -206,6 +224,7 @@ export function headParts(plan: BodyPlan): SculptPart[] {
     },
     { ...shared, name: 'nose', shape: nose(), cell: 0.02, bones: 'head' },
     { ...shared, name: 'ears', shape: ears(), cell: 0.04, bones: ['earL', 'earR'], sharpness: 20, shadedBy: ['cap', 'face'] },
+    { ...shared, name: 'earHair', shape: earHair(), cell: 0.034, bones: ['earL', 'earR'], sharpness: 20 },
     { ...shared, name: 'cap', shape: cap(), cell: 0.05, bones: 'cap' },
     { ...shared, name: 'lidsUp', shape: lid(1), cell: 0.031, bones: ['lidUpL', 'lidUpR'], sharpness: 24 },
     { ...shared, name: 'lidsLow', shape: lid(-1), cell: 0.031, bones: ['lidLowL', 'lidLowR'], sharpness: 24 },

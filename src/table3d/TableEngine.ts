@@ -15,11 +15,13 @@ import { createCharacter } from './characters';
 import type { Character } from './characters/Character';
 import { keepSculptures } from './characters/sculpt/keep';
 import { startSculpting, stopSculpting } from './characters/sculpt/sculptor';
+import { Attendance } from './director/Attendance';
 import { Director, type SpeechLine } from './director/Director';
 import { Effects } from './effects/Effects';
 import { diffSnapshots } from './director/events';
 import type { Language } from './director/lines';
 import { PERSONAS } from './director/personas';
+import { CardSounds } from './sound/CardSounds';
 import { OPPONENT_SEAT } from './space';
 import { Speaker } from './speech/Speaker';
 import { levelFor } from './stage/quality';
@@ -98,8 +100,10 @@ export class TableEngine {
   private character: Character | null = null;
   private cards: CardTable | null = null;
   private readonly speaker = new Speaker();
+  private readonly player = new Attendance(() => this.container);
   private readonly director: Director;
   private readonly effects = new Effects();
+  private readonly sounds = new CardSounds();
 
   private options: EngineOptions | null = null;
   private actions: TableActions = {};
@@ -141,10 +145,11 @@ export class TableEngine {
     this.stage.setFade(0);
     this.stage.measure(false);
     this.stage.scene.add(this.effects.object);
+    this.effects.sounds = this.sounds;
     this.stage.onQuality((level) => this.venue?.setQuality(level));
     this.stage.onResize(() => this.effects.setViewHeight(this.stage.drawnSize.height));
     this.director = new Director({
-      stage: this.stage, effects: this.effects, speaker: this.speaker, say: (line) => this.speech.emit(line),
+      stage: this.stage, effects: this.effects, speaker: this.speaker, player: this.player, say: (line) => this.speech.emit(line),
     });
     this.stage.onFrame((dt, time) => this.frame(dt, time));
     const canvas = this.stage.canvas;
@@ -164,6 +169,7 @@ export class TableEngine {
   attach(container: HTMLElement): () => void {
     window.clearTimeout(this.lingerTimer);
     this.container = container;
+    this.listen();
     // What went on without a view is no news: the opponent takes it as it is
     this.shown = null;
     // The scene may be there already: it comes up out of the dark all the same
@@ -175,6 +181,7 @@ export class TableEngine {
     const observer = new ResizeObserver(fit);
     observer.observe(container);
     const visibility = () => {
+      this.listen();
       if (!document.hidden) return this.stage.start();
       this.stage.stop();
       // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
@@ -188,6 +195,7 @@ export class TableEngine {
       // Another view may have taken the canvas over already
       if (this.container !== container) return;
       this.container = null;
+      this.listen();
       this.stage.stop();
       this.director.hush();
       this.cards?.cancelPointer();
@@ -249,6 +257,7 @@ export class TableEngine {
     this.speaker.cast({
       persona: next.opponent, language: next.language, venue: this.venueFor(next), voice: next.soundEnabled ? next.voice : 'off',
     });
+    this.sounds.configure({ on: next.soundEnabled, venue: this.venueFor(next), cloth: this.clothFor(next) });
     const calm = next.calm ?? false;
     this.director.calm = calm;
     this.stage.calm = calm;
@@ -341,16 +350,24 @@ export class TableEngine {
   /** Down: the picture goes dark and the game is not followed while the scene changes. */
   private setLive(live: boolean): void {
     this.live = live;
+    this.listen();
     this.fadeTarget = live ? 1 : 0;
     this.stage.measure(live);
     if (live && this.snapshot) this.show(this.snapshot);
+  }
+
+  /** The cards are heard while there is a picture of them. In the dark, and without a view, the game makes its own sounds. */
+  private listen(): void {
+    this.sounds.show(!this.container || !this.live ? 'away' : document.hidden ? 'hidden' : 'seen');
   }
 
   private async build(): Promise<void> {
     this.setProgress(0.05);
     void this.stage.preparePasses();
     const options = this.options!;
-    this.cards = new CardTable({ stage: this.stage, deck: options.deck, manner: (snapshot) => this.director.mannerFor(snapshot) });
+    this.cards = new CardTable({
+      stage: this.stage, deck: options.deck, manner: (snapshot) => this.director.mannerFor(snapshot), sounds: this.sounds,
+    });
     this.cards.setActions(this.actions);
     this.cards.setSpeed(SPEED_MULTIPLIER[options.speed]);
     this.stage.scene.add(this.cards.object);
@@ -643,6 +660,8 @@ export class TableEngine {
     stopSculpting();
     this.stage.stop();
     this.speaker.dispose();
+    this.player.dispose();
+    this.sounds.dispose();
     this.removeCharacter();
     this.removeVenue();
     this.cards?.dispose();

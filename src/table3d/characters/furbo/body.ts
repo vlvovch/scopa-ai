@@ -1,17 +1,18 @@
 // Furbo below the chin: waistcoat over a shirt with rolled sleeves, a dotted
 // neckerchief, dark paws, and the tail. Seat space.
 
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Vector3, Vector4 } from 'three';
 import { handShape } from '../rig/hand';
 import { armPlan, type BodyPlan } from '../rig/body';
 import { SURFACES } from '../sculpt/materials';
 import { alongY, SurfaceProbe } from '../sculpt/place';
 import {
-  blend, cylinder, ellipsoid, join, limb, slab, sphere, torus, tube, type Shape, type Vec3,
+  blend, cylinder, ellipsoid, halfSpace, join, limb, slab, sphere, torus, tube, type Shape, type Vec3,
 } from '../sculpt/sdf';
 import type { BoneMask, SculptPart } from '../sculpt/sculptor';
 import type { BoneDef } from '../rig/skeleton';
-import { FUR, FUR_DARK, FUR_WHITE, lock } from './head';
+import { TONE } from './coat';
+import { FUR, lock, tuft } from './head';
 
 const LINEN = { ...SURFACES.cloth, color: 0xd6c8aa, weave: 0.35 };
 const WOOL = { ...SURFACES.tweed, color: 0x2f4a38, weave: 0.8, fleck: 0.35 };
@@ -78,13 +79,11 @@ function sleevesAndPaws(plan: BodyPlan): { sleeves: Shape; cuffs: BoneMask[]; pa
   const q: Quaternion = arm.hand;
   const x = new Vector3(1, 0, 0).applyQuaternion(q), y = new Vector3(0, 1, 0).applyQuaternion(q), z = new Vector3(0, 0, 1).applyQuaternion(q);
   const hand = handShape(plan.hand).flipped().place([x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z], arm.wrist.toArray());
-  const glove = limb(on(0.5), [on(1)[0] - 0.3, on(1)[1], on(1)[2] + 0.6], 0.42, 0.42)
-    .fur({ amount: 0.16, width: 0.1, length: 0.34, along: [-0.2, -0.1, 0.97], seed: 12 });
+  const glove = limb(on(0.5), [on(1)[0] - 0.3, on(1)[1], on(1)[2] + 0.6], 0.42, 0.42);
   // Slimmer where it ends in the cuff, or it comes through when the elbow bends
   const paws = blend(0.1, limb(on(0.3), on(0.48), 0.13, 0.194), limb(on(0.48), arm.wrist.toArray(), 0.194, 0.165), hand)
     .skin(FUR)
-    .paint(join(glove, hand.grow(0.08)), FUR_DARK, 0.03)
-    .fur({ amount: 0.022, width: 0.07, length: 0.3, along: [-0.2, -0.17, 0.96], seed: 21, where: limb(on(0.2), on(1), 0.4) });
+    .paint(join(glove, hand.grow(0.08)), TONE.dark, 0.1);
   // Stiff, so that the arm stays in the middle of them when the elbow bends
   const [x0, y0, z0] = on(0.52);
   const cuffs = (['L', 'R'] as const).map((side) => ({ bone: `fore${side}`, mask: sphere(0.46).at(side === 'L' ? x0 : -x0, y0, z0), soft: 0.12 }));
@@ -119,26 +118,61 @@ function scarf(): Shape {
   return cloth.skin(SCARF).paint(join(...dots), { color: 0xf2e4c4 }, 0.008);
 }
 
+/** The hair of the throat runs down from here. */
+export const THROAT: Vec3 = [0, 3.6, -0.2];
+
+/** Angle in degrees, height of the point, how far it is swept to the middle, thickness: longest in front, and no two alike. */
+const BIB = [
+  [-80, 2.3, 6, 0.2], [-58, 2.19, 9, 0.22], [-38, 2.14, 10, 0.2], [-20, 2.01, 9, 0.22], [-2, 1.95, 5, 0.22], [17, 2.06, -8, 0.21], [36, 2.1, -12, 0.22],
+  [57, 2.21, -9, 0.21], [80, 2.28, -6, 0.2],
+] as const;
+
 /** The throat, with a bib of fur that falls over the neckerchief. */
 function neck(): Shape {
-  const locks = [-66, -40, -13, 13, 40, 66].map((degrees, i) => {
-    const a = (degrees * Math.PI) / 180, x = Math.sin(a), z = Math.cos(a), low = i % 2 ? 2.13 : 2.07;
-    return lock([x * 0.3, 2.5, z * 0.3], [x * 0.56, 2.32, z * 0.56], [x * 0.74, low, z * 0.76], 0.22);
+  const locks = BIB.map(([degrees, low, sway, r]) => {
+    const on = (turn: number, y: number, out: number): Vec3 => {
+      const a = ((degrees + turn) * Math.PI) / 180;
+      return [Math.sin(a) * out, y, Math.cos(a) * out];
+    };
+    return lock(on(0, 2.52, 0.3), on(sway * 0.3, (low + 2.52) / 2 + 0.05, 0.57), on(sway, low, 0.77), r);
   });
-  return blend(0.12, limb([0, 1.7, -0.16], [0, 2.6, -0.02], 0.46, 0.55), ...locks)
+  // No higher and no rougher at the top, or it comes through the floor of the open mouth
+  return blend(0.05, limb([0, 1.7, -0.16], [0, 2.52, -0.04], 0.46, 0.54), ...locks)
     .skin(FUR)
-    .paint(ellipsoid(0.8, 1, 0.8).at(0, 2.2, 0.5), FUR_WHITE, 0.08);
+    .paint(ellipsoid(0.8, 1, 0.8).at(0, 2.2, 0.5), TONE.cream, 0.14)
+    .fur({ amount: 0.028, width: 0.09, length: 0.6, from: THROAT, seed: 6, where: halfSpace([0, 1, 0], [0, 2.45, 0]), soft: 0.15 });
 }
 
-const TAIL: (readonly [number, number, number, number])[] = [
+export const TAIL: (readonly [number, number, number, number])[] = [
   [-0.35, 0.0, -0.85, 0.2], [-1.25, 0.12, -1.25, 0.34], [-1.95, 0.85, -1.4, 0.5], [-2.2, 1.8, -1.35, 0.52], [-2.04, 2.55, -1.27, 0.36], [-1.82, 3.05, -1.18, 0.18], [-1.62, 3.38, -1.1, 0.012],
 ];
 
+/** Wisps that stand out from the tail: where they begin and end (in joints from the root), and the angle about the tail. */
+const WISPS = [
+  [1.3, 2.3, 10], [2.0, 3.0, 100], [2.6, 3.7, 60], [2.9, 4.1, 195],
+] as const;
+
+/** A lock that follows the curve of the tail. */
+function wisp([from, to, degrees]: (typeof WISPS)[number]): Shape {
+  const turn = (degrees * Math.PI) / 180;
+  const on = (share: number, height: number): Vec3 => {
+    const t = from + (to - from) * share, joint = Math.min(TAIL.length - 2, Math.floor(t));
+    const [a, b] = [TAIL[joint], TAIL[joint + 1]].map(([x, y, z, r]) => new Vector4(x, y, z, r));
+    const { x, y, z, w: r } = a.clone().lerp(b, t - joint);
+    const along = new Vector3(b.x - a.x, b.y - a.y, b.z - a.z).normalize();
+    const right = new Vector3(0, 0, 1).cross(along).normalize(), front = right.clone().cross(along);
+    return new Vector3(x, y, z).addScaledVector(right, Math.cos(turn) * height * r).addScaledVector(front, Math.sin(turn) * height * r).toArray();
+  };
+  return tuft(on(0, 0.6), on(0.3, 0.86), on(0.65, 1.03), on(1, 1.18), 0.13);
+}
+
 function tail(): Shape {
-  return tube(TAIL, 6)
+  // Drawn out to a point like a wet brush
+  const brush: (typeof TAIL)[number][] = [...TAIL.slice(0, -2), [-1.83, 3.04, -1.18, 0.19], [-1.7, 3.3, -1.13, 0.09], [-1.64, 3.42, -1.1, 0.04]];
+  return blend(0.09, tube(brush, 6), ...WISPS.map(wisp))
     .skin(FUR)
-    .paint(sphere(0.95).at(-1.85, 3.1, -1.2).fur({ amount: 0.16, width: 0.12, length: 0.4, from: [-1.7, 3.6, -1.1], seed: 9 }), FUR_WHITE, 0.03)
-    .fur({ amount: 0.1, width: 0.16, length: 0.62, from: [-0.6, -1.2, -1.2], seed: 31 });
+    .paint(sphere(0.95).at(-1.85, 3.1, -1.2), TONE.cream, 0.22)
+    .fur({ amount: 0.05, width: 0.16, length: 0.62, from: [-0.6, -1.2, -1.2], seed: 31 });
 }
 
 /** Bones along the tail, for Furbo's plan. */
@@ -173,6 +207,6 @@ export function bodyParts(plan: BodyPlan): SculptPart[] {
       name: 'paws', shape: paws, cell: 0.034,
       bones: (['L', 'R'] as const).flatMap((s) => [`fore${s}`, `twist${s}`, `hand${s}`, ...digits(s, plan)]), sharpness: 5,
     },
-    { name: 'tail', shape: tail(), cell: 0.06, bones: TAIL_BONES.map((b) => b.name) },
+    { name: 'tail', shape: tail(), cell: 0.056, bones: TAIL_BONES.map((b) => b.name) },
   ];
 }

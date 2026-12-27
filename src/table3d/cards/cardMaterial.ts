@@ -10,13 +10,15 @@ import { FACE_COLS, FACE_ROWS } from './cardTextures';
 
 const glsl = (value: number) => value.toFixed(5);
 
-/** Per card: `aFace` its cell in the face texture (-1: shows the back on both sides), `aState` = bend, held, dim, glow. */
+/** Per card: `aFace` its cell in the face texture (-1: shows the back on both sides), `aState` = bend, held, dim, glow, `aMark` how much of the glow is copper. */
 const VERTEX_HEAD = /* glsl */ `
 attribute float part;
 attribute float aFace;
 attribute vec4 aState;
+attribute float aMark;
 varying vec2 vCard;
 varying vec4 vState;
+flat varying float vMark;
 flat varying float vPart;
 flat varying float vFace;
 `;
@@ -36,6 +38,7 @@ uniform sampler2D uFaces;
 uniform sampler2D uBack;
 varying vec2 vCard;
 varying vec4 vState;
+flat varying float vMark;
 flat varying float vPart;
 flat varying float vFace;
 
@@ -96,7 +99,7 @@ const SHADE = /* glsl */ `
   // A lit rim for cards that ask for attention
   float d = max(inset(vCard), 0.0);
   float rim = (vPart > 1.5 ? 1.0 : exp(-d / 0.022) + 0.1 * exp(-d / 0.12)) * vState.w;
-  outgoingLight = mix(outgoingLight, vec3(1.15, 0.74, 0.27), min(rim, 1.0) * 0.85);
+  outgoingLight = mix(outgoingLight, mix(vec3(1.15, 0.74, 0.27), vec3(1.0, 0.31, 0.12), vMark), min(rim, 1.0) * 0.85);
 `;
 
 export interface CardUniforms {
@@ -114,7 +117,7 @@ export function createCardMaterial(uniforms: CardUniforms): MeshStandardMaterial
       .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${BEND_NORMAL}`)
       .replace(
         '#include <begin_vertex>',
-        `#include <begin_vertex>\n${BEND}\n  vCard = uv;\n  vPart = part;\n  vFace = aFace;\n  vState = aState;`,
+        `#include <begin_vertex>\n${BEND}\n  vCard = uv;\n  vPart = part;\n  vFace = aFace;\n  vState = aState;\n  vMark = aMark;`,
       );
     const [before] = shader.fragmentShader.split('vec3 outgoingLight = totalDiffuse');
     const after = shader.fragmentShader.slice(shader.fragmentShader.indexOf('#include <opaque_fragment>'));

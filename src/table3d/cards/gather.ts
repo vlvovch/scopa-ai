@@ -355,6 +355,16 @@ export class Gather {
     return out;
   }
 
+  /** When the packet picks a card up; the first one is under the hand from the start. */
+  caughtAt(card: number): number {
+    return this.riders[card].caught;
+  }
+
+  /** Whether the cards are being drawn over the cloth, and not over others that stay. */
+  rubs(time: number): boolean {
+    return time >= this.start && time < this.leaves && this.hovers(this.going.value(time)) < 0.03;
+  }
+
   /** Until when a card is on its way. */
   endOf(card: number): number {
     return this.apart && card === this.order[0] ? this.laid : this.lands;

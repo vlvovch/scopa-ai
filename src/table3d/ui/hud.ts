@@ -4,6 +4,7 @@
 
 import type { ReactNode } from 'react';
 import type { Seat, Suit } from '../contract';
+import type { Company } from './turnText';
 
 export interface PileFacts {
   cards: number;
@@ -50,8 +51,10 @@ export interface TableHud {
   roundNumber: number;
   /** Briscola; still worth knowing when the card itself has been drawn. */
   trumpSuit?: Suit;
-  /** Whose turn it is, in words. */
-  status: ReactNode;
+  /** Who sits here: that decides how the overlay says whose turn it is (turnText.ts). */
+  company: Company;
+  /** Two bots that are being watched, and wait. */
+  paused?: boolean;
   /** Scopa: how far the chosen cards add up. */
   sum?: ReactNode;
   buttons: HudButton[];

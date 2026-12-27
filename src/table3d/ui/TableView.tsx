@@ -43,9 +43,9 @@ export function TableView({ snapshot, actions, opponent, settings, hud, covered,
             <Controls hud={hud} onLeave={() => table3d.choose('2d')} />
           </div>
           <PlaceLabels engine={engine} snapshot={snapshot} hud={hud} onPileClick={actions.onPileClick} />
-          <SpeechBubble engine={engine} corners={corners} />
+          <SpeechBubble engine={engine} corners={corners} always={settings.speechBubbles} />
           <HandNotes snapshot={snapshot} notes={hud.cardNotes} />
-          <TurnPanel hud={hud} />
+          <TurnPanel snapshot={snapshot} hud={hud} speed={settings.animationSpeed} />
           <CardList engine={engine} snapshot={snapshot} actions={actions} hud={hud} />
           {hud.celebrations?.map((celebration) => <Celebration key={celebration.kind} {...celebration} />)}
         </div>

@@ -47,20 +47,23 @@ describe('migrateStoredSettings', () => {
     expect(s.tableStyle).toBe('tablecloth');
     expect(s.tableCloth).toBe('place');
     expect(s.opponentVoice).toBe('speech');
+    expect(s.speechBubbles).toBe(false);
   });
 
-  it('keeps the chosen table view, quality, cloth and voices, and replaces values it does not know', () => {
-    const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon', opponentVoice: 'murmur' });
+  it('keeps the chosen table view, quality, cloth, voices and bubbles, and replaces values it does not know', () => {
+    const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon', opponentVoice: 'murmur', speechBubbles: true });
     expect(kept.tableView).toBe('3d');
     expect(kept.view3dQuality).toBe('low');
     expect(kept.tableCloth).toBe('lemon');
     expect(kept.opponentVoice).toBe('murmur');
+    expect(kept.speechBubbles).toBe(true);
     expect(migrateStoredSettings({ opponentVoice: 'off' }).opponentVoice).toBe('off');
-    const damaged = migrateStoredSettings({ tableView: 'vr', view3dQuality: 7, tableCloth: 'velvet', opponentVoice: true });
+    const damaged = migrateStoredSettings({ tableView: 'vr', view3dQuality: 7, tableCloth: 'velvet', opponentVoice: true, speechBubbles: 'yes' });
     expect(damaged.tableView).toBe('2d');
     expect(damaged.view3dQuality).toBe('auto');
     expect(damaged.tableCloth).toBe('place');
     expect(damaged.opponentVoice).toBe('speech');
+    expect(damaged.speechBubbles).toBe(false);
     expect(migrateStoredSettings({ tableCloth: null }).tableCloth).toBe('place');
   });
 });

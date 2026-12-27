@@ -34,8 +34,9 @@ trap 'rm -rf "$probe"' EXIT
 rsync -a "$docroot/manifest.json" "$probe/" && grep -q '"name": "Scopa AI"' "$probe/manifest.json" ||
   fail "$docroot is not the folder of the live Scopa site (no manifest.json of Scopa AI in it)"
 
-rsync -az --exclude='*.html' dist-3d/ "$docroot/3d/"
-rsync -az dist-3d/ "$docroot/3d/"
+# .claude: an empty folder that a tool leaves in public/, and the build copies
+rsync -az --exclude='.claude' --exclude='*.html' dist-3d/ "$docroot/3d/"
+rsync -az --exclude='.claude' dist-3d/ "$docroot/3d/"
 echo 'Uploaded.'
 
 for page in '' briscola; do

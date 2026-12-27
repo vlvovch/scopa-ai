@@ -14,11 +14,13 @@ import { tailRadius } from './tubes';
 /**
  * The loop from the tip on, around the middle of the packet: against the way
  * it goes, and towards the player's side of it; in halves of the packet's own
- * extent there, plus the thickness of the tail.
+ * extent there, plus the thickness of the tail. No longer than it has to be:
+ * the farther from the tip, the thicker is the tail that lies across the
+ * other cards, and hides them.
  */
-const LOOP: readonly (readonly [behind: number, side: number])[] = [[-0.62, 1.02], [0.1, 1.08], [0.86, 0.78], [1.06, 0.02], [0.92, -0.78]];
+const LOOP: readonly (readonly [behind: number, side: number])[] = [[-0.1, 1.08], [0.5, 1], [0.98, 0.5], [1.06, -0.1], [1, -0.8]];
 /** Distances from the tip of these places, for the tail's thickness there. */
-const ALONG = [0.05, 0.6, 1.3, 2.1, 2.9] as const;
+const ALONG = [0.05, 0.5, 1.1, 1.75, 2.5] as const;
 
 /**
  * It comes from his right (the player's left) and lies around the player's side

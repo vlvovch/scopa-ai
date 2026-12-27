@@ -146,7 +146,7 @@ export function SettingsModal({
   const [openrouterStatus, setOpenrouterStatus] = useState<ValidationStatus>('idle');
 
   // Some switches change the height of what is above them: the table's row is
-  // higher in 3D, and the voices get a hint while the sound is off. Scroll by
+  // higher in 3D, and what it says about the voices depends on the sound. Scroll by
   // as much, so that the switch stays under the finger.
   const viewRow = useRef<HTMLDivElement>(null);
   const soundRow = useRef<HTMLDivElement>(null);
@@ -553,6 +553,25 @@ export function SettingsModal({
                     </div>
                   </div>
                   {!settings.soundEnabled && <p className={styles.settingHint}>{t.table3d.voicesNeedSound}</p>}
+                  {/* Without spoken words there is a bubble anyway */}
+                  {settings.soundEnabled && settings.opponentVoice === 'speech' && (
+                    <>
+                      <div className={styles.toggleRow}>
+                        <span className={styles.toggleLabel}>{t.table3d.bubbles}</span>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={settings.speechBubbles}
+                          aria-label={t.table3d.bubbles}
+                          className={`${styles.toggle} ${settings.speechBubbles ? styles.on : ''}`}
+                          onClick={() => onUpdateSetting('speechBubbles', !settings.speechBubbles)}
+                        >
+                          <span className={styles.toggleKnob} />
+                        </button>
+                      </div>
+                      <p className={styles.settingHint}>{t.table3d.bubblesHint}</p>
+                    </>
+                  )}
                 </>
               )}
             </div>

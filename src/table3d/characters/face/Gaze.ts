@@ -27,7 +27,33 @@ const euler = new Euler(0, 0, 0, 'YXZ');
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
+/**
+ * What large eyes need besides, so that they neither squint nor stare. The
+ * figure sets it (Gaze.manner); without it nothing of this happens.
+ */
+export interface EyeManner {
+  /**
+   * Degrees by which each eye turns outwards. The iris of a ball that is
+   * aimed exactly at the player sits too close to the nose, for the lids open
+   * a little sideways: that reads as a squint. Real eyes have this angle too.
+   */
+  splay: number;
+  /** Size of the small jumps from one of the player's eyes to the other, 1 = like everybody's. */
+  darts: number;
+  /** Told to look at the player, it looks elsewhere for a moment after so many seconds. */
+  stray: number;
+}
+
 export type Glance = 'player' | 'cards' | 'table' | 'away' | 'up' | 'down';
+
+/** Shuts fast and opens ever more slowly, as lids do, but not so slowly that the eyes look tired. */
+export function softBlink(t: number): number {
+  if (t < 0.06) return t / 0.06;
+  if (t < 0.095) return 1;
+  return (1 - Math.min(1, (t - 0.095) / 0.18)) ** 2;
+}
+/** Seconds after which such a blink is over, however slow it was (`blinkPace`): the next one waits for that, or the eyes would stay half shut. */
+const BLINKED = 0.4;
 
 export class Gaze {
   /** Rotation of each eyeball in the head. */
@@ -42,6 +68,7 @@ export class Gaze {
   readonly target = new Vector3(0, 8.4, 17);
   /** The player's eyes: where the camera was last seen. */
   readonly player = new Vector3(0, 8.4, 17);
+  manner: EyeManner | null = null;
   private readonly wanted = new Vector3(0, 8.4, 17);
   private readonly told = new Vector3();
   private isTold = false;
@@ -49,6 +76,11 @@ export class Gaze {
   private nextGlance = 0.8;
   private nextBlink = 1.4;
   private blinkTime = Infinity;
+  /** With a manner: how long this blink takes, 1 = as usual. */
+  private blinkPace = 1;
+  /** With a manner: seconds until the look leaves the player, and until it is back. */
+  private strayIn = 2;
+  private strayFor = 0;
   private nextTremor = 0;
   private readonly tremor = new Vector3();
   private onPlayer = true;
@@ -100,6 +132,7 @@ export class Gaze {
    */
   update(dt: number, haste: number, cards: Vector3 | null, glance: Glance | null, from: Vector3): void {
     const r = this.random;
+    let strayed = false;
     this.nextGlance -= dt * haste;
     if (glance) {
       if (glance === 'cards' && !cards) glance = 'down';
@@ -112,8 +145,10 @@ export class Gaze {
       }
       this.onPlayer = glance === 'player';
     } else if (this.isTold) {
-      this.wanted.copy(this.told);
       this.onPlayer = true;
+      strayed = this.manner !== null && this.told.z > CAMERA_FROM && this.strays(dt, cards);
+      if (strayed) this.onPlayer = false;
+      else this.wanted.copy(this.told);
     } else if (this.nextGlance <= 0) {
       const roll = r();
       this.onPlayer = !this.onPlayer && roll < 0.6;
@@ -125,11 +160,15 @@ export class Gaze {
 
     this.lastGlance = glance;
 
-    if (this.wanted.distanceTo(this.target) > 4 && r() < 0.35 && this.blinkTime > 0.6) this.blinkTime = 0;
+    // A look far away often comes with a blink; less often for whoever does that every few seconds
+    if (this.wanted.distanceTo(this.target) > 4 && r() < (this.manner ? 0.2 : 0.35) && this.blinkTime > 0.6) this.blinkTime = 0;
     this.target.copy(this.wanted);
 
     // The head: late, soft, and not the whole way
-    local.subVectors(this.target, from);
+    local.copy(this.target);
+    // A stray look is over before the head could get there: it only starts to turn
+    if (strayed) local.lerp(this.told, 0.7);
+    local.sub(from);
     const flat = Math.hypot(local.x, local.z);
     const { headShare } = this.temper;
     // Not far to the side for something near, and down only a little: the
@@ -144,17 +183,36 @@ export class Gaze {
     if (this.nextTremor <= 0) {
       this.nextTremor = 0.35 + r() * 1.1;
       this.tremor.set((r() - 0.5) * 0.05, (r() - 0.5) * 0.035, 0);
+      if (this.manner && this.onPlayer) this.tremor.multiplyScalar(this.manner.darts);
     }
 
     this.nextBlink -= dt;
-    if (this.nextBlink <= 0) {
+    if (this.nextBlink <= 0 && !(this.manner && this.blinkTime < BLINKED)) {
       this.blinkTime = 0;
+      if (this.manner) this.blinkPace = 0.9 + r() * 0.5;
       // Now and then twice in a row
-      this.nextBlink = r() < 0.18 ? 0.28 : this.temper.blinkEvery * (0.5 + r());
+      this.nextBlink = r() < 0.18 ? (this.manner ? BLINKED : 0.28) : this.temper.blinkEvery * (0.5 + r());
     }
     this.blinkTime += dt;
     const t = this.blinkTime;
     this.blink = t < 0.07 ? t / 0.07 : t < 0.1 ? 1 : t < 0.25 ? 1 - (t - 0.1) / 0.15 : 0;
+    if (this.manner) this.blink = softBlink(t / this.blinkPace);
+  }
+
+  /** Nobody looks into another's eyes without a break. Whether it looks elsewhere just now. */
+  private strays(dt: number, cards: Vector3 | null): boolean {
+    const r = this.random;
+    if (this.strayFor > 0) {
+      this.strayFor -= dt;
+      if (this.strayFor <= 0) this.strayIn = this.manner!.stray * (0.6 + 0.8 * r());
+      return this.strayFor > 0;
+    }
+    this.strayIn -= dt;
+    if (this.strayIn > 0) return false;
+    this.strayFor = 0.35 + 0.45 * r();
+    const roll = r();
+    this.choose(roll < 0.4 && cards ? 'cards' : roll < 0.8 ? 'table' : 'up', cards ?? this.player);
+    return true;
   }
 
   /** Aims the eyeballs. `head` is the finished orientation of the head. */
@@ -162,6 +220,7 @@ export class Gaze {
     if (!this.eyeOffset) return;
     inverse.copy(head).invert();
     const { target } = this.eyes;
+    const splay = ((this.manner?.splay ?? 0) * Math.PI) / 180;
     for (let side = 0; side < 2; side++) {
       local.subVectors(this.target, headCentre).applyQuaternion(inverse);
       local.x -= side === 0 ? this.eyeOffset.x : -this.eyeOffset.x;
@@ -169,7 +228,7 @@ export class Gaze {
       local.z -= this.eyeOffset.z;
       // Very near targets would cross the eyes
       const flat = Math.max(1.6, Math.hypot(local.x, local.z));
-      target[side * 2] = clamp(Math.atan2(local.x, Math.max(1.6, local.z)), -EYE_YAW, EYE_YAW) + this.tremor.x;
+      target[side * 2] = clamp(Math.atan2(local.x, Math.max(1.6, local.z)), -EYE_YAW, EYE_YAW) + this.tremor.x + (side === 0 ? splay : -splay);
       target[side * 2 + 1] = clamp(Math.atan2(local.y, flat), -EYE_DOWN, EYE_UP) + this.tremor.y;
     }
     this.eyes.step(dt, haste);

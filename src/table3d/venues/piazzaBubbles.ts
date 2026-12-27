@@ -21,7 +21,7 @@ export function soapBubbles(count: number): Prop {
   for (let i = 0; i < count; i++) {
     const side = i % 2 ? 1 : -1;
     // behind the chair, clear of the head; the inner ones are what a phone shows
-    place.set([side * between(random, 2.7, i % 4 < 2 ? 4.2 : 8), between(random, -9, -6), random(), between(random, 0.13, 0.34)], i * 4);
+    place.set([side * between(random, 3.4, i % 4 < 2 ? 4.6 : 8), between(random, -9, -6), random(), between(random, 0.13, 0.34)], i * 4);
     trait.set([random(), between(random, 0.75, 1.25)], i * 2);
   }
   const geometry = new InstancedBufferGeometry();
@@ -41,7 +41,7 @@ export function soapBubbles(count: number): Prop {
       varying float vPhase, vShow;
       const float LOW = -2.4, RISE = 9.0;
       void main() {
-        float way = fract(place.z + time * 0.021 * trait.y);
+        float way = fract(place.z + time * 0.016 * trait.y);
         float phase = trait.x * 6.2832;
         vec3 at = vec3(place.x, LOW + RISE * way, place.y);
         at.x += 0.45 * sin(time * 0.33 + phase) + 0.2 * sin(time * 0.71 + phase * 2.0);

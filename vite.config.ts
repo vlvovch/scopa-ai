@@ -10,6 +10,7 @@ import { stripWebOnlyBlocks } from './scripts/build/webOnlyHtml'
 import { testVersionHtml } from './scripts/build/testVersionHtml'
 import { table3dFiles } from './scripts/build/table3dFiles'
 import { withGameHead } from './scripts/build/gamePageHead'
+import { precachedAssets } from './scripts/build/precache'
 
 /**
  * Vite plugin: after the build is written to disk, copy every file in
@@ -160,11 +161,8 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
       const swPath = path.join(outDir, 'sw.js')
       let sw = readFileSync(swPath, 'utf8')
       const assets = readdirSync(path.join(outDir, 'assets')).sort()
-      // The scripts of the 3D table (scriptName below), its stylesheet (named
-      // after TableView.tsx) and its opponents' voices are not worth
-      // everybody's install: sw.js caches them when the 3D table first asks for
-      // them, like any other file under /assets/.
-      const precached = assets.filter((f) => !f.startsWith('table3d-') && !/^TableView-.*\.css$/.test(f) && !f.endsWith('.voice'))
+      // Without what only the 3D table needs
+      const precached = precachedAssets(assets)
       for (const file of precached) {
         // An app that needed one of them to start would not start offline
         if (file.endsWith('.js') && /(from|import)\s*"\.\/table3d-/.test(readFileSync(path.join(outDir, 'assets', file), 'utf8'))) {

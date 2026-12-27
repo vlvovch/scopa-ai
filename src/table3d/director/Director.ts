@@ -12,27 +12,39 @@ import type { Venue } from '../venues/Venue';
 import type { Stage } from '../stage/Stage';
 import type { Effects } from '../effects/Effects';
 import type { Speaker, Speech } from '../speech/Speaker';
+import type { Attendance } from './Attendance';
 import { isLastMove } from './events';
 import { Fortune, leadOf, moodOf } from './Fortune';
 import { Grievance } from './Grievance';
 import { LINES, type Language, type LineCue } from './lines';
 import { Manners } from './manner';
+import { Musing } from './Musing';
+import { Patience, type Nudge } from './Patience';
 import { PERSONAS, type Persona } from './personas';
 import { openTable, Plot, type Beat } from './plot';
 import { Restraint } from './Restraint';
+import { Sayings } from './Sayings';
 import { speechSeconds } from './voice';
 
 export interface SpeechLine {
   text: string;
+  /** How long it is there: to be read, and as long as the voice needs. */
   sec: number;
+  /**
+   * The recording is playing, so nobody has to read it. Should it turn out
+   * later that it is not, the same line comes once more, unheard.
+   */
+  heard: boolean;
 }
 
 interface DirectorDeps {
   stage: Stage;
-  effects: Pick<Effects, 'scopa' | 'coinBurst' | 'confetti'>;
+  effects: Pick<Effects, 'scopa' | 'hearScopa' | 'coinBurst' | 'hearCoins' | 'confetti'>;
   say: (line: SpeechLine | null) => void;
   /** Left out, nothing is heard (the lab). */
   speaker?: Pick<Speaker, 'say' | 'stop'>;
+  /** Left out, the player always sits there and keeps still. */
+  player?: Pick<Attendance, 'hasStirred' | 'isMoving' | 'seesTable'>;
 }
 
 /** What the cards tell about themselves (cards/CardTable.ts). */
@@ -68,11 +80,42 @@ const MUSING = 0.5;
 /** Seconds the bubble stays after the last word: a little more than it takes the voice to begin. */
 const AFTERWORD = 0.5;
 
-/** Acts that always come with a line; the others are up to the persona. */
+/** Seconds of quiet, at least, between anything else that goes on and a remark about the player's slowness, or to itself. */
+const QUIET = 1.2;
+/** Whoever has just picked a card is choosing what it takes: at least so many seconds for that. */
+const CHOOSING = 7;
+/** While a dialog lies over the table it does not mutter, and looks again after so many seconds. */
+const ASIDE = 5;
+/** A mouse that never comes to rest holds that remark up for so many seconds at most. */
+const RESTLESS = 4;
+
+/** Acts that come with a line whenever there is one that is not worn; the others are up to the persona. */
 const ALWAYS_SPEAKS = new Set<Act>([
   'greet', 'scopa', 'oppScopa', 'setteBello', 'oppSetteBello', 'winRound', 'loseRound', 'tieRound', 'winMatch', 'loseMatch', 'poked',
   'robbedDespair',
 ]);
+
+/** Small talk about what happens all the time: not on the heels of another remark. */
+const SMALL_TALK = new Set<LineCue>(['capture', 'noCapture', 'oppCapture', 'nervous', 'relieved', 'gloat']);
+/** Seconds since the last word, at least, before any of that. */
+const LULL = 12;
+
+/**
+ * How long a line rests before it is said again, as a share of the usual time
+ * (Sayings.ts). The great moments are rare enough and always have their word.
+ */
+const REST: Partial<Record<LineCue, number>> = {
+  greet: 0, scopa: 0, oppScopa: 0, robbedDespair: 0, winRound: 0, loseRound: 0, tieRound: 0, winMatch: 0, loseMatch: 0,
+  // Once in every round, but few have more than one line for it
+  setteBello: 0.5, oppSetteBello: 0.5,
+  // Whoever pokes it wants an answer, though not the same one five times over
+  poked: 0.15,
+};
+
+/** What the player is told when patience has run out (Patience.ts). */
+const NUDGES: Record<Nudge, readonly LineCue[]> = {
+  first: ['impatient'], again: ['stillWaiting'], any: ['impatient', 'stillWaiting'], silent: [],
+};
 
 interface CameraMove {
   position: [number, number, number];
@@ -93,10 +136,11 @@ const CAMERA = {
 /** Where the player holds the cards, seen from across the table: short of the eyes behind them. */
 const PLAYER_HAND = new Vector3(0, 4.76, 5.4);
 
-const pickOther = <T,>(list: readonly T[], last: T | undefined): T => {
-  const rest = list.length > 1 ? list.filter((item) => item !== last) : list;
-  return rest[Math.floor(Math.random() * rest.length)];
-};
+const weightOf = (cue: LineCue) => (cue === 'thinking' ? MUSING : WEIGHT[cue === 'stillWaiting' ? 'impatient' : cue]);
+
+/** The player has picked a card, or put it back, or chosen what it is to take. */
+const hasChosen = ({ selection: a }: TableSnapshot, { selection: b }: TableSnapshot) =>
+  a.handCardId !== b.handCardId || a.chosenIds.length !== b.chosenIds.length;
 
 /** An act the last moves call for; `instead`: what else will do if it is worn out. */
 interface Bid {
@@ -114,7 +158,7 @@ export class Director {
   language: Language = 'en';
   /** Off: the mouth moves, but nothing is heard. */
   sound = true;
-  /** prefers-reduced-motion: the camera stays put, and nothing flies across the table. */
+  /** prefers-reduced-motion: the camera stays put, and nothing flies across the table. What would be heard of it is. */
   calm = false;
   /** Animation speed, 1 = normal; 0.5 = the player set 'fast' (durations halve). */
   duration = 1;
@@ -132,10 +176,10 @@ export class Director {
   /** When the bubble goes, and until when somebody is speaking, about what, and with which voice. */
   private speechEnds = 0;
   private speaking: { until: number; weight: number; speech: Speech | null } | null = null;
-  /** What was said last for each cue: no remark comes twice in a row. */
-  private readonly lastLines = new Map<LineCue, string>();
-  private waiting = 0;
-  private impatience = 0;
+  private lastWord = -Infinity;
+  private readonly sayings = new Sayings();
+  private readonly patience = new Patience();
+  private readonly musing = new Musing();
   private lookPhase = 0;
   private lookUntil = 0;
   private lastPoke = -10;
@@ -150,8 +194,6 @@ export class Director {
   private worry: string | null = null;
   /** The eyes were on something that moved until just now. */
   private followed = false;
-  /** Counts the times it began to think: remarks belong to one of them. */
-  private ponderTurn = 0;
   private readonly eyeTarget = new Vector3();
   private readonly tableSpot = new Vector3();
   private readonly handSpot = new Vector3();
@@ -164,6 +206,9 @@ export class Director {
     this.persona = PERSONAS[id];
     this.character = character;
     this.venue = venue;
+    const { patience, talkative } = this.persona;
+    this.patience.cast(patience, talkative > 0.5 ? 4 : 3);
+    this.musing.cast(talkative);
     this.dropCues();
     this.hush();
     // Someone else sits there now, with moods of their own
@@ -176,6 +221,10 @@ export class Director {
   // -- game -----------------------------------------------------------------
 
   observe(snapshot: TableSnapshot, events: TableEvent[]): void {
+    if (this.snapshot && hasChosen(this.snapshot, snapshot)) {
+      this.patience.stir();
+      if (snapshot.selection.handCardId) this.patience.hold(CHOOSING);
+    }
     this.snapshot = snapshot;
     const beats = this.plot.read(openTable(snapshot), events);
     if (events.some((event) => event.type === 'roundStart')) this.fortune.ease();
@@ -191,11 +240,11 @@ export class Director {
 
   /** What happened while nobody was looking is not performed: just how things stand now. */
   catchUp(snapshot: TableSnapshot): void {
+    if (snapshot.turn === 'cpu' && this.snapshot?.turn !== 'cpu') this.musing.turn();
     this.snapshot = snapshot;
     this.dropCues();
     this.plot.forget();
-    this.waiting = 0;
-    this.impatience = 0;
+    this.patience.restart();
     this.camera(CAMERA.rest);
     this.applyStandingState(snapshot);
   }
@@ -261,22 +310,19 @@ export class Director {
         this.after(0.1, () => this.perform('pickUpCards'));
         break;
       case 'turn':
-        this.waiting = 0;
-        this.impatience = 0;
-        if (event.seat === 'human') this.after(0.5, () => {
+        if (event.seat === 'cpu') {
+          this.musing.turn();
+          break;
+        }
+        this.patience.turn();
+        this.after(0.5, () => {
           if (this.worry) this.perform('nervous');
           else if (this.shows('yourTurn')) this.perform('yourTurn');
         });
         break;
       case 'thinking':
         this.lookUntil = 0;
-        if (event.seat !== 'cpu') break;
-        this.camera(event.on ? CAMERA.listen : CAMERA.rest);
-        // Language models can take a while: a remark now and then
-        if (event.on) {
-          const turn = ++this.ponderTurn;
-          this.after(3.5, () => this.ponderAloud(turn));
-        }
+        if (event.seat === 'cpu') this.camera(event.on ? CAMERA.listen : CAMERA.rest);
         break;
       case 'cardPlayed':
         // Laid down without taking anything: only the character's own is worth a shrug
@@ -294,14 +340,17 @@ export class Director {
         break;
       case 'setteBello':
         this.propose(event.seat === 'cpu' ? 'setteBello' : 'oppSetteBello', 0.35);
-        if (!this.calm) {
-          this.after(0.5, () => this.deps.effects.coinBurst(this.coinSpot.set(0, 0, event.seat === 'cpu' ? -0.8 : 0.6)));
-        }
+        this.after(0.5, () => {
+          this.coinSpot.set(0, 0, event.seat === 'cpu' ? -0.8 : 0.6);
+          if (this.calm) this.deps.effects.hearCoins(this.coinSpot);
+          else this.deps.effects.coinBurst(this.coinSpot);
+        });
         break;
       case 'scopa':
         // The broom comes after the cards, once the one that did it has been held up
         this.after(0.6, () => {
-          if (!this.calm) this.deps.effects.scopa(event.seat);
+          if (this.calm) this.deps.effects.hearScopa(event.seat);
+          else this.deps.effects.scopa(event.seat);
         });
         this.propose(event.seat === 'cpu' ? 'scopa' : 'oppScopa', 0.3);
         this.after(0.3, () => {
@@ -369,8 +418,8 @@ export class Director {
     this.perform('poked');
   }
 
-  /** `chance`: how likely it comes with a line, 0..1. */
-  private perform(reaction: Act, chance = this.chanceOfLine(reaction)): void {
+  /** `chance`: how likely it comes with a line, 0..1; `cues`: which, if it is not the act's own. */
+  private perform(reaction: Act, chance = this.chanceOfLine(reaction), cues: readonly LineCue[] = [reaction]): void {
     if (!this.character) return;
     const weight = WEIGHT[reaction];
     if (this.now < this.busyUntil && weight < this.busyWeight) return;
@@ -381,17 +430,11 @@ export class Director {
       this.camera(CAMERA.close);
       this.after(1.9, () => this.camera(CAMERA.rest));
     }
-    if (Math.random() < chance) this.speak(reaction);
+    if (Math.random() < chance) this.speak(...cues);
   }
 
   private chanceOfLine(act: Act): number {
     return ALWAYS_SPEAKS.has(act) ? 1 : this.persona.talkative * (WEIGHT[act] >= 4 ? 0.9 : 0.35);
-  }
-
-  private ponderAloud(turn: number): void {
-    if (turn !== this.ponderTurn || this.snapshot?.thinking !== 'cpu') return;
-    if (Math.random() < this.persona.talkative + 0.2) this.speak('thinking');
-    this.after(9 + Math.random() * 6, () => this.ponderAloud(turn));
   }
 
   /** Whether something is being said that a remark of this weight must not interrupt. */
@@ -401,28 +444,40 @@ export class Director {
     return speaking.speech?.lips.now() !== null;
   }
 
-  private speak(cue: LineCue): void {
+  /** A line for any of these cues, if it has one that is not worn. */
+  private speak(...cues: LineCue[]): void {
     const { character } = this;
-    const options = LINES[this.personaId]?.[this.language][cue];
-    if (!options?.length || !character) return;
-    const weight = cue === 'thinking' ? MUSING : WEIGHT[cue];
-    if (this.outweighed(weight)) return;
-    const text = pickOther(options, this.lastLines.get(cue));
-    this.lastLines.set(cue, text);
+    const [cue] = cues;
+    const book = LINES[this.personaId]?.[this.language];
+    if (!cue || !book || !character) return;
+    const weight = weightOf(cue);
+    if (this.outweighed(weight) || (SMALL_TALK.has(cue) && this.now < this.lastWord + LULL)) return;
+    const text = this.sayings.choose(cues.flatMap((one) => book[one] ?? []), this.now, REST[cue]);
+    if (text === null) return;
     const voice = this.persona.voice;
     const murmuring = voice ? speechSeconds(text, voice) : 1;
-    const murmured = () => {
+    // Long enough to be read
+    const reading = Math.max(1.7, 0.9 + text.length * 0.055);
+    // The recording is broken, or the browser has stopped the sound: the mouth goes on by itself
+    const unheard = () => {
+      if (this.speaking !== speaking) return;
+      speaking.speech = null;
+      speaking.until = this.now + murmuring;
       character.speak(murmuring);
-      if (this.speaking) this.speaking.speech = null;
+      this.show({ text, sec: reading, heard: false });
     };
-    const speech = (this.sound && this.deps.speaker?.say(text, murmured)) || null;
+    const speech = (this.sound && this.deps.speaker?.say(text, unheard)) || null;
     const talking = speech?.seconds ?? murmuring;
-    this.speaking = { until: this.now + talking, weight, speech };
-    // The bubble stays long enough to be read, and as long as the voice is heard
-    const sec = Math.max(1.7, 0.9 + text.length * 0.055, speech ? speech.seconds + AFTERWORD : 0);
-    this.speechEnds = this.now + sec;
-    this.deps.say({ text, sec });
+    const speaking = { until: this.now + talking, weight, speech };
+    this.speaking = speaking;
+    this.lastWord = speaking.until;
+    this.show({ text, sec: Math.max(reading, speech ? speech.seconds + AFTERWORD : 0), heard: speech !== null });
     character.speak(talking, speech?.lips);
+  }
+
+  private show(line: SpeechLine): void {
+    this.speechEnds = this.now + line.sec;
+    this.deps.say(line);
   }
 
   /** Not another word: someone else sits down, or nobody is there to listen any more. */
@@ -461,19 +516,38 @@ export class Director {
     }
     if (this.speechEnds && this.now >= this.speechEnds) this.endLine();
     this.watchTheClock(dt);
+    this.ponder(dt);
     this.look();
   }
 
-  /** The player takes their time: first a hint, then less and less often. */
+  /** The player takes their time: a remark, later another one, and in the end only looks and sighs. */
   private watchTheClock(dt: number): void {
     const s = this.snapshot;
-    if (!s || s.turn !== 'human' || !s.canAct || this.attention) return;
-    this.waiting += dt;
-    const limit = this.persona.patience * (1 + this.impatience * 1.6);
-    if (this.waiting < limit || this.impatience >= 4) return;
-    this.waiting = 0;
-    this.impatience += 1;
-    this.perform('impatient', this.impatience === 1 ? 1 : undefined);
+    if (!s || s.turn !== 'human' || !s.canAct) return;
+    const { patience, deps: { player } } = this;
+    // They are at it: something touched, a card in their fingers. Or they have just come back to the table
+    if (player?.hasStirred() || this.attention) patience.stir();
+    patience.pass(dt);
+    // First what is under way: a line, an act, a card
+    if (this.speechEnds || this.now < this.busyUntil || this.table?.action) patience.hold(QUIET);
+    if (patience.overdue < 0 || (player?.isMoving && patience.overdue < RESTLESS)) return;
+    // It would speak to somebody who is reading the settings, say
+    if (player && !player.seesTable()) return patience.stir();
+    this.perform('impatient', 1, NUDGES[patience.nudge()]);
+    this.character?.lookAt(this.eyeTarget.copy(this.deps.stage.camera.position));
+    this.lookUntil = this.now + 1.6;
+  }
+
+  /** It has been thinking for long: now and then a word to itself, and only into the silence. */
+  private ponder(dt: number): void {
+    if (this.snapshot?.thinking !== 'cpu') return;
+    const { musing, deps: { player } } = this;
+    musing.pass(dt);
+    if (this.speechEnds || this.now < this.busyUntil || this.table?.action) musing.hold(QUIET);
+    if (!musing.isDue) return;
+    if (player && !player.seesTable()) return musing.hold(ASIDE);
+    musing.done();
+    this.speak('thinking');
   }
 
   /** Where the character looks. Between cues it wanders: cards, table, player. */
@@ -521,6 +595,10 @@ export class Director {
       this.tableSpot.set((Math.random() - 0.5) * Math.min(5, s.table.length * 1.2), 0, -0.6 + Math.random() * 1.4);
       character.lookAt(this.tableSpot);
       this.lookUntil = this.now + 0.5 + Math.random() * 0.9;
+    } else if (this.patience.hasSpoken && s.turn === 'human' && roll < 0.6) {
+      // Well? Which one is it going to be?
+      character.lookAt(this.handSpot.copy(PLAYER_HAND).setX((Math.random() - 0.5) * 3));
+      this.lookUntil = this.now + 0.6 + Math.random() * 0.8;
     } else if (roll < 0.86 || s.turn === 'human') {
       character.lookAt(this.eyeTarget.copy(this.deps.stage.camera.position));
       this.lookUntil = this.now + 1.2 + Math.random() * 2;

@@ -48,8 +48,8 @@ const bufferCache: Map<string, AudioBuffer> = new Map();
 const loadingPromises: Map<string, Promise<AudioBuffer>> = new Map();
 
 /**
- * Get or create the global AudioContext. The voices at the 3D table use it
- * too (src/table3d/speech/Speaker.ts).
+ * Get or create the global AudioContext. The voices and the cards at the 3D
+ * table use it too (src/table3d/speech/Speaker.ts, src/table3d/sound/CardSounds.ts).
  */
 export function getAudioContext(): AudioContext {
   if (!audioContext) {
@@ -141,6 +141,17 @@ function startBuffer(
   source.start(0);
 }
 
+/**
+ * While the 3D table is on screen it makes the sounds of cards, coins and broom
+ * itself, when they touch something (src/table3d/sound/CardSounds.ts). A switch
+ * here and not a prop: `play` is among the dependencies of effects that run turn
+ * timers, so it must stay the same function when the view changes.
+ */
+let tableIsHeard = false;
+export function hearTable(itself: boolean): void {
+  tableIsHeard = itself;
+}
+
 // --- Hook Implementation ---
 
 export interface UseSoundOptions {
@@ -224,6 +235,7 @@ export function useSound(options: UseSoundOptions = {}): UseSoundReturn {
 
   const play = useCallback((type: SoundType) => {
     if (!enabled || !mountedRef.current) return;
+    if (tableIsHeard && type !== 'victory') return;
 
     const src = getRandomSound(type);
     const context = getAudioContext();

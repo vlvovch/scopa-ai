@@ -163,8 +163,10 @@ your-domain.com {
     # index.html when the build has one: the Scopa build writes
     # briscola/index.html, the app page with Briscola's title, description
     # and canonical address (see "Both games on one origin" below).
+    # Compressed here only: /ws and /api have nothing to gain from it.
     handle {
         root * /var/www/scopa-ai
+        encode zstd gzip
         file_server
         try_files {path} {path}/index.html /index.html
     }
@@ -241,10 +243,10 @@ loaded chunk and is reachable at `/briscola` (Scopa site) or `/scopa`
   before any `rsync`.
 - **Download cost:** the service worker precaches the other game's chunk
   at install, so the app-cache payload grows by roughly 100–180 KB raw
-  per build (see the size table in the switch report). The live Caddy
-  config serves assets **without** `Content-Encoding`, so precache and
-  first-visit costs are the raw sizes; adding `encode zstd gzip` to each
-  site block would cut the JS/CSS transfer to roughly a quarter.
+  per build (see the size table in the switch report). Since 2026-12-27
+  playscopa.net sends text files compressed (`encode zstd gzip`), which cuts
+  the JS/CSS transfer to a bit more than a quarter; playbriscola.com does not yet, so
+  its precache and first-visit costs are the raw sizes.
 
 ## The 3D test version at /3d
 
