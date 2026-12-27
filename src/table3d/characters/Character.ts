@@ -2,6 +2,7 @@
 // brass). The card table and the director only know this interface.
 
 import type { Object3D, Vector3 } from 'three';
+import type { Stack } from '../cards/CardTable';
 import type { Gather } from '../cards/gather';
 import type { Act, Mood, PersonaId, QualityLevel } from '../contract';
 
@@ -51,6 +52,8 @@ export interface CollectPlan {
   pace: number;
   /** Only put the hand on the first card, and leave it there until the next plan. */
   waits?: boolean;
+  /** The deck and the piles, for a hand that lies on the table all along. */
+  stacks?: readonly Stack[];
 }
 
 /** The mouth of a recorded voice, in time with what is heard. */

@@ -30,7 +30,11 @@ export const TIE_AT = 0.62;
 
 /** Distances of the bones from the leading end; the first lies just beyond it. */
 export const BODY_AT = Array.from({ length: 19 }, (_, i) => (i - 1) * 0.3);
-export const TAIL_AT = Array.from({ length: 27 }, (_, i) => (i - 1) * 0.12 + 0.0065 * Math.max(0, i - 1) ** 2);
+/** Long enough to go around the cards right before the player and still end out of sight, behind the table. */
+export const TAIL_AT = Array.from({ length: 45 }, (_, i) => {
+  const close = Math.min(i - 1, 25);
+  return close * 0.12 + 0.0065 * Math.max(0, close) ** 2 + (i - 1 - close) * 0.55;
+});
 /** Where the straight tubes hang while they are modelled (their leading end). */
 export const BODY_BIND: Vec3 = [0, 0, 0];
 export const TAIL_BIND: Vec3 = [12, 0, 0];

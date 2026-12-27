@@ -120,8 +120,9 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
   it('gives the opponent the very movement the cards make', () => {
     table.update(captured('cpu'));
     expect(collect).toHaveBeenCalledTimes(1);
-    const { gather, pace, waits } = collect.mock.calls[0][0];
+    const { gather, pace, waits, stacks } = collect.mock.calls[0][0];
     expect(pace).toBe(1);
+    expect(stacks).toEqual(table.getStacks());
     expect(waits).toBeUndefined();
     expect(gather.seat).toBe('cpu');
     expect(gather.order).toHaveLength(3);

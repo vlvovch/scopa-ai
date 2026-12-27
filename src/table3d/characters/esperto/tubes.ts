@@ -85,10 +85,10 @@ const BODY: Tube = {
 export const tailRadius = (d: number): number => 0.03 + 0.13 * Math.min(1, d / 0.7) ** 0.8 + 0.24 * ease(0.2, 4, d);
 
 const TAIL: Tube = {
-  rings: 130,
+  rings: 200,
   sides: 32,
   length: TAIL_AT[TAIL_AT.length - 2],
-  spread: (t) => t ** 1.35,
+  spread: (t) => t ** 1.6,
   section(d, out) {
     out.side = out.back = tailRadius(d) * (d < 0.03 ? d / 0.03 : 1);
     out.belly = out.side * 0.92;

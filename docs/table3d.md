@@ -141,6 +141,19 @@ may keep the page busy for long (aim: under 100 ms at a time).
 - **In the dark nothing is drawn.** While the picture is black (`fade` 0) `Stage`
   goes on with time and callbacks only. `warmUp()` draws the first picture, once
   everything is there.
+- **What shows only later is drawn along in that first picture** (`unveiled()` in
+  `stage/programs.ts`): coins, dust, broom, confetti, whatever is hidden or
+  outside the view. A linked program is only half of it. Buffers, textures with
+  their mipmaps, and what the driver makes of a program for this very target come
+  with the first drawing, and used to come all together in the frame in which the
+  coins jump up. When `auto` or the settings change the samples of the target in
+  the middle of a game, it is done once more, a few things with every picture, in
+  a single pixel under it (`Stage.tryOut`): all at once would be a hitch on the
+  very device that is slow already. So a new effect has to be in the scene when
+  the table is warmed, hidden, and not be added at its moment. Hidden lights stay
+  hidden: their number is part of every program. Shadows of hidden things cannot
+  stay behind: the lamp's shadow map is drawn anew with every picture, and what
+  is drawn only once (backdrop, environment) has scenes of its own.
 - **Shader programs are started ahead and side by side** (`stage/programs.ts`):
   the browser links them on threads of its own, and whoever draws too early
   waits, and the page with them. `prepare()` starts what an object needs,
@@ -157,6 +170,28 @@ may keep the page busy for long (aim: under 100 ms at a time).
   `pace.turn()` between its larger things. That is also where building ends when
   the engine has been put away meanwhile.
 - Shader errors are looked up in development only: asking for them waits.
+- The room of the voice (its echo is computed) is made with the scene
+  (`Speaker.furnish`), not with the first line. The audio context it needs is
+  there by then: `useSound` makes it to decode the sounds. It is not resumed here.
+
+### While something is going on
+
+The page must not add its own work to the frames of a capture, a sette bello or
+a scopa. What lies over the canvas is painted once and then only moved and
+faded, by the style sheet, so that the compositor does it alone
+(`ui/Celebration.module.css`: the spring is a `linear()` curve, the stroke is
+uncovered by two transforms instead of drawn). No framer-motion there: it sets
+`x`, `y`, `scale` and `pathLength` from a script in every frame. A banner is
+taken away at the end of its animation, or by the clock where that is not told
+(hidden tab, animations switched off). And whoever follows `onLabels` gets the
+size of the canvas with it: asking the page for a size in that callback makes it
+lay itself out again, in every frame in which the camera moves. (The speech
+bubble still asks for its own size, while there is one.)
+
+A picture letter that is in no other text is dear as well: the browser looks
+through its fonts for it, and the broom in the pile's label took longer than all
+else in the frame of the first scopa. So `PlaceLabels` has one laid out from the
+start, out of sight.
 
 ### Made on the start screen
 
@@ -505,9 +540,17 @@ opponent: `lay` (most of the time), `slide`, `toss`, `snap` and `show`, by what
 the card does, the mood and the character; it sees only what both players see.
 `rig/playPath.ts` is the card's way in each manner, `rig/CardPlay.ts` puts the
 hand (or Esperto's tail) on it, `rig/stoop.ts` leans the body over so that the
-arm reaches. A card leaves a hand sideways, in its own plane: straight up, the
-arm would come before the face (`rig/playing.test.ts` measures that on whole
-figures). `slide` needs a free way over the cloth (`cards/slideWay.ts`) and
+arm reaches. Esperto's tail lies on the table and bends round its edge by its
+own thickness (`overTable` in `esperto/Tail.ts`), and it is long enough to go
+around cards in the row nearest to the player with its end still hidden
+(`TAIL_AT`); `esperto/Tail.test.ts` measures both for the near row of every
+grid. While it draws cards along it rises over the deck and the piles
+(`CollectPlan.stacks`; the cards' way does not depend on it), and it always lies
+around the player's side of them (`TURNS` in `TailSweep.ts`), or it would lie
+across itself. From one hold to the next (hat, glasses, card) it catches up in
+about 0.2 s (`Tail.pin`). A card leaves a hand sideways, in its own plane:
+straight up, the arm would come before the face (`rig/playing.test.ts` measures
+that on whole figures). `slide` needs a free way over the cloth (`cards/slideWay.ts`) and
 otherwise becomes `lay`. `slide` and `show` take longer, so the games must ask for
 `turnMs('move')` when that step begins, not before. In the lab:
 `lab3d.html?lab=cards&scene=cpu&who=furbo&manner=toss&seed=0.4`.

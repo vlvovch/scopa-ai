@@ -11,7 +11,10 @@
 // It comes up from behind the table edge at his right. The first component
 // of all vectors points out, to that side.
 
-import { Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Vector3 } from 'three';
+import type { Stack } from '../../cards/CardTable';
+import { CARD_H, CARD_W, CHARACTER } from '../../space';
+import { smooth } from '../rig/CardPlay';
 import type { FingerPoseName } from '../rig/hand';
 import type { HandPose } from '../rig/pose';
 import type { RigSkeleton } from '../rig/skeleton';
@@ -37,6 +40,11 @@ const EDGE = new Vector3(-2.2, 0.0, 0.42);
 const FORWARD = new Vector3(0, 0, 1);
 const BELOW = new Vector3(-2.35, -1.5, 0.1);
 const FAR_BELOW = new Vector3(-2.2, -7, 0);
+const NONE = new Vector3();
+/** Room for the cards that lie under it. */
+const AIR = 0.03;
+/** From so far away it begins to rise over a stack of cards. */
+const CLIMB = 0.6;
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -61,12 +69,23 @@ export class Tail {
   /** Where pin() wants the end, from the tip on. */
   readonly pinned = ARC.map(() => new Vector3());
   private weight = 0;
+  /** What holds the end, and how far it still is from there after a change of hands. */
+  private holder: unknown = null;
+  private readonly lag = ARC.map(() => new SpringVector());
+  private readonly held = ARC.map(() => new Vector3());
   private started = false;
+  /** What roomOf() says of the stacks in its way, and how much it minds them, 0..1. */
+  stacks: readonly Box3[] = [];
+  private minds = 0;
 
   constructor(skeleton: RigSkeleton) {
-    this.spine = new SnakeSpine(skeleton, 'tail', TAIL_AT, ARC_POINTS + 4, new Vector3(0, 0, 1));
+    this.spine = new SnakeSpine(skeleton, 'tail', TAIL_AT, ARC_POINTS + 4, new Vector3(0, 0, 1), (p, d) => {
+      overTable(p, d);
+      this.overStacks(p, d);
+    });
     const { place, points, curls, bend, elbow: middle, edge } = this;
     [place.frequency, place.damping] = [1.75, 0.8];
+    for (const lag of this.lag) [lag.frequency, lag.damping] = [3.4, 1];
     [points.frequency, points.damping] = [2, 0.8];
     [curls.frequency, curls.damping] = [2, 0.9];
     [bend.frequency, bend.damping] = [2.4, 0.6];
@@ -103,10 +122,41 @@ export class Tail {
     this.bend.step(step, dt, haste);
   }
 
-  /** Puts the end into `pinned`, by `weight`; without it the springs take over again. */
-  pin(weight: number, dt: number): void {
+  /** The next hold is another one, even if the same holder has it. */
+  changeHands(): void {
+    this.holder = null;
+  }
+
+  /** Puts the end into `pinned`, by `weight`, for this holder; without one the springs take over again. */
+  pin(weight: number, dt: number, holder: unknown = null): void {
+    const { pinned, lag, held } = this;
+    // From one straight to the next (the hat, then a card) it goes quickly, but not in no time
+    const changes = holder !== null && holder !== this.holder;
+    const firm = changes ? smooth(this.weight / 0.3) : 0;
+    this.holder = holder;
+    for (let i = 0; i < ARC_POINTS; i++) {
+      if (changes) lag[i].settle(step.subVectors(held[i], pinned[i]).multiplyScalar(firm));
+      lag[i].step(NONE, dt);
+      held[i].addVectors(pinned[i], lag[i].value);
+    }
     // Letting go is soft: the end slips out of its hold
     this.weight = Math.max(weight, this.weight * Math.exp(-9 * dt));
+  }
+
+  /** While it draws cards along it goes over the stacks (`amount` 0..1), not through them. */
+  mind(amount: number, dt: number): void {
+    // Up in time, and down only when it is on its way back
+    this.minds += (amount - this.minds) * (1 - Math.exp((amount > this.minds ? -14 : -4) * dt));
+  }
+
+  private overStacks(p: Vector3, d: number): void {
+    const { stacks, minds } = this;
+    if (minds < 0.01) return;
+    const thick = tailRadius(d) + AIR;
+    for (const { min, max } of stacks) {
+      const away = Math.hypot(Math.max(0, min.x - p.x, p.x - max.x), Math.max(0, min.z - p.z, p.z - max.z)) - thick;
+      if (away < CLIMB) p.y = Math.max(p.y, thick + max.y * minds * smooth(1 - away / CLIMB));
+    }
   }
 
   /** The end's own places for a spot, a direction and a curl. */
@@ -130,11 +180,11 @@ export class Tail {
    * tip off the table, `wave` (radians) swings the end sideways.
    */
   solve(dt: number, haste: number, shake: Vector3, tap: number, wave: number): void {
-    const { arc, pinned, weight, spine: { nodes } } = this;
+    const { arc, held, weight, spine: { nodes } } = this;
     if (weight > 0.01) {
       // The springs stay where the end is held, to carry on from there
-      this.place.value.lerp(pinned[PAD], weight);
-      this.points.value.lerp(step.subVectors(pinned[PAD], pinned[ARC_POINTS - 1]).normalize(), weight);
+      this.place.value.lerp(held[PAD], weight);
+      this.points.value.lerp(step.subVectors(held[PAD], held[ARC_POINTS - 1]).normalize(), weight);
     }
     this.shape(this.place.value, this.points.value, this.curls.value, this.bend.value.x);
     for (let i = 0; i < ARC_POINTS; i++) {
@@ -145,9 +195,8 @@ export class Tail {
         step.subVectors(p, arc[ARC_POINTS - 1]).applyQuaternion(turn.setFromAxisAngle(FORWARD, wave * loose));
         p.copy(arc[ARC_POINTS - 1]).add(step);
       }
-      p.lerp(pinned[i], weight);
-      if (weight < 0.5) rest(p, ARC[i]);
-      nodes[i].copy(p);
+      rest(p, ARC[i]);
+      nodes[i].copy(p.lerp(held[i], weight));
     }
 
     // The arch between the end and the table edge
@@ -175,7 +224,32 @@ export class Tail {
   }
 }
 
-/** Lies on the table instead of in it. */
+/** The room a stack of cards takes up, in the space of this seat. */
+export function roomOf({ top, scale, across }: Stack, seat: Vector3): Box3 {
+  const w = (CARD_W / 2) * scale, h = (CARD_H / 2) * scale;
+  const reach = across ? new Vector3(h, 0, w) : new Vector3(w, 0, h);
+  const middle = top.clone().sub(seat);
+  return new Box3(middle.clone().sub(reach), middle.add(reach));
+}
+
+/** The end lies on the table instead of in it. */
 function rest(p: Vector3, d: number): void {
   if (p.z > 0.6) p.y = Math.max(p.y, tailRadius(d) + 0.012);
+}
+
+/** All of it lies on the table and bends round its edge, by its own thickness, instead of going through. */
+function overTable(p: Vector3, d: number): void {
+  const thick = tailRadius(d) + AIR;
+  // From the nearest place on the table
+  const up = Math.max(0, p.y), back = Math.min(0, p.z - CHARACTER.tableEdgeZ);
+  const away = Math.hypot(up, back);
+  // It touches down softly: no kink where it begins to lie
+  const soft = thick / 2;
+  if (away >= thick + soft) return;
+  const held = away <= thick - soft ? thick : thick + (away - thick + soft) ** 2 / (4 * soft);
+  if (away < 1e-3) p.y = held;
+  else {
+    p.y = p.y < 0 ? p.y : (up * held) / away;
+    p.z += back * (held / away - 1);
+  }
 }

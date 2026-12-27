@@ -906,7 +906,7 @@ export class CardTable implements InputTarget {
       seed: Math.random(),
       show: marked ? this.highPose(seat, lay[first]) : null,
     });
-    if (seat === 'cpu' && !this.still) this.opponent?.collect({ gather, pace: speed });
+    if (seat === 'cpu' && !this.still) this.opponent?.collect({ gather, pace: speed, stacks: this.getStacks() });
     this.untilReach = Infinity;
 
     const { order } = gather;
@@ -998,6 +998,7 @@ export class CardTable implements InputTarget {
       }),
       pace: this.speed,
       waits: true,
+      stacks: this.getStacks(),
     });
   }
 

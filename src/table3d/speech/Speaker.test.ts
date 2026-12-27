@@ -128,6 +128,30 @@ describe('Speaker', () => {
     murmured.mockReset();
   });
 
+  it('has the room made before the first line, but none for somebody who is not heard', () => {
+    speaker.cast({ ...furbo, voice: 'off' });
+    speaker.furnish();
+    expect(ctx.createConvolver).not.toHaveBeenCalled();
+    speaker.cast({ ...furbo, voice: 'murmur' });
+    speaker.furnish();
+    expect(ctx.createConvolver).toHaveBeenCalledOnce();
+    speaker.say(LINE, murmured);
+    expect(ctx.createConvolver).toHaveBeenCalledOnce();
+  });
+
+  it('does not compute the same room again after a pause', () => {
+    const buffers = vi.spyOn(ctx, 'createBuffer');
+    speaker.cast({ ...furbo, venue: 'studio', voice: 'murmur' });
+    speaker.furnish();
+    const [echo] = buffers.mock.results;
+    speaker.stop();
+    buffers.mockClear();
+    speaker.furnish();
+    expect(ctx.createConvolver).toHaveBeenCalledTimes(2);
+    expect(buffers).not.toHaveBeenCalled();
+    expect(echo.type).toBe('return');
+  });
+
   it('says a line, and tells the mouth what is heard of it at the moment', async () => {
     ctx.baseLatency = 0.02;
     ctx.outputLatency = 0.1;

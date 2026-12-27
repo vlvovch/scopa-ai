@@ -8,6 +8,37 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
+  will-change: transform, opacity;
+  animation: enter 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+/* A spring (stiffness 300, damping 17), read every 20 ms */
+@supports (animation-timing-function: linear(0, 1)) {
+  .banner {
+    animation: enter 0.7s linear(
+      0, 0.053, 0.186, 0.363, 0.553, 0.733, 0.889, 1.01, 1.096, 1.147, 1.169, 1.167, 1.149, 1.121,
+      1.089, 1.058, 1.029, 1.006, 0.989, 0.978, 0.972, 0.971, 0.973, 0.977, 0.983, 0.988, 0.993,
+      0.997, 1.001, 1.003, 1.004, 1.005, 1.005, 1.004, 1.003, 1
+    ) backwards;
+  }
+}
+
+.banner.leaving {
+  animation: leave 0.28s ease-in-out forwards;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.7);
+  }
+}
+
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
 }
 
 .word {
@@ -24,15 +55,44 @@
   color: #fff0c4;
 }
 
+/* Uncovered from the left: the frame comes in while what is in it stays where it is */
 .stroke {
+  --room: 10px;
+  box-sizing: content-box;
   width: min(19em, 62vw);
   height: 14px;
-  margin-top: 4px;
+  /* For the shadow; below, the next line stands in it */
+  padding: 4px var(--room) var(--room);
+  margin-bottom: calc(-1 * var(--room));
+  overflow: hidden;
+  will-change: transform;
+  animation: uncover 0.45s ease-out 0.12s backwards;
+}
+
+.stroke svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   fill: none;
   stroke: #e6bf6c;
   stroke-width: 4;
   stroke-linecap: round;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6));
+  will-change: transform;
+  animation: stay 0.45s ease-out 0.12s backwards;
+}
+
+@keyframes uncover {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes stay {
+  from {
+    transform: translateX(calc(100% + 2 * var(--room)));
+  }
 }
 
 .who {

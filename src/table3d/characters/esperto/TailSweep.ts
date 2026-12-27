@@ -20,6 +20,13 @@ const LOOP: readonly (readonly [behind: number, side: number])[] = [[-0.62, 1.02
 /** Distances from the tip of these places, for the tail's thickness there. */
 const ALONG = [0.05, 0.6, 1.3, 2.1, 2.9] as const;
 
+/**
+ * It comes from his right (the player's left) and lies around the player's side
+ * of the packet: so it can go straight away from the player or to the right.
+ * Turned any further, as angles in the plane of the table, it would lie across itself.
+ */
+const TURNS = { least: -1.9, most: 0.35 } as const;
+
 /** It does not wait for ever for what is to come. */
 const PATIENCE = 2;
 
@@ -77,7 +84,7 @@ export class TailSweep {
     gather.hand(time, now);
     gather.hand(Math.max(time, gather.start) + 0.06, next);
     across.subVectors(next.card.position, now.card.position).setY(0);
-    if (across.lengthSq() > 1e-4) heading.lerp(across.normalize(), Math.min(1, dt * 14)).normalize();
+    if (across.lengthSq() > 1e-4) heading.lerp(embracing(across), Math.min(1, dt * 14)).normalize();
     this.at.copy(next.card.position).sub(this.seat);
     this.weight = this.there || gather.start <= 0 ? 1 : smooth(time / gather.start);
     this.hooked = 1 - now.press;
@@ -101,6 +108,15 @@ export class TailSweep {
       out[i].y = thick + 0.01 + clasp * Math.max(0, b) * Math.max(0, card.position.y - 0.1);
     }
   }
+}
+
+/** The nearest direction to this one in which the tail can lie around the packet; of length 1. */
+function embracing(way: Vector3): Vector3 {
+  const { least, most } = TURNS;
+  const angle = Math.atan2(way.z, way.x);
+  const behind = (least + most) / 2 + Math.PI;
+  const held = angle > behind ? least : Math.min(most, Math.max(least, angle));
+  return way.set(Math.cos(held), 0, Math.sin(held));
 }
 
 /** How far a card reaches from its middle in a horizontal direction. */

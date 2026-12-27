@@ -36,7 +36,7 @@ import { MOODS, PONDER, RESTING, TAIL, TRICKS } from './moves';
 import { BODY_AT, BONES, COIL_BONES, coilPoint, EYE, GLASSES, HAT, HEAD, HEAD_SIZE, JOINT, TIE_AT } from './plan';
 import { skinMaterial } from './scales';
 import { SnakeSpine } from './SnakeSpine';
-import { ARC_POINTS, Tail } from './Tail';
+import { ARC_POINTS, roomOf, Tail } from './Tail';
 import { TailSweep } from './TailSweep';
 import { ease, headScales, snakeTubes } from './tubes';
 import { lenses, STAND, wearParts } from './wear';
@@ -233,6 +233,7 @@ export class Snake implements Character {
     const justLeft = this.clock - this.countChangedAt < 0.05 && this.countBefore > this.count;
     const count = Math.max(1, plan.slot + 1, justLeft ? this.countBefore : this.count);
     this.sweep.cancel();
+    this.tail.changeHands();
     this.play.start(plan, this.toSeat(plan.target, v1), v2.set(-0.85, 1.95, 2.0), count, SHOULDER);
     // He tastes the moment, once the card is out and the tail no longer under his chin
     if (plan.manner === 'show') this.nextTaste = plan.sec * 0.33 * this.speed;
@@ -241,6 +242,7 @@ export class Snake implements Character {
   collect(plan: CollectPlan): void {
     if (this.play.active) this.play.cancel();
     this.sweep.begin(plan);
+    this.tail.stacks = (plan.stacks ?? []).map((stack) => roomOf(stack, this.object.position));
   }
 
   speak(sec: number, lips?: Lips): void {
@@ -494,21 +496,23 @@ export class Snake implements Character {
     }
     this.grip = wants ? Math.min(1, this.grip + dt * 3.2 * this.haste) : 0;
     const { weight } = play.state;
+    // Hooked over a card it goes where the card goes
+    tail.mind(sweep.active ? 1 - sweep.hooked : 0, dt);
     if (sweep.active) {
       sweep.loop(tail.pinned);
       if (sweep.hooked > 0) this.holdUp(sweep.card, sweep.hooked);
-      tail.pin(sweep.weight, dt);
+      tail.pin(sweep.weight, dt, sweep);
     } else if (play.active && play.state.gone) {
       // Off the card, or carried on by the throw: the tip farther than what is behind it
       for (let i = 0; i < ARC_POINTS; i++) tail.pinned[i].addScaledVector(play.state.drift, dt * (1 - 0.15 * i));
-      tail.pin(weight, dt);
+      tail.pin(weight, dt, play);
     } else if (play.active && weight > 0) {
       this.holdCard();
-      tail.pin(weight, dt);
+      tail.pin(weight, dt, play);
     } else if (wants) {
       if (wants === TAIL.hat) this.hold(this.skeleton.get('hat'), HAT.brim, ON_BRIM);
       else this.hold(this.skeleton.get('glasses'), GLASSES.at, ON_BRIDGE);
-      tail.pin(ease(0.1, 1, this.grip), dt);
+      tail.pin(ease(0.1, 1, this.grip), dt, wants);
     } else {
       tail.pin(0, dt);
     }

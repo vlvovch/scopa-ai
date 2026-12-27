@@ -133,6 +133,12 @@ export class Speaker {
     return this.loading;
   }
 
+  /** Makes the room before the first line, which may come together with a burst of coins. */
+  furnish(): void {
+    const ctx = this.casting && this.casting.voice !== 'off' ? audio() : null;
+    if (ctx) this.room ??= new Room(ctx, this.casting!.venue);
+  }
+
   private async load(persona: PersonaId, language: Language): Promise<void> {
     const url = packUrl(persona, language);
     if (!url) return;

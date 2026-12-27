@@ -54,6 +54,8 @@ export interface TableLabels {
   deck: Point | null;
   pileHuman: Point | null;
   pileCpu: Point | null;
+  /** Of the canvas they are in, so that nobody has to ask the page for it in every frame. */
+  size: { width: number; height: number };
 }
 
 type Listener<T> = (value: T) => void;
@@ -387,6 +389,7 @@ export class TableEngine {
     let timer = 0;
     await Promise.race([this.speaker.ready, new Promise<void>((resolve) => (timer = window.setTimeout(resolve, VOICE_MS)))]);
     window.clearTimeout(timer);
+    if (!this.disposed) this.speaker.furnish();
   }
 
   /** Another cloth or other cards for the next match, chosen while nobody looked. */
@@ -582,17 +585,18 @@ export class TableEngine {
     if (!this.cards || !this.live) return;
     const points = this.cards.getLabelPoints();
     const head = this.character ? this.character.headAnchor.getWorldPosition(this.scratch) : null;
-    const next: TableLabels = {
+    const next = {
       head: head && this.stage.toScreen(head),
       deck: points.deck && this.stage.toScreen(points.deck),
       pileHuman: points.pileHuman && this.stage.toScreen(points.pileHuman),
       pileCpu: points.pileCpu && this.stage.toScreen(points.pileCpu),
     };
     // Whole pixels: the camera's slight sway must not restyle the page every frame
-    const key = Object.values(next).map((p: Point | null) => (p ? `${Math.round(p.x)},${Math.round(p.y)}` : '-')).join(' ');
+    const size = this.stage.size;
+    const key = Object.values(next).map((p: Point | null) => (p ? `${Math.round(p.x)},${Math.round(p.y)}` : '-')).join(' ') + ` ${size.width},${size.height}`;
     if (key === this.lastLabels) return;
     this.lastLabels = key;
-    this.labels.emit(next);
+    this.labels.emit({ ...next, size });
   }
 
   // -- pointer ------------------------------------------------------------------

@@ -48,13 +48,16 @@ export class Picture {
     }));
   }
 
-  configure({ samples, bloom }: PictureSpec): void {
-    if (samples !== this.light.samples) {
+  /** Whether the scene is now drawn into a target of another kind. */
+  configure({ samples, bloom }: PictureSpec): boolean {
+    const changed = samples !== this.light.samples;
+    if (changed) {
       this.light.samples = samples;
       // Made again with the next picture
       this.light.dispose();
     }
     this.bloom = bloom;
+    return changed;
   }
 
   /** `drawn`: pixels of the scene; `shown`: those of the canvas. */
@@ -80,6 +83,18 @@ export class Picture {
     renderer.setRenderTarget(this.light);
     renderer.render(this.scene, this.camera);
     this.finish(time, this.glowing > 0, this.enlarges);
+  }
+
+  /** Draws the scene into a single pixel, for what the first drawing of a thing brings about. The next picture covers it. */
+  touch(): void {
+    const { renderer, light } = this;
+    const { width, height } = light;
+    light.scissor.set(0, 0, 1, 1);
+    light.scissorTest = true;
+    renderer.setRenderTarget(light);
+    renderer.render(this.scene, this.camera);
+    light.scissor.set(0, 0, width, height);
+    light.scissorTest = false;
   }
 
   /** Goes through all passes there may be, for their programs (programs.ts); nothing is to be seen of it. */

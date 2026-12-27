@@ -2,22 +2,27 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { DenariIcon, SetteBelloIndicator, StarIcon } from '../../components/Table/PileIcons';
 import { useT } from '../../i18n/LanguageContext';
 import { SEATS, type Seat, type TableSnapshot } from '../contract';
-import type { Point, TableEngine } from '../TableEngine';
+import type { Point, TableEngine, TableLabels } from '../TableEngine';
 import type { PileFacts, TableHud } from './hud';
 import styles from './PlaceLabels.module.css';
 
-const MARGIN = 8;
+const BROOM = '🧹';
 
-/** Centres a label on its place, but keeps it inside the window. */
-function place(label: HTMLElement | null, point: Point | null) {
+/** From the window's edge. */
+const MARGIN = '8px';
+
+/**
+ * Centres a label on its place, but keeps it inside the window. Its own size
+ * (the 100%) is left to the style: asking for it would lay out the page again
+ * for every label, in every frame in which the camera moves.
+ */
+function place(label: HTMLElement | null, point: Point | null, { width, height }: TableLabels['size']) {
   if (!label) return;
   label.style.visibility = point ? 'visible' : 'hidden';
   if (!point) return;
-  const half = label.offsetWidth / 2 + MARGIN;
-  const width = label.parentElement!.clientWidth;
-  const bottom = label.parentElement!.clientHeight - label.offsetHeight / 2 - MARGIN;
-  const x = Math.min(width - half, Math.max(half, point.x));
-  label.style.transform = `translate(${Math.round(x)}px, ${Math.round(Math.min(bottom, point.y))}px) translate(-50%, -50%)`;
+  const x = `min(${width}px - 100% - ${MARGIN}, max(${MARGIN}, ${Math.round(point.x)}px - 50%))`;
+  const y = `min(${height}px - 100% - ${MARGIN}, ${Math.round(point.y)}px - 50%)`;
+  label.style.transform = `translate(${x}, ${y})`;
 }
 
 /** The same words and symbols as under the piles of the 2D table. */
@@ -35,7 +40,7 @@ function Facts({ facts }: { facts: PileFacts }) {
         )}
         {!!facts.scopas && (
           <span title={t.table.scopaCount(facts.scopas)} className={styles.fact}>
-            🧹
+            {BROOM}
             <span>{facts.scopas}</span>
           </span>
         )}
@@ -69,9 +74,9 @@ export function PlaceLabels({ engine, snapshot, hud, onPileClick }: {
 
   useEffect(
     () => engine.onLabels((labels) => {
-      place(deck.current, labels.deck);
-      place(human.current, labels.pileHuman);
-      place(cpu.current, labels.pileCpu);
+      place(deck.current, labels.deck, labels.size);
+      place(human.current, labels.pileHuman, labels.size);
+      place(cpu.current, labels.pileCpu, labels.size);
     }),
     [engine],
   );
@@ -104,6 +109,8 @@ export function PlaceLabels({ engine, snapshot, hud, onPileClick }: {
           </div>
         );
       })}
+      {/* Never placed, so never seen. The first broom keeps the browser looking for its picture, and must not do so in the frame of a scopa */}
+      {SEATS.some((seat) => hud.seats[seat].pile?.scopas !== undefined) && <div className={styles.label} aria-hidden="true">{BROOM}</div>}
     </>
   );
 }

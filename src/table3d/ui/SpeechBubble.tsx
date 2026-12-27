@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { AnimatePresence, motion } from 'framer-motion';
 import { viewFor, project } from '../cards/layout';
 import { CHARACTER, OPPONENT_SEAT } from '../space';
-import type { Point, TableEngine } from '../TableEngine';
+import type { TableEngine, TableLabels } from '../TableEngine';
 import { bubbleHang, bubblePlace, type BubbleSide } from './bubblePlace';
 import styles from './SpeechBubble.module.css';
 
@@ -34,12 +34,12 @@ export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners
   useEffect(() => {
     let timer = 0;
     let id = 0;
-    let head: Point | null = null;
+    let labels: TableLabels | null = null;
     let side: BubbleSide = 'right';
     follow.current = (begins) => {
       const element = anchor.current;
-      if (!element || !head) return;
-      const { clientWidth: width, clientHeight: height } = element.parentElement!;
+      if (!element || !labels?.head) return;
+      const { head, size: { width, height } } = labels;
       const place = bubblePlace(head, headRadius(width, height), width, height, begins ? null : side);
       if (place.side !== side && !begins) setTurns((n) => n + 1);
       side = place.side;
@@ -64,8 +64,8 @@ export function SpeechBubble({ engine, corners }: { engine: TableEngine; corners
       setLine(spoken && { id, text: spoken.text });
       if (spoken) timer = window.setTimeout(() => setLine(null), spoken.sec * 1000);
     });
-    const forgetHead = engine.onLabels((labels) => {
-      head = labels.head;
+    const forgetHead = engine.onLabels((next) => {
+      labels = next;
       follow.current(false);
     });
     return () => {

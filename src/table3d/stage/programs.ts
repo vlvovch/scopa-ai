@@ -9,8 +9,11 @@
 
 import {
   Light,
+  Line,
   Mesh,
   MeshDepthMaterial,
+  Points,
+  Sprite,
   WebGLRenderTarget,
   type Camera,
   type InstancedMesh,
@@ -102,6 +105,65 @@ export function prepare(renderer: WebGLRenderer, root: Object3D, camera: Camera,
     renderer.setRenderTarget(current);
     texture.dispose();
   });
+}
+
+/**
+ * Goes through `draw` with everything in `scene` to be seen, wherever it is; or
+ * only `some` of it, in the same light. A program that is linked is only half
+ * of it: buffers, textures and what the driver makes of the program for the
+ * target come with the first drawing, and for a burst of coins that would be
+ * the very moment of the burst.
+ */
+export function unveiled(scene: Scene, camera: Camera, draw: () => void, some?: readonly Object3D[]): void {
+  const undo: Array<() => void> = [];
+  const shown = (node: Object3D): void => {
+    if (!node.visible) {
+      // Lights stay as they are: their number is part of every program
+      if (holdsLight(node)) return;
+      node.visible = true;
+      undo.push(() => (node.visible = false));
+    }
+    if (node.frustumCulled) {
+      node.frustumCulled = false;
+      undo.push(() => (node.frustumCulled = true));
+    }
+    if (some && node instanceof Light) single(node);
+    node.children.forEach(shown);
+  };
+  const single = (node: Object3D): void => {
+    node.layers.enable(SPARE_LAYER);
+    undo.push(() => node.layers.disable(SPARE_LAYER));
+  };
+  shown(scene);
+  if (some) {
+    const { mask } = camera.layers;
+    some.forEach(single);
+    camera.layers.set(SPARE_LAYER);
+    undo.push(() => (camera.layers.mask = mask));
+  }
+  try {
+    draw();
+  } finally {
+    undo.forEach((fn) => fn());
+  }
+}
+
+/** Nothing is in it. */
+const SPARE_LAYER = 31;
+
+/** Everything in `root` that can be drawn, whether it shows or not. */
+export function drawables(root: Object3D): Object3D[] {
+  const found: Object3D[] = [];
+  root.traverse((node) => {
+    if (node instanceof Mesh || node instanceof Points || node instanceof Line || node instanceof Sprite) found.push(node);
+  });
+  return found;
+}
+
+function holdsLight(root: Object3D): boolean {
+  let found = false;
+  root.traverse((node) => (found ||= node instanceof Light));
+  return found;
 }
 
 /** The materials with which shadows are drawn: one for each kind of mesh. */

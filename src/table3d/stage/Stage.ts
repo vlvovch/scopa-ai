@@ -15,7 +15,7 @@ import {
 import type { QualityLevel, QualitySetting } from '../contract';
 import { framingFor } from './framing';
 import { Picture, type PixelSize } from './Picture';
-import { prepare, programsReady, rehearse } from './programs';
+import { drawables, prepare, programsReady, rehearse, unveiled } from './programs';
 import { FrameRateGovernor, levelFor, NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
 import { Readout } from './Readout';
 
@@ -26,6 +26,9 @@ const screenRatio = () => globalThis.devicePixelRatio || 1;
 
 /** How far the picture moves to the left to make room beside it: share of the width, and seconds. */
 const ASIDE = { share: 0.24, sec: 0.9 };
+
+/** How many things are drawn ahead with one picture (tryOut). */
+const TRIED_AT_ONCE = 4;
 
 export interface StageOptions {
   quality?: QualitySetting;
@@ -62,6 +65,8 @@ export class Stage {
   private madeFor = 0;
   /** The canvas is black, as a new one is. */
   private dark = true;
+  /** What may never have been drawn into a target like this one. */
+  private untried: Object3D[] = [];
   time = 0;
 
   // Camera: a base pose from the framing, plus small eased offsets.
@@ -143,7 +148,8 @@ export class Stage {
     this.quality = level;
     this.savings = saving;
     const { samples, bloom } = QUALITY[level];
-    this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false } : { samples, bloom });
+    const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false } : { samples, bloom });
+    if (changes) this.untried = drawables(this.scene);
     this.resize(this.width, this.height);
     this.tellShadows();
   }
@@ -295,12 +301,28 @@ export class Stage {
     return prepare(this.renderer, object, this.camera, lit);
   }
 
-  /** Makes programs and uploads textures ahead of the first visible frame, for what does not show yet as well. */
+  /**
+   * Makes programs and uploads textures ahead of the first visible frame, for
+   * what does not show yet as well: the picture is black, so all of it is drawn.
+   */
   async warmUp(): Promise<void> {
     await Promise.all([this.preparePasses(), this.prepare(this.scene)]);
     // Most have been started long before, by those who made what is in the scene
     await programsReady(this.renderer);
-    this.render();
+    const dark = this.picture.fade === 0;
+    this.untried = dark ? [] : drawables(this.scene);
+    if (dark) unveiled(this.scene, this.camera, () => this.render());
+    else this.render();
+  }
+
+  /**
+   * After a change of the target in the middle of a game: a few things with
+   * every picture, in a single pixel under it. All at once would be a hitch,
+   * and on the very device that is slow already.
+   */
+  private tryOut(): void {
+    const few = this.untried.splice(0, TRIED_AT_ONCE);
+    unveiled(this.scene, this.camera, () => this.picture.touch(), few);
   }
 
   onFrame(fn: FrameCallback): () => void {
@@ -348,6 +370,7 @@ export class Stage {
   }
 
   render(): void {
+    if (this.untried.length > 0 && this.picture.fade > 0) this.tryOut();
     this.picture.render(this.time);
     this.dark = this.picture.fade === 0;
   }

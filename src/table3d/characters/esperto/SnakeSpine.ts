@@ -30,9 +30,13 @@ export class SnakeSpine {
   private readonly fronts: Vector3[];
   private readonly at: Float64Array;
 
-  /** `distances` of the bones from the leading end, growing; `front` is where the belly faces at the far end. */
+  /**
+   * `distances` of the bones from the leading end, growing; `front` is where the belly faces at the far end.
+   * `clear` moves a place of the curve, so far from the leading end, out of what it may not go through.
+   */
   constructor(
     skeleton: RigSkeleton, name: string, private readonly distances: readonly number[], nodes: number, readonly front: Vector3,
+    private readonly clear?: (place: Vector3, distance: number) => void,
   ) {
     this.bones = distances.map((_, i) => skeleton.get(`${name}${i}`));
     this.nodes = Array.from({ length: nodes }, () => new Vector3());
@@ -66,8 +70,12 @@ export class SnakeSpine {
       }
     }
     points[count - 1].copy(nodes[nodes.length - 1]);
-    at[0] = 0;
-    for (let i = 1; i < count; i++) at[i] = at[i - 1] + points[i].distanceTo(points[i - 1]);
+    this.clear?.(points[0], 0);
+    for (let i = 1; i < count; i++) {
+      // Moved out of the way it is a little further from the end
+      if (this.clear) this.clear(points[i], at[i - 1] + points[i].distanceTo(points[i - 1]));
+      at[i] = at[i - 1] + points[i].distanceTo(points[i - 1]);
+    }
     for (let i = 0; i < count; i++) {
       tangents[i].subVectors(points[Math.max(0, i - 1)], points[Math.min(count - 1, i + 1)]).normalize();
     }

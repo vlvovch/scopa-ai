@@ -53,6 +53,14 @@ function clap(ctx: BaseAudioContext, { length, after, bright }: Echo): AudioBuff
   return buffer;
 }
 
+/** The last one: it takes a while to compute, and after a pause it is mostly the same room again. */
+let kept: { venue: VenueId; buffer: AudioBuffer } | null = null;
+
+function clapIn(ctx: BaseAudioContext, venue: VenueId): AudioBuffer {
+  if (kept?.venue !== venue || kept.buffer.sampleRate !== ctx.sampleRate) kept = { venue, buffer: clap(ctx, ECHOES[venue]) };
+  return kept.buffer;
+}
+
 export class Room {
   /** Voices are connected to this. */
   readonly input: GainNode;
@@ -64,7 +72,7 @@ export class Room {
     const convolver = ctx.createConvolver();
     // Its own idea of how loud an echo should be knows nothing of `wet`
     convolver.normalize = false;
-    convolver.buffer = clap(ctx, echo);
+    convolver.buffer = clapIn(ctx, venue);
     this.wet = ctx.createGain();
     this.wet.gain.value = echo.wet;
     this.input.connect(ctx.destination);
