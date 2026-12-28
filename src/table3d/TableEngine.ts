@@ -24,7 +24,7 @@ import { PERSONAS } from './director/personas';
 import { CardSounds } from './sound/CardSounds';
 import { OPPONENT_SEAT } from './space';
 import { Speaker } from './speech/Speaker';
-import { known, learn } from './stage/aptitude';
+import { known } from './stage/aptitude';
 import type { Measuring } from './stage/Measuring';
 import { momentOf } from './stage/moment';
 import { isInDoubt, levelFor } from './stage/quality';
@@ -216,8 +216,10 @@ export class TableEngine {
     observer.observe(container);
     const visibility = () => {
       this.listen();
-      if (document.hidden) this.rest();
-      else this.stage.start();
+      if (!document.hidden) return this.stage.start();
+      this.stage.stop();
+      // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
+      this.director.hush();
     };
     document.addEventListener('visibilitychange', visibility);
     visibility();
@@ -228,7 +230,8 @@ export class TableEngine {
       if (this.container !== container) return;
       this.container = null;
       this.listen();
-      this.rest();
+      this.stage.stop();
+      this.director.hush();
       this.cards?.cancelPointer();
       this.stage.canvas.remove();
       this.measuring?.hide();
@@ -236,16 +239,6 @@ export class TableEngine {
       this.snapshot = null;
       this.linger(LINGER_MS.left);
     };
-  }
-
-  /** Nobody looks: perhaps not for long, but a phone may drop the page unasked. */
-  private rest(): void {
-    const { stage } = this, { proven } = stage;
-    stage.stop();
-    // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
-    this.director.hush();
-    // The next table is made for that level
-    if (proven && this.isAuto && this.madeFor === stage.quality && levelFor('auto') !== proven) learn(proven);
   }
 
   private get isAuto(): boolean {
@@ -278,7 +271,7 @@ export class TableEngine {
     else if (!inMatch) this.linger(LINGER_MS.dismissed);
   }
 
-  /** Nobody looks, and the scene was made for another tier: opponent and place would keep their geometry and their light. Or it may have been. */
+  /** Nobody looks, and the scene was made for another tier: opponent and place would keep their geometry and their light. Or nobody has asked yet if it was the right one. */
   isOutdated({ quality }: EngineOptions): boolean {
     if (this.container || this.options === null) return false;
     return levelFor(quality) !== (this.madeFor ?? this.stage.quality) || (this.byHand && quality === 'auto' && isInDoubt());
@@ -541,7 +534,6 @@ export class TableEngine {
     // It has been asked at an earlier visit: nobody shall have to wait for the answer
     if (this.container && known()) return false;
     await this.stage.examine(() => this.character?.object);
-    this.byHand = false;
     if (this.disposed || !this.isAuto || levelFor('auto') === this.madeFor) return false;
     this.stage.choose('auto');
     this.madeFor = null;

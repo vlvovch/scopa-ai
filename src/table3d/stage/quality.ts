@@ -45,21 +45,23 @@ function likelyBest(): QualityLevel {
   return 'high';
 }
 
+/** Phones and tablets are made with chips of every kind, and only a quick one can draw medium. */
+const isUnclear = (): boolean => isTouched() && likelyBest() === 'medium';
+
 /**
- * Phones and tablets are made with chips of every kind, and only a quick one can
- * draw medium. It has a second table made in no time once it has shown that; a slow
- * one shall not have to make two. Most of Apple's are quick.
+ * A quick one has a second table made in no time once it has shown that; a slow one
+ * shall not have to make two. Most of Apple's are quick.
  */
-function firstGuess(): QualityLevel {
-  const best = likelyBest();
-  return best === 'medium' && isTouched() && !navigator.vendor?.startsWith('Apple') ? 'low' : best;
+function bestForDevice(): QualityLevel {
+  if (!isUnclear()) return likelyBest();
+  return known()?.level ?? (navigator.vendor?.startsWith('Apple') ? 'medium' : 'low');
 }
 
 /** The tier a setting starts with. */
-export const levelFor = (setting: QualitySetting): QualityLevel => (setting === 'auto' ? known()?.level ?? firstGuess() : setting);
+export const levelFor = (setting: QualitySetting): QualityLevel => (setting === 'auto' ? bestForDevice() : setting);
 
 /** Whether the first table is to show if the device can do medium. A computer is not asked: there low would be seen, on a screen of that size. */
-export const isInDoubt = (): boolean => isTouched() && likelyBest() === 'medium' && isOpen();
+export const isInDoubt = (): boolean => isUnclear() && isOpen();
 
 // -- pixels -----------------------------------------------------------------
 

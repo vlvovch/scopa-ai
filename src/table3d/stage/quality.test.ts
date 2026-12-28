@@ -38,12 +38,18 @@ describe('levelFor', () => {
     visit(true, pixel7);
     learn('medium', 12);
     expect([levelFor('auto'), isInDoubt()]).toEqual(['medium', false]);
-    learn('low');
-    expect([levelFor('auto'), isInDoubt()]).toEqual(['low', false]);
+    learn('low', 43);
+    expect(levelFor('auto')).toBe('low');
     for (const level of ['low', 'medium', 'high'] as const) expect(levelFor(level)).toBe(level);
-    visit(false, { hardwareConcurrency: 10 });
-    learn('medium');
+  });
+
+  it('takes nothing from a laptop because of what it has said as a tablet', () => {
+    const laptop = { hardwareConcurrency: 12, deviceMemory: 8, vendor: 'Google Inc.' };
+    visit(true, laptop);
+    learn('medium', 12);
     expect(levelFor('auto')).toBe('medium');
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    expect([levelFor('auto'), isInDoubt()]).toEqual(['high', false]);
   });
 });
 

@@ -137,9 +137,12 @@ describe('Stage', () => {
 
   describe('asks the chip whether it can do medium', () => {
     const phone = { width: 411, height: 725 };
-    let ms: number;
-    /** What is drawn from now on takes the chip so long, and it says so. */
-    const caughtUp = () => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    /** So long the chip takes for what it is given at a time, one after the other; and when it is done with all of it. */
+    let ms: number, done: number;
+    const caughtUp = () => {
+      done = Math.max(done, performance.now()) + ms;
+      return new Promise<void>((resolve) => setTimeout(resolve, done - performance.now()));
+    };
 
     beforeEach(() => {
       vi.useFakeTimers();
@@ -148,6 +151,7 @@ describe('Stage', () => {
       vi.spyOn(Picture.prototype, 'caughtUp').mockImplementation(caughtUp);
       ['another chip', 'a chip'].forEach(meet);
       ms = 26;
+      done = 0;
       stage.dispose();
       stage = new Stage({ manual: true, quality: 'low' });
       // As on the start screen: nobody sees it, so it is small
@@ -195,6 +199,19 @@ describe('Stage', () => {
       expect(drawings[0].size).toBe('719x1269x2');
     });
 
+    it('and goes by what the table was made for: for medium it is more work already', async () => {
+      ms = 15;
+      for (const made of ['low', 'medium'] as const) {
+        stage.dispose();
+        stage = new Stage({ manual: true, quality: made });
+        stage.setFade(0);
+        const asked = stage.examine(() => undefined);
+        await vi.advanceTimersByTimeAsync(1000);
+        await asked;
+        expect(known()?.level).toBe(made);
+      }
+    });
+
     it('says nothing about a device whose page is hidden', async () => {
       const asked = stage.examine(() => undefined);
       await vi.advanceTimersByTimeAsync(60);
@@ -237,9 +254,9 @@ describe('Stage', () => {
         next(start + sec * 1000);
         return drawings.length > before;
       });
-      const { savings, rates, proven } = running;
+      const { savings, rates } = running;
       running.dispose();
-      return { ...played, savings, rates, proven };
+      return { ...played, savings, rates };
     };
     const millions = ({ drawnSize: { width, height } }: Stage) => (width * height) / 1e6;
 
@@ -278,17 +295,6 @@ describe('Stage', () => {
       expect(savings.pixels).toBeGreaterThan(0);
       expect(rates.asked).toBeCloseTo(45, 0);
       expect(evenness(at, 40, 60)).toEqual({ rate: expect.closeTo(45, 0), uneven: 0 });
-    });
-
-    it('knows after a while which level is right for the device: a lower one if it could not do with what it had', () => {
-      const proven = (cores: number, ms: number, seconds = 120) => play('auto', cores, 60, seconds, (stage) => ms * millions(stage)).proven;
-      expect(proven(6, 8)).toBe('medium');
-      expect(proven(6, 40)).toBe('low');
-      expect(proven(8, 6)).toBe('high');
-      expect(proven(8, 40)).toBe('medium');
-      expect(proven(6, 40, 30)).toBeNull();
-      // Below low there is nothing, and it does not show what is above it
-      expect(play('low', 6, 60, 120, () => 60).proven).toBeNull();
     });
 
     it('makes no new target for another rate', () => {

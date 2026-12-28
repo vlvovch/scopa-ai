@@ -70,26 +70,49 @@ describe('a chip that is asked', () => {
     expect(await ask(await load(), 'medium', madeUpChip(onMedium(20)))).toMatchObject({ level: 'medium' });
   });
 
-  it('keeps what it was taken for if it is neither quick nor slow', async () => {
-    expect((await ask(await load(), 'low', madeUpChip(onLow(27)))).level).toBe('low');
-    expect((await ask(await load(), 'medium', madeUpChip(onMedium(27)))).level).toBe('medium');
+  it('gets the same answer whatever its table was made for: medium only if that is the better picture in a long match, too', async () => {
+    for (const [ms, level] of [[14, 'medium'], [22, 'medium'], [27, 'low'], [30, 'low']] as const) {
+      expect((await ask(await load(), 'low', madeUpChip(onLow(ms)))).level, `${ms} ms`).toBe(level);
+      expect((await ask(await load(), 'medium', madeUpChip(onMedium(ms)))).level, `${ms} ms`).toBe(level);
+    }
+  });
+
+  it('has an answer however slow it is', async () => {
+    for (let ms = 20; ms <= 500; ms += 4) {
+      kept.clear();
+      expect(await ask(await load(), 'medium', madeUpChip(ms)), `${ms} ms`).toMatchObject({ level: 'low', ms: expect.closeTo(ms * 1.4, -1) });
+    }
   });
 
   it('is heard out quickly, and never has much before it', async () => {
-    for (const [ms, most] of [[2, 100], [7, 100], [26, 350], [60, 500], [200, 850]]) {
+    for (const [ms, most] of [[2, 100], [7, 100], [26, 350], [60, 500], [200, 1450]]) {
       const chip = madeUpChip(ms);
       expect((await ask(await load(), 'low', chip)).took).toBeLessThan(most);
       expect(chip.longest).toBeLessThanOrEqual(Math.max(35, 2 * ms));
     }
   });
 
-  it('is not misjudged because it runs at a low speed at first, or the page is busy for a moment', async () => {
+  it('is not misjudged because it runs at a low speed at first', async () => {
     // Eight times as slow after a rest, and quicker with every picture
     const wakes = madeUpChip((n) => 7 * Math.max(1, 8 - n));
     expect((await ask(await load(), 'low', wakes)).level).toBe('medium');
-    let busy = 2;
-    const missed = madeUpChip(7, { late: () => (busy-- === 0 ? 180 : 4) });
-    expect((await ask(await load(), 'low', missed)).level).toBe('medium');
+  });
+
+  it.each([[1, 400], [2, 140], [3, 100]])('is not misjudged because the page is busy meanwhile: %i times for %i ms', async (times, sec) => {
+    for (const [ms, level] of [[12, 'medium'], [43, 'low']] as const) for (let from = 0; from < 60; from += 5) {
+      kept.clear();
+      const page = await load(), chip = madeUpChip(onLow(ms));
+      const { caughtUp } = chip;
+      let start = 0;
+      // Hears nothing while it is busy, and one answer in between
+      chip.caughtUp = async () => {
+        await caughtUp();
+        start ||= performance.now() + from;
+        const since = performance.now() - start, busy = Math.floor(since / (sec + 1));
+        if (since >= 0 && busy < times) await new Promise((resolve) => setTimeout(resolve, (busy + 1) * (sec + 1) - 1 - since));
+      };
+      expect((await ask(page, 'low', chip)).level, `${from} ms after the first`).toBe(level);
+    }
   });
 
   it('says nothing if a picture takes for ever, as without a graphics chip, if nobody looks at the page, or if the context is gone', async () => {
@@ -113,20 +136,21 @@ describe('a chip that is asked', () => {
     expect((await load()).isOpen()).toBe(false);
 
     kept.clear();
+    // Hot, or the page was busy: its next table is made for low
     page = await load();
-    await ask(page, 'low', madeUpChip(26));
+    await ask(page, 'medium', madeUpChip(onMedium(38)));
     expect(page.isOpen()).toBe(false);
-    expect((await load()).isOpen()).toBe(true);
-    // A match has the last word
-    page.learn('low');
-    expect((await load()).isOpen()).toBe(false);
+    page = await load();
+    expect([page.known()?.level, page.isOpen()]).toEqual(['low', true]);
+    await ask(page, 'low', madeUpChip(onLow(22)));
+    expect((await load()).known()?.level).toBe('medium');
   });
 });
 
 describe('what was learnt', () => {
   it('is still known after a reload, for a month', async () => {
-    (await load()).learn('low');
-    expect((await load()).known()).toEqual({ chip: 'Mali-G710', level: 'low', ms: null, at: Date.now() });
+    (await load()).learn('low', 43);
+    expect((await load()).known()).toEqual({ chip: 'Mali-G710', level: 'low', ms: 43, at: Date.now() });
     vi.setSystemTime(Date.now() + 29 * DAY);
     expect((await load()).known()?.level).toBe('low');
     vi.setSystemTime(Date.now() + 2 * DAY);
@@ -135,7 +159,7 @@ describe('what was learnt', () => {
 
   it('is worth nothing for another chip', async () => {
     const page = await load();
-    page.learn('low');
+    page.learn('low', 43);
     expect((await load('Adreno (TM) 830')).known()).toBeNull();
     page.meet('Adreno (TM) 830');
     expect(page.known()).toBeNull();
@@ -155,7 +179,7 @@ describe('what was learnt', () => {
     vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse });
     const page = await load();
     expect(page.known()).toBeNull();
-    page.learn('low');
+    page.learn('low', 43);
     page.meet('Mali-G710');
     expect(page.known()?.level).toBe('low');
   });

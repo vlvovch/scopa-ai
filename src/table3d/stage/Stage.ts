@@ -282,21 +282,12 @@ export class Stage {
       picture.render(this.time);
       if (left) left.visible = true;
     };
-    const isLost = () => renderer.getContext().isContextLost();
-    await examine(this.simpleLight ? 'low' : 'medium', draw, () => picture.caughtUp(), () => document.hidden || isLost());
-    if (isLost()) return;
+    const gone = () => document.hidden || renderer.getContext().isContextLost();
+    await examine(this.simpleLight ? 'low' : 'medium', draw, () => picture.caughtUp(), gone);
     this.setQuality(this.quality, this.savings);
     picture.settle();
     // All of it has been drawn into a target like that one already
     this.untried = [];
-  }
-
-  /** The level that the match has shown to be right for this device; null if it has not. */
-  get proven(): QualityLevel | null {
-    const keepsUp = this.governor?.keepsUp ?? null;
-    // There is none below it, and whether there might be more it does not show
-    if (keepsUp === null || this.quality === 'low') return null;
-    return keepsUp ? this.quality : this.quality === 'high' ? 'medium' : 'low';
   }
 
   onResize(fn: (width: number, height: number) => void): () => void {

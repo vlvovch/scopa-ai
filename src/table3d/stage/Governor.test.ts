@@ -378,39 +378,6 @@ describe('Governor', () => {
     });
   });
 
-  describe('says after a minute whether a phone can do with the level it was given', () => {
-    /** Second by second. */
-    const said = (phone: Phone, seconds = 150, moves?: (sec: number) => boolean) => {
-      const all: (boolean | null)[] = [];
-      play({ level: 'medium', auto: true, ...phone }, seconds, { each: (governor, sec) => (all[Math.floor(sec)] = governor.keepsUp), moves });
-      return all;
-    };
-
-    it.each([
-      // Milliseconds for a picture at medium: the phone this was made for, one that is still slower, and quick ones
-      [90, 43, false], [90, 90, false], [60, 34, false], [60, 14, true], [90, 14, true], [120, 20, true],
-      // It saves power, and shows no more than that
-      [30, 14, true],
-    ])('%i pictures a second, %i ms', (screen, ms, can) => {
-      for (const moves of [undefined, (sec: number) => sec % 8 < 5]) {
-        const all = said({ screen, ms }, 150, moves);
-        expect(all.slice(0, 60).every((answer) => answer === null)).toBe(true);
-        expect(all.slice(100, 150).every((answer) => answer === can), JSON.stringify(all)).toBe(true);
-      }
-    });
-
-    it('holds nothing against one whose start was slow', () => {
-      const all = said({ screen: 90, ms: (sec) => (sec < 8 ? 60 : 14) });
-      expect(all).not.toContain(false);
-      expect(all[149]).toBe(true);
-    });
-
-    it('sees that a long match has been too much', () => {
-      const all = said({ screen: 60, ms: 24, heat: { from: 0.4, slowed: 0.4 } }, 1200);
-      expect([all[120], all[1199]]).toEqual([true, false]);
-    });
-  });
-
   it('throws half of the dust when only the celebrations are too much, and leaves the rest', () => {
     const { saved } = play({ screen: 90, ms: 17 }, 600, { festive: celebrates });
     expect(saved.map(({ saving }) => saving)).toEqual([{ ...NOTHING, sparks: true }]);

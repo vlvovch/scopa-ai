@@ -2,7 +2,7 @@
 // builds something is a stand-in that is ready when the test says so.
 
 import { Object3D } from 'three';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
 import type { QualityLevel, QualitySetting, TableSnapshot } from './contract';
 import { Director } from './director/Director';
@@ -22,7 +22,7 @@ const world = vi.hoisted(() => ({
   laid: [] as string[],
   /** Everything that was made, and for which tier; and the stage it is on. */
   made: [] as string[],
-  on: null as { simpleLight: boolean; proven: string | null } | null,
+  on: null as { simpleLight: boolean } | null,
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
   /** What the place was told to throw its shadows for; `resized` is what the stage tells after a change of its size. */
@@ -31,6 +31,8 @@ const world = vi.hoisted(() => ({
   setEffectsQuality: vi.fn(),
   setCharacterQuality: vi.fn(),
   cards: { made: vi.fn(), setSpeed: vi.fn(), setDeck: vi.fn() },
+  /** One after the other. */
+  cardTables: [] as { setActions: Mock; dispose: Mock }[],
   resize: vi.fn<(width: number, height: number) => void>(),
   /** The testers' button (?stats=2) is taken away. */
   hideButton: vi.fn(),
@@ -49,7 +51,6 @@ vi.mock('./stage/Stage', async () => {
   const { levelFor } = await import('./stage/quality');
   return { Stage: class {
     quality: string = levelFor('auto');
-    proven = null;
     examine = world.stage.examine;
     calm = false;
     renderer = {};
@@ -130,6 +131,7 @@ vi.mock('./cards/CardTable', () => ({
     dispose = vi.fn();
     constructor(made: { deck: string }) {
       world.cards.made(made.deck);
+      world.cardTables.push(this);
     }
   },
 }));
@@ -179,6 +181,7 @@ describe('TableEngine', () => {
     world.building.clear();
     world.laid = [];
     world.made = [];
+    world.cardTables = [];
     world.meanwhile = () => {};
     engine = acquireTableEngine();
   });
@@ -668,6 +671,7 @@ describe('TableEngine', () => {
       attach();
       void engine.configure({ ...options, opponent: 'claude', quality: 'medium' });
       await finish('terrazza', 'claude');
+      engine.update(round);
       void engine.configure({ ...options, opponent: 'claude', quality: 'low' });
       expect(world.on!.simpleLight).toBe(false);
       world.made = [];
@@ -676,12 +680,14 @@ describe('TableEngine', () => {
       expect(next.is).toBe('up');
       expect(world.made.sort()).toEqual(['gemini low', 'lemon low', 'terrazza low']);
       expect(world.on!.simpleLight).toBe(true);
+      // The new cards know nothing of the game before
+      expect(world.shown.mock.calls.map(([snapshot]) => snapshot)).toEqual([round, round]);
     });
   });
 
   describe('on a phone, with \'auto\'', () => {
     /** The chip says what a picture at medium takes, after so many seconds. */
-    const says = (level: QualityLevel, ms: number, sec = 0.2) =>
+    const says = (level: 'low' | 'medium', ms: number, sec = 0.2) =>
       world.stage.examine.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(learn(level, ms)), sec * 1000)));
     /** Everything that is made at a time, once. */
     const made = () => {
@@ -710,7 +716,8 @@ describe('TableEngine', () => {
 
     it('is made anew for medium before anybody sees it if the chip is quick, cards and all', async () => {
       says('medium', 12);
-      const prepared = watch(prepareTable(options));
+      const prepared = watch(prepareTable(options)), actions = { onHandCardClick: vi.fn() };
+      engine.setActions(actions);
       const steps: number[] = [];
       engine.onProgress((fraction) => steps.push(fraction));
       await finish('osteria', 'furbo');
@@ -724,11 +731,27 @@ describe('TableEngine', () => {
       await finish('osteria', 'furbo');
       expect([prepared.is, scene.is]).toEqual(['up', 'up']);
       expect(made()).toEqual([...sceneAt('low'), ...sceneAt('medium')].sort());
-      expect(world.cards.made).toHaveBeenCalledTimes(2);
+      const [first, second] = world.cardTables;
+      expect(world.cardTables).toHaveLength(2);
+      expect(first.dispose).toHaveBeenCalledOnce();
+      expect(second.setActions).toHaveBeenLastCalledWith(actions);
       expect(world.shown).toHaveBeenCalledOnce();
       expect(world.on!.simpleLight).toBe(false);
       expect(steps).toEqual([...steps].sort((a, b) => a - b));
       expect(world.stage.examine).toHaveBeenCalledOnce();
+    });
+
+    it('is made for medium on one of Apple\'s, and anew for low before anybody sees it if the chip is slow', async () => {
+      vi.stubGlobal('navigator', { hardwareConcurrency: 4, vendor: 'Apple Computer, Inc.' });
+      releaseEngine(engine);
+      const prepared = watch(prepareTable(options));
+      current();
+      await finish('osteria', 'furbo');
+      expect(prepared.is).toBe('pending');
+      expect([made(), world.on!.simpleLight]).toEqual([[...sceneAt('low'), ...sceneAt('medium')].sort(), true]);
+      await finish('osteria', 'furbo');
+      expect(prepared.is).toBe('up');
+      expect(acquireTableEngine(options)).toBe(engine);
     });
 
     it('is asked about again at the next visit, but only while nobody waits', async () => {
@@ -751,6 +774,10 @@ describe('TableEngine', () => {
       await vi.advanceTimersByTimeAsync(250);
       expect(world.stage.examine).toHaveBeenCalledOnce();
       expect(world.building.get('furbo')).not.toBe(first);
+      // Whom it was for nothing to make is no progress
+      const far = vi.fn();
+      engine.onProgress(far);
+      expect(far.mock.lastCall![0]).toBeLessThan(0.6);
       await finish('osteria', 'furbo');
       expect(scene.is).toBe('up');
       expect(made()).toEqual([...sceneAt('low'), ...sceneAt('medium')].sort());
@@ -772,8 +799,6 @@ describe('TableEngine', () => {
         void prepareTable({ ...options, quality });
         engine = acquireTableEngine();
         await finish('osteria', 'furbo');
-        world.on!.proven = 'medium';
-        attach()();
         expect(made()).toEqual(sceneAt(quality));
       }
       expect(world.stage.examine).not.toHaveBeenCalled();
@@ -800,54 +825,6 @@ describe('TableEngine', () => {
       expect(made()).toEqual(sceneAt('low'));
       expect(console.error).not.toHaveBeenCalled();
       current();
-    });
-  });
-
-  describe('after a match that was too much for the device', () => {
-    const play = async (setting: QualitySetting, proven: QualityLevel | null) => {
-      const leave = attach();
-      void engine.configure({ ...options, quality: setting });
-      await finish('osteria', 'furbo');
-      world.on!.proven = proven;
-      return leave;
-    };
-
-    it('the next table is made for a lower level, and this one stays as it is', async () => {
-      const leave = await play('auto', 'medium');
-      expect(known()).toBeNull();
-      leave();
-      expect(known()).toMatchObject({ level: 'medium', ms: null });
-      expect(world.stage.choose).toHaveBeenCalledOnce();
-      void prepareTable(options);
-      expect(gone()).toBe(true);
-      current();
-      await finish('osteria', 'furbo');
-      expect(world.made.slice(-3).every((name) => name.endsWith(' medium'))).toBe(true);
-    });
-
-    it('also if the page is only hidden, for the phone may never come back to it; if it does, the end of the match counts', async () => {
-      const leave = await play('auto', 'medium');
-      const turn = (hidden: boolean) => {
-        Object.assign(document, { hidden });
-        for (const [type, fn] of vi.mocked(document.addEventListener).mock.calls) if (type === 'visibilitychange') (fn as () => void)();
-      };
-      turn(true);
-      expect(known()?.level).toBe('medium');
-      turn(false);
-      expect(engine.isUp).toBe(true);
-      world.on!.proven = 'high';
-      leave();
-      expect(known()?.level).toBe('high');
-      expect(acquireTableEngine(options)).toBe(engine);
-    });
-
-    it('nothing is remembered of a level that was chosen by hand, nor if there is nothing new', async () => {
-      (await play('high', 'medium'))();
-      expect(known()).toBeNull();
-      (await play('auto', 'high'))();
-      expect(known()).toBeNull();
-      (await play('auto', null))();
-      expect(known()).toBeNull();
     });
   });
 

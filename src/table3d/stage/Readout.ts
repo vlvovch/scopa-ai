@@ -8,8 +8,8 @@
 // pixels, `-hair`, `-dust`); pixels drawn / of the screen for one of the page's;
 // what a picture takes on the page's own thread; the graphics chip, if the
 // browser tells; and if it has been asked how long it takes for a picture at
-// medium (aptitude.ts), the answer: `(medium 41 ms)`. Numbers for developers, so
-// nothing here is translated.
+// medium (aptitude.ts), the answer: `(medium 41 ms)`, or `(medium ok)`, for a
+// quick one is not heard out. Numbers for developers, so nothing here is translated.
 
 import type { WebGLRenderer } from 'three';
 import type { QualityLevel } from '../contract';
@@ -57,13 +57,13 @@ export class Readout {
     const { canvas, quality, savings, size, drawnSize, rates } = this.stage;
     // The canvas moves from view to view
     if (this.line.parentElement !== canvas.parentElement) canvas.after(this.line);
-    const medium = known()?.ms;
+    const answer = known();
     this.line.textContent = [
       `${Math.round(this.frames / this.elapsed)}/${Math.round(rates.asked)} fps of ${Math.round(rates.screen)}`,
       quality + (savings.extras ? ' -glow' : '') + ['', ' -px', ' -px2'][savings.pixels] + (savings.hair ? ' -hair' : '') + (savings.sparks ? ' -dust' : ''),
       `${(drawnSize.width / size.width).toFixed(2)}/${devicePixelRatio.toFixed(2)}`,
       `${(this.busy / this.frames).toFixed(1)} ms`,
-      this.chip + (medium ? ` (medium ${Math.round(medium)} ms)` : ''),
+      this.chip + (answer ? ` (medium ${answer.level === 'low' ? `${Math.round(answer.ms)} ms` : 'ok'})` : ''),
     ].join('  ');
     this.frames = this.elapsed = this.busy = 0;
   }

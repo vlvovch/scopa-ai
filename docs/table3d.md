@@ -112,29 +112,36 @@ or may not be able to do `medium`, the chip itself is asked (`stage/aptitude.ts`
 - The first table is made for `low`, on Apple's devices for `medium`. As soon as place,
   table and cards are there, still in the dark and before the opponent is done, they are
   drawn with medium's pixels, samples and glow for a quarter of a second
-  (`Stage.examine`, a fence after every picture or two, and always more work waiting, for
+  (`Stage.examine`, a fence after every few pictures, and always more work waiting, for
   a chip that has a rest in between runs at a low speed). Without the opponent and with
   the simple light that is less work than a whole picture at `medium`; how much less
   was measured on an M4 only (`WHOLE`).
-- If the chip needs no more than 22 ms for such a picture, the table is made anew for
-  `medium` before anybody has seen it. One that was made for `medium` stays up to 32 ms,
-  or is made anew for `low`. The opponent for the wrong level is stopped halfway. On an
-  M4 all that takes 0.3 s longer, 0.5 s if the page is four times as slow, and only
-  with the first visit. A phone that stays at `low` waits no longer than before.
-- The match has the last word. If at its end the governor had to do without as many
-  pixels as it may, or draws fewer than 38 pictures a second, the next table is made
-  for one level less (`Governor.keepsUp`, `Stage.proven`; after a minute of play, when
-  the view goes or the page is hidden). The one on the screen never changes its level.
-- Computers begin as before, with `high` or `medium`, and are not asked, for `low`
-  would be seen on a large screen; but their matches count in the same way.
+- Up to 24 ms for such a picture the device gets `medium`, otherwise `low`, whatever that
+  first table was made for. If it was the wrong one the table is made anew before anybody
+  has seen it, and the opponent for the wrong level is stopped halfway. Up to there
+  `medium` draws more pixels than `low` and as many pictures a second on a made-up phone
+  that gets hot in a long match, too (`MAY_TAKE`).
+- A phone that stays at `low` waits about as long as before. A quick one that is not
+  Apple's makes place, table and cards twice at the first visit. That takes about a third
+  longer: 0.4 s on an M4, 0.6 to 1 s if the page is four times as slow. It is felt only if
+  Start is pressed at once.
+- Computers begin with `high` or `medium` and are not asked, for `low` would be seen on
+  a large screen. A laptop that is a tablet as well is asked as a tablet only, and what
+  it says then does not count for the laptop.
 
 What was learnt is kept under a key of its own, `table3d-aptitude`: it is no setting, and
 nobody sends it anywhere. It counts for the same chip and for 30 days. If the chip was too
-slow it is asked again with the next visit, but only while nobody waits for the table;
-what a match has shown is not asked again. If the chip says nothing (no graphics chip, a
-hidden page, a lost context), the table stays as it is, nothing is kept, and the governor
-does the rest. A level chosen by hand is neither asked about nor changed, and what its
-matches show does not count.
+slow it is asked again with the next visit, but only while nobody waits for the table: a
+new iPhone that has taken over the data of an old one, too, for Safari calls the chips of
+both the same. If it says nothing (no graphics chip, a hidden page, a lost context), the
+table stays as it is, nothing is kept, and the governor does the rest. A level chosen by
+hand is neither asked about nor changed.
+
+A match changes nothing of that. To make the next table for one level less if the governor
+was at its limit at the end of a match was tried and left out: ten slow seconds were
+enough for that, whatever the reason, for the governor gives nothing back for five
+minutes; and a laptop that showed all of its 60 pictures at `high` ended at `low`. A
+made-up phone that needs no more than 24 ms never came to that limit, however hot it got.
 
 **How many pictures are drawn** follows what the device can do, whatever the
 setting. Two files of `stage/` decide it:
@@ -237,8 +244,6 @@ to the simple light would show steps in a larger one.
   is another one than when the last match began. So the loading picture is up for some
   seconds, as before a first match, and the game waits. The other player waits as well,
   and the server's clock for a turn goes on. With the same level the table stays up.
-  What `auto` has learnt in the last match waits for the next table that is made, for
-  that nobody has to wait.
 - Whoever goes to the classic table and back in the middle of the match gets the new
   level in full as well: the table is loaded anew, with the loading picture, and the
   game waits meanwhile. Without a change of level the finished table comes back at once.
@@ -257,10 +262,11 @@ corner of the table, for testers (`stage/Readout.ts`): pictures a second drawn /
 asked for, and those of the screen (`44/45 fps of 90`); the tier and what is done
 without (`-glow`, `-px`, `-px2`, `-hair`, `-dust`); pixels drawn / of the screen for
 one of the page's, milliseconds of the page's own thread for a picture, and the
-graphics chip, with what a picture at `medium` takes it if it was asked. If it draws as many as the screen has, it is just finding out what
-the device can do. It counts for as long as the page is open, also when the choice
-of a game has taken it out of the address (`asksForStats` in `ui/load.ts`), but a
-reload needs it again.
+graphics chip, and what a picture at `medium` takes it if it was asked: `(medium 41 ms)`,
+or `(medium ok)`, for a quick one is not heard out. If it draws as many as the screen
+has, it is just finding out what the device can do. The line stays for as long as the
+page is open, also when the choice of a game has taken it out of the address
+(`asksForStats` in `ui/load.ts`), but a reload needs it again.
 
 `?stats=2` shows the same line and above it a button, `measure`
 (`stage/Measuring.ts`, a file of its own that nobody else loads). A tap on it
