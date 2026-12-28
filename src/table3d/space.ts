@@ -36,3 +36,6 @@ export const CHARACTER = {
   /** Resting place of the card fan: pivot (bottom centre of the cards), local. */
   fan: { x: 1.55, y: 0.55, z: 1.75 },
 } as const;
+
+/** The layer of what the lamp sees and the camera does not: simpler forms that cast the shadows. */
+export const SHADOW_ONLY = 5;

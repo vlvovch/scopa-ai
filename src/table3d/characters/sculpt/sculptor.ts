@@ -19,10 +19,12 @@
 // earlier visit is not made again (keep.ts).
 
 import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three';
+import { boundsOf } from './field';
 import { runJob, type SculptJob, type SculptResult } from './job';
 import { codeOf, forgetWaiting, recallSculpture, rememberSculpture, sculptureKey } from './keep';
 import { packMorph, type Morph } from './morph';
 import { join, type Shape, type Vec3 } from './sdf';
+import type { ShadowForm, Trim } from './simplify';
 import type { Binding } from './skin';
 import { nextTask, runSliced } from './slices';
 import type { SculptRequest, SculptResponse } from './sculpt.worker';
@@ -60,12 +62,16 @@ export interface SculptPart {
   shadedBy?: (string | Shape)[];
   /** Reach of the soft shade in creases. */
   occlusionReach?: number;
+  /** Something is written on its points when it is finished (android/headLines.ts): it keeps all of them, only its shadow is made simpler. */
+  drawn?: boolean;
 }
 
 export interface SculptOptions {
   skeleton?: BindSkeleton;
   /** 0..1, from the quality tier: coarser meshes below 1. */
   detail?: number;
+  /** Fewer triangles where they say nothing, and a coarser form for the shadow (simplify.ts). */
+  trim?: Trim | null;
   /** Called with each mesh as soon as its last part has come, when the workers may still be busy with the others. */
   finished?: (name: string, geometry: BufferGeometry) => void;
 }
@@ -73,6 +79,12 @@ export interface SculptOptions {
 export type Sculpture = Record<string, BufferGeometry>;
 
 const WORKERS = 3;
+/**
+ * A part that is trimmed afterwards can be meshed finely at first, or its edges
+ * would be ragged: up to about so many points, which takes no time worth
+ * mentioning. Larger ones are left as coarse as `detail` says.
+ */
+const FINE_POINTS = 5000;
 const CENTRE: Vec3 = [0, 0, 0];
 const CODE = codeOf(workerUrl);
 
@@ -95,7 +107,17 @@ export function startSculpting(): void {
   if (wanted.signal.aborted) wanted = new AbortController();
 }
 
-function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): SculptJob {
+/** How finely a part is meshed, 0..1. */
+function finenessOf({ shape, cell, drawn }: SculptPart, { detail = 1, trim }: SculptOptions): number {
+  if (!trim || drawn) return Math.max(0.2, detail);
+  const [x0, y0, z0, x1, y1, z1] = boundsOf(shape.node);
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0;
+  const points = (2 * (w * h + h * d + d * w)) / (cell * cell);
+  return Math.min(1, Math.max(0.2, detail, FINE_POINTS / points));
+}
+
+/** For the workers. */
+export function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): SculptJob {
   const { skeleton } = options;
   const origin = part.origin ?? CENTRE;
   const local = (p: Vec3): Vec3 => [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
@@ -118,11 +140,12 @@ function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): S
   });
   return {
     node: part.shape.node,
-    cell: part.cell / Math.sqrt(Math.max(0.2, options.detail ?? 1)),
+    cell: part.cell / Math.sqrt(finenessOf(part, options)),
     occlusionReach: part.occlusionReach ?? 0.5,
     occluder: shading.length ? join(part.shape, ...shading).node : null,
     binding,
     morphs: (part.morphs ?? []).map(packMorph),
+    trim: options.trim ? { ...options.trim, error: part.drawn ? 0 : options.trim.error } : null,
   };
 }
 
@@ -203,6 +226,7 @@ export async function sculpt(parts: SculptPart[], options: SculptOptions = {}): 
     await make(jobs, signal, (id, result) => {
       // Each in its place
       translate(result.positions, parts[id].origin ?? CENTRE);
+      if (result.shadow) translate(result.shadow.positions, parts[id].origin ?? CENTRE);
       results[id] = result;
       const name = meshOf[id];
       if (!made.has(name) && meshOf.every((other, i) => other !== name || results[i])) finish(name, results);
@@ -237,16 +261,9 @@ function merge(parts: SculptResult[]): BufferGeometry {
   geometry.setAttribute('surfaceB', new BufferAttribute(collect(new Uint8Array(vertices * 4), (p) => p.surfaceB, 4), 4, true));
   if (parts.some((p) => p.skinIndex)) {
     geometry.setAttribute('skinIndex', new BufferAttribute(collect(new Uint8Array(vertices * 4), (p) => p.skinIndex, 4), 4));
-    geometry.setAttribute('skinWeight', new BufferAttribute(collect(new Float32Array(vertices * 4), (p) => p.skinWeight, 4), 4));
+    geometry.setAttribute('skinWeight', weights(collect(new Float32Array(vertices * 4), (p) => p.skinWeight, 4), parts.some((p) => p.shadow)));
   }
-  const indices = new Uint32Array(parts.reduce((sum, p) => sum + p.indices.length, 0));
-  let at = 0;
-  let base = 0;
-  for (const p of parts) {
-    for (let i = 0; i < p.indices.length; i++) indices[at++] = p.indices[i] + base;
-    base += p.positions.length / 3;
-  }
-  geometry.setIndex(new BufferAttribute(indices, 1));
+  geometry.setIndex(joined(parts));
 
   const names = [...new Set(parts.flatMap((p) => p.morphs.map((m) => m.name)))];
   if (names.length) {
@@ -262,5 +279,56 @@ function merge(parts: SculptResult[]): BufferGeometry {
     geometry.morphTargetsRelative = true;
   }
   geometry.computeBoundingSphere();
+  if (parts.some((p) => p.shadow)) geometry.userData.shadowForm = shadowForm(parts.map((p) => p.shadow ?? p));
+  return geometry;
+}
+
+/** The bones' shares of each point, four numbers that make 1; `packed` in a byte each. */
+function weights(shares: Float32Array, packed: boolean): BufferAttribute {
+  if (!packed) return new BufferAttribute(shares, 4);
+  const bytes = new Uint8Array(shares.length);
+  for (let i = 0; i < shares.length; i += 4) {
+    let most = i, left = 255;
+    for (let k = i; k < i + 4; k++) {
+      bytes[k] = Math.round(shares[k] * 255);
+      left -= bytes[k];
+      if (shares[k] > shares[most]) most = k;
+    }
+    // Not 1 to a hair, and the figure would shrink or swell there
+    if (left !== 255) bytes[most] += left;
+  }
+  return new BufferAttribute(bytes, 4, true);
+}
+
+/** The triangles of several parts whose points follow each other. */
+function joined(parts: readonly ShadowForm[]): BufferAttribute {
+  const vertices = parts.reduce((sum, p) => sum + p.positions.length / 3, 0);
+  const length = parts.reduce((sum, p) => sum + p.indices.length, 0);
+  const indices = vertices < 65536 ? new Uint16Array(length) : new Uint32Array(length);
+  let at = 0;
+  let base = 0;
+  for (const p of parts) {
+    for (let i = 0; i < p.indices.length; i++) indices[at++] = p.indices[i] + base;
+    base += p.positions.length / 3;
+  }
+  return new BufferAttribute(indices, 1);
+}
+
+/** What casts the shadow in place of the mesh (rig/FigureMesh.ts). */
+function shadowForm(parts: ShadowForm[]): BufferGeometry {
+  const vertices = parts.reduce((sum, p) => sum + p.positions.length / 3, 0);
+  const position = new Float32Array(vertices * 3), skinIndex = new Uint8Array(vertices * 4), skinWeight = new Float32Array(vertices * 4);
+  let base = 0;
+  for (const p of parts) {
+    position.set(p.positions, base * 3);
+    if (p.skinIndex) skinIndex.set(p.skinIndex, base * 4);
+    if (p.skinWeight) skinWeight.set(p.skinWeight, base * 4);
+    base += p.positions.length / 3;
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
+  geometry.setAttribute('skinWeight', weights(skinWeight, true));
+  geometry.setIndex(joined(parts));
   return geometry;
 }

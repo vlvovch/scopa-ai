@@ -18,7 +18,7 @@ import { diffSnapshots } from '../director/events';
 import { PERSONAS } from '../director/personas';
 import { Effects } from '../effects/Effects';
 import { OPPONENT_SEAT } from '../space';
-import { moveMs, TURN_MS_3D } from '../timing';
+import { moveMs, playsIn, TURN_MS_3D } from '../timing';
 import { createTable, createVenue } from '../venues';
 import type { LabContext } from './main';
 
@@ -54,6 +54,7 @@ class Turns {
     const captured = cards(takes);
     const play = { seat, card: played, captured };
     if (seat === 'cpu') {
+      playsIn('lay', takes !== '');
       this.cue(() => ({ thinking: 'cpu' }), 1.2);
       this.cue(() => ({ thinking: null, play: { ...play, phase: 'reveal' } }), TURN_MS_3D.reveal / 1000);
     }

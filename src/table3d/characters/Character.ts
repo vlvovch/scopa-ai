@@ -5,6 +5,7 @@ import type { Object3D, Vector3 } from 'three';
 import type { Stack } from '../cards/CardTable';
 import type { Gather } from '../cards/gather';
 import type { Act, Mood, PersonaId, QualityLevel } from '../contract';
+import type { HairLevel } from '../stage/quality';
 
 export interface CharacterOptions {
   quality: QualityLevel;
@@ -91,7 +92,7 @@ export interface Character {
   update(dt: number, time: number): void;
   setSpeed(speed: number): void;
   /** For what is only drawn on a quick device; the sculpture keeps the detail it was made with. */
-  setQuality?(level: QualityLevel): void;
+  setQuality?(level: HairLevel): void;
   /** Cards in the fan. With none, the hands rest on the table. */
   setHandCount(count: number): void;
   /** `strength` 0..1: how much of the mood shows; default all of it. */

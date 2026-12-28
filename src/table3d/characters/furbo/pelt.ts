@@ -14,7 +14,7 @@ import {
   BufferAttribute, BufferGeometry, Color, Data3DTexture, InstancedBufferGeometry, LessDepth, LinearFilter, LinearMipmapLinearFilter, Matrix4, MeshStandardMaterial,
   RepeatWrapping, RGFormat, UnsignedByteType, Vector3, type SkinnedMesh,
 } from 'three';
-import type { QualityLevel } from '../../contract';
+import type { HairLevel } from '../../stage/quality';
 import { Pace } from '../../venues/kit/pace';
 import { FigureMesh } from '../rig/FigureMesh';
 import type { Fur, GrowingFur } from '../rig/Humanoid';
@@ -24,8 +24,8 @@ import { seededRandom } from '../sculpt/noise';
 import type { Vec3 } from '../sculpt/sdf';
 import { COLOURS, isFur, type Combing } from './coat';
 
-/** Layers by quality; where they are not worth their price, he has the sculpted locks alone. */
-export const LAYERS: Record<QualityLevel, number> = { low: 0, medium: 10, high: 14 };
+/** Layers by quality. 0 would leave him the sculpted locks alone, as `none` does. */
+export const LAYERS: Record<HairLevel, number> = { none: 0, low: 4, medium: 10, high: 14 };
 
 /** Length of the hair at a vertex, in world units; 0 where it ends, and less where none is near. */
 export type HairLength = (x: number, y: number, z: number, bone: number, felt: number, open: number) => number;
@@ -116,7 +116,7 @@ const SHORT = 0.06;
  * for each side of a thin lock. Its points are the means of those of the
  * sculpture, so it bends and pulls faces with it.
  */
-export async function pelt(from: BufferGeometry, comb: readonly Combing[], lengthOf: HairLength, pace = new Pace()): Promise<InstancedBufferGeometry> {
+export async function pelt(from: BufferGeometry, comb: readonly Combing[], lengthOf: HairLength, pace = new Pace(), coarser = 1): Promise<InstancedBufferGeometry> {
   const read = (name: string) => from.getAttribute(name).array as Float32Array;
   const position = read('position'), normal = read('normal'), color = read('color'), matter = read('surfaceA'), tone = read('surfaceB');
   const skinIndex = read('skinIndex'), skinWeight = read('skinWeight');
@@ -134,7 +134,7 @@ export async function pelt(from: BufferGeometry, comb: readonly Combing[], lengt
   const next: number[] = [], lead: number[] = [], shares: number[] = [], sum: number[] = [];
   for (let i = 0; i < count; i++) {
     if (long[i] < 0) continue;
-    const a = i * 3, short = long[i] < SHORT, cell = short ? CELL.short : CELL.long;
+    const a = i * 3, short = long[i] < SHORT, cell = coarser * (short ? CELL.short : CELL.long);
     // Nine bits a side are enough for a figure, and a small number is found faster
     const key = ((((Math.floor(position[a] / cell) & 511) << 9 | (Math.floor(position[a + 1] / cell) & 511)) << 9 | (Math.floor(position[a + 2] / cell) & 511)) << 1) | (short ? 1 : 0);
     let at = first.get(key) ?? -1;
@@ -217,7 +217,9 @@ export async function pelt(from: BufferGeometry, comb: readonly Combing[], lengt
     return target;
   };
   geometry.setAttribute('skinIndex', new BufferAttribute(pick(new Uint8Array(points * 4), skinIndex), 4));
-  geometry.setAttribute('skinWeight', new BufferAttribute(pick(new Float32Array(points * 4), skinWeight), 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(
+    pick(new (skinWeight.constructor as new (length: number) => Float32Array)(points * 4), skinWeight), 4, from.getAttribute('skinWeight').normalized,
+  ));
   await pace.turn();
   const index = from.getIndex()!.array;
   const kept = points > 65535 ? new Uint32Array(index.length) : new Uint16Array(index.length);
@@ -354,9 +356,9 @@ void shine( const in IncidentLight lamp, vec3 normal, vec3 view, float open ) {
   glow += falling * ( edge * saturate( facing * 0.7 + 0.3 ) + 0.6 * saturate( facing + 0.7 ) * pow( saturate( - dot( lamp.direction, view ) ), 6.0 ) );
 }
 
-/** The number of the last layer for hair of a length. */
+/** The number of the last layer for hair of a length: there are two at least, or a point would be divided by nothing. */
 float lastFor( float share ) {
-  return layers * min( 1.0, 0.28 + 0.72 * share ) - 1.0;
+  return max( 1.0, layers * min( 1.0, 0.28 + 0.72 * share ) - 1.0 );
 }
 
 void main() {
@@ -465,6 +467,7 @@ const FRAGMENT = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 uniform mediump sampler3D hairMap;
+uniform bool halves;
 varying vec3 vRoot;
 centroid varying mediump vec3 vHair;
 centroid varying mediump vec3 vOther;
@@ -477,6 +480,8 @@ void main() {
   vec3 wide = dFdx( vRoot ), tall = dFdy( vRoot );
   float fine = HAIR_SIZE * HAIR_SIZE * min( dot( wide, wide ), dot( tall, tall ) );
   mediump float cover = clamp( ( strand.r - vCover.x ) * 12.0 / ( 1.0 + 0.3 * min( fine, 12.0 ) ) + 0.5, 0.0, 1.0 ) * vCover.y;
+  // Two samples can show a half; from a quarter a chip may make a pattern of dots
+  if ( halves ) cover = floor( cover * 2.0 + 0.5 ) * 0.5;
   if ( cover < 0.12 ) discard;
   // Every hair is on its own side of the border
   mediump vec3 tint = mix( vHair, vOther, clamp( vLit.a + 2.6 * strand.g, 0.0, 1.0 ) );
@@ -511,6 +516,8 @@ export interface Patch {
   comb: readonly Combing[];
   bone: string;
   at: Vec3;
+  /** How much coarser still the skin below the hair is at low quality. */
+  coarser: number;
 }
 
 /** How far the tips stay behind for one unit that the figure is ahead, in lengths of the hair, and the most of it. */
@@ -519,6 +526,7 @@ const GIVE = { share: 2.4, most: 0.55, frequency: 3.2, damping: 0.45 } as const;
 export class Pelt implements Fur {
   private readonly patches: { hair: FigureMesh[]; skin: SkinnedMesh; geometry: InstancedBufferGeometry; lag: SpringVector; give: Vector3; arm: Vector3; bone: string }[] = [];
   private readonly layers = { value: 1 };
+  private readonly halves = { value: false };
   private readonly materials: MeshStandardMaterial[] = [];
   private readonly ahead = new Vector3();
   private started = false;
@@ -528,7 +536,7 @@ export class Pelt implements Fur {
   add(mesh: SkinnedMesh, { bone, at }: Patch, geometry: InstancedBufferGeometry, upright: BufferGeometry): void {
     const give = new Vector3();
     const material = peltMaterial({
-      layers: this.layers, give: { value: give }, hairMap: { value: this.hairMap }, coatCream: { value: new Color(COLOURS.cream) }, coatDark: { value: new Color(COLOURS.dark) },
+      layers: this.layers, halves: this.halves, give: { value: give }, hairMap: { value: this.hairMap }, coatCream: { value: new Color(COLOURS.cream) }, coatDark: { value: new Color(COLOURS.dark) },
     });
     const hair = [upright, geometry].map((part, i) => {
       const drawn = new FigureMesh(part, material);
@@ -550,9 +558,10 @@ export class Pelt implements Fur {
     this.patches.push({ hair, skin: mesh, geometry, lag, give, arm, bone });
   }
 
-  setQuality(level: QualityLevel): void {
+  setQuality(level: HairLevel): void {
     const layers = LAYERS[level];
     this.layers.value = Math.max(2, layers);
+    this.halves.value = level === 'low';
     for (const { hair, skin, geometry } of this.patches) {
       hair.forEach((mesh) => (mesh.visible = layers > 0));
       geometry.instanceCount = Math.max(2, layers);
@@ -584,18 +593,18 @@ export class Pelt implements Fur {
  * time that takes the page would only wait for the sculptor. In small steps,
  * as the page is in use meanwhile.
  */
-export function growPelt(skeleton: RigSkeleton, patches: readonly Patch[], lengthOf: HairLength, quality: QualityLevel): GrowingFur {
+export function growPelt(skeleton: RigSkeleton, patches: readonly Patch[], lengthOf: HairLength, quality: HairLevel): GrowingFur {
   const hairMap = hairs();
   const skins = new Map<string, Promise<[InstancedBufferGeometry, BufferGeometry]>>();
-  const cover = async (geometry: BufferGeometry, comb: readonly Combing[]): Promise<[InstancedBufferGeometry, BufferGeometry]> => {
-    const pace = new Pace(), layers = await pelt(geometry, comb, lengthOf, pace);
+  const cover = async (geometry: BufferGeometry, { comb, coarser }: Patch): Promise<[InstancedBufferGeometry, BufferGeometry]> => {
+    const pace = new Pace(), layers = await pelt(geometry, comb, lengthOf, pace, quality === 'low' ? coarser : 1);
     await pace.turn();
     return [layers, fins(layers)];
   };
   return {
     skin: (name, geometry) => {
       const patch = patches.find(({ mesh }) => mesh === name);
-      if (patch) skins.set(name, cover(geometry, patch.comb));
+      if (patch) skins.set(name, cover(geometry, patch));
     },
     worn: async (meshes) => {
       const fur = new Pelt(skeleton, await hairMap);

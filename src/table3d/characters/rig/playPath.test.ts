@@ -29,12 +29,12 @@ describe.each(MANNERS)('%s', (manner) => {
   });
 
   it('moves without a jump, and never sinks deep into the cloth', () => {
-    for (const seed of SEEDS) for (const target of TARGETS) {
-      const p = plan(manner, seed, target);
+    for (const seed of SEEDS) for (const target of TARGETS) for (const taking of [false, true]) {
+      const p = plan(manner, seed, target, taking, taking ? 1.45 : 1.2);
       const knots = playPath(p, FAN);
       const at = nowhere(), before = nowhere();
       let leap = 0, sunk = 0;
-      for (let t = 0; t <= playTimes(manner, p.sec, false, seed).rest; t += 1 / 240) {
+      for (let t = 0; t <= playTimes(manner, p.sec, taking, seed).rest; t += 1 / 240) {
         along(knots, t, at);
         if (!TRACKS.every((track) => Number.isFinite(at[track]))) leap = Infinity;
         leap = Math.max(leap, Math.hypot(at.x - before.x, at.y - before.y, at.z - before.z));

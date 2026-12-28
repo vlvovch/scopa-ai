@@ -1,7 +1,7 @@
 // The coins of a sette bello come down among the cards: on a stack or beside
 // it, but never inside, whatever the size of its cards.
 
-import { type InstancedMesh, Matrix4, Vector3 } from 'three';
+import { type InstancedMesh, Matrix4, Points, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Stack } from '../cards/CardTable';
 import { CARD_H, CARD_W } from '../space';
@@ -139,5 +139,33 @@ describe('what is heard of them', () => {
     // Nothing of it is to be seen
     unseen.effects.object.children.concat(two.effects.object.children).forEach(({ visible }) => expect(visible).toBe(false));
     for (const { effects } of [seen, unseen, coins, two]) effects.dispose();
+  });
+});
+
+describe('the dust of a scopa', () => {
+  /** So many grains hang over the table, at the most, while the broom sweeps with so many pictures a second. */
+  const raised = (rate: number, sparse = false) => {
+    const effects = new Effects();
+    effects.sparse = sparse;
+    const dust = effects.object.children.find((part) => part instanceof Points) as Points;
+    effects.scopa('human');
+    let most = 0;
+    for (let time = 0; time < 6; time += 1 / rate) {
+      effects.tick(1 / rate);
+      const glow = [...(dust.geometry.getAttribute('glow').array as Float32Array)];
+      most = Math.max(most, glow.filter((grain) => grain > 0).length);
+      expect(effects.isBusy).toBe(time < 1.3 || dust.visible);
+    }
+    expect(effects.isBusy).toBe(false);
+    effects.dispose();
+    return most;
+  };
+
+  it('is as much with few pictures a second as with many, and half of it where that is too much', () => {
+    const [many, few, half] = [raised(90), raised(30), raised(45, true)];
+    expect(many).toBeGreaterThan(120);
+    expect(Math.abs(few / many - 1)).toBeLessThan(0.1);
+    expect(half / many).toBeGreaterThan(0.4);
+    expect(half / many).toBeLessThan(0.6);
   });
 });

@@ -4,6 +4,7 @@
 // its filter is replaced here, once, for all materials.
 
 import { ShaderChunk } from 'three';
+import { SIMPLER } from './simplerLight';
 
 /** Depth range of the key light's shadow camera; the filter needs it to measure gaps. */
 export const SHADOW_NEAR = 4;
@@ -55,6 +56,32 @@ const FILTER = /* glsl */ `
 				shadow = min( soft, 1.0 - max( 0.0, tightFar - touching ) / 6.0 );
 `;
 
+/**
+ * At the lowest quality: four soft samples round about, and only where they do not
+ * agree five more between them. Side by side they need no noise to look smooth. One
+ * width will do for all: what lies on the table has its own soft shadow
+ * (cards/cardMeshes.ts).
+ */
+const SHORT_FILTER = /* glsl */ `
+				vec2 apart = shadowRadius * ${(0.4).toFixed(2)} / shadowMapSize;
+				shadow = 0.0;
+				for ( int i = 0; i < 4; i ++ ) {
+					vec2 corner = vec2( i & 1, i >> 1 ) * 2.0 - 1.0;
+					vec2 aside = corner * apart;
+					shadow += texture( shadowMap, vec3( shadowCoord.xy + aside, shadowCoord.z + clamp( dot( slope, aside ), - steepest, steepest ) ) );
+				}
+				if ( shadow > 0.001 && shadow < 3.999 ) {
+					vec2 slant = clamp( slope * apart, - steepest, steepest );
+					shadow += 2.0 * texture( shadowMap, vec3( shadowCoord.xy + vec2( apart.x, 0.0 ), shadowCoord.z + slant.x ) );
+					shadow += 2.0 * texture( shadowMap, vec3( shadowCoord.xy - vec2( apart.x, 0.0 ), shadowCoord.z - slant.x ) );
+					shadow += 2.0 * texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.0, apart.y ), shadowCoord.z + slant.y ) );
+					shadow += 2.0 * texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.0, apart.y ), shadowCoord.z - slant.y ) );
+					shadow = ( shadow + 4.0 * texture( shadowMap, shadowCoord.xyz ) ) / 16.0;
+				} else {
+					shadow *= 0.25;
+				}
+`;
+
 let installed = false;
 
 /** Call before any material is compiled; later calls do nothing. */
@@ -67,5 +94,5 @@ export function installSoftShadows(): void {
   const divide = 'shadowCoord.xyz /= shadowCoord.w;';
   // Another version of three.js: keep its own filter.
   if (start < 0 || end < 0 || !source.includes(divide)) return;
-  ShaderChunk.shadowmap_pars_fragment = (source.slice(0, start) + FILTER + source.slice(end + ') * 0.2;'.length)).replace(divide, RECEIVER_PLANE);
+  ShaderChunk.shadowmap_pars_fragment = (source.slice(0, start) + `#ifdef ${SIMPLER}\n${SHORT_FILTER}\n#else\n${FILTER}\n#endif\n` + source.slice(end + ') * 0.2;'.length)).replace(divide, RECEIVER_PLANE);
 }

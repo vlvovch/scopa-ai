@@ -8,6 +8,7 @@ import { Gather } from '../../cards/gather';
 import { deckPose, layoutFor, type LyingPose, pilePose, tablePose, trickPose } from '../../cards/layout';
 import { Pose } from '../../cards/motion';
 import { CARD_H, CARD_W, CHARACTER, OPPONENT_SEAT } from '../../space';
+import type { PlayManner } from '../Character';
 import { RigSkeleton } from '../rig/skeleton';
 import { BONES, TAIL_AT } from './plan';
 import { Snake } from './Snake';
@@ -47,7 +48,7 @@ function sit() {
  * Plays a card onto the first of these and takes them all: the lowest place of the tail over the table,
  * the highest of its cut end, and how deep it gets into the stacks.
  */
-function takes(aspect: number, game: 'scopa' | 'briscola', places: LyingPose[], tops: LyingPose[] = []) {
+function takes(aspect: number, game: 'scopa' | 'briscola', places: LyingPose[], tops: LyingPose[] = [], manner: PlayManner = 'lay') {
   const { skeleton, mesh, snake } = sit();
   const stacks = tops.map(under);
   const { position, skinIndex } = mesh.geometry.attributes;
@@ -76,8 +77,8 @@ function takes(aspect: number, game: 'scopa' | 'briscola', places: LyingPose[], 
   };
   run(0.5);
   const [{ x, y, z, scale }] = places;
-  snake.playCard({ target: new Vector3(x, y, z), scale, slot: 1, manner: 'lay', seed: 0.4, sec: 1.2, taking: true });
-  run(1.2);
+  snake.playCard({ target: new Vector3(x, y, z), scale, slot: 1, manner, seed: 0.4, sec: 1.45, taking: true });
+  run(1.45);
   const layout = layoutFor(aspect, game);
   const gather = new Gather({
     seat: 'cpu', reach: 0.13, sec: 1.2, relish: 0.4, seed: 0.4, others: [], first: 0, held: true,
@@ -94,6 +95,15 @@ describe.each(Object.entries(SHAPES))('Esperto\'s tail on a %s table', (_, aspec
   it.each(grids.map((grid) => [`${grid.rows} x ${grid.cols}`, grid] as const))('takes from the near row of %s', (_, grid) => {
     for (const col of [0, grid.cols >> 1, grid.cols - 1]) {
       const { lowest, stumpY } = takes(aspect, 'scopa', [tablePose(grid, { row: grid.rows - 1, col }, 'coins-7')]);
+      expect(lowest).toBeGreaterThan(0);
+      expect(stumpY).toBeLessThan(-0.6);
+    }
+  });
+
+  it.each(['slide', 'toss', 'snap', 'show'] as const)('takes with another manner (%s)', (manner) => {
+    const grid = grids[grids.length - 1];
+    for (const row of [0, grid.rows - 1]) for (const col of [0, grid.cols - 1]) {
+      const { lowest, stumpY } = takes(aspect, 'scopa', [tablePose(grid, { row, col }, 'coins-7')], [], manner);
       expect(lowest).toBeGreaterThan(0);
       expect(stumpY).toBeLessThan(-0.6);
     }

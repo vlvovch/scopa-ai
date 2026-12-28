@@ -6,7 +6,7 @@
 // Arms hang on the collar bones, which lift and push them. The ends of the
 // chest go along (followShoulders), so that a ball never leaves its bearing.
 
-import { BufferAttribute, Float32BufferAttribute, LatheGeometry, Vector2, type BufferGeometry } from 'three';
+import { BufferAttribute, LatheGeometry, Vector2, type BufferGeometry } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { BodyPlan } from '../rig/body';
 import type { Humanoid } from '../rig/Humanoid';
@@ -48,16 +48,19 @@ const SIDES = 40;
 export function addBearings({ meshes: { body }, skeleton, spec: { plan } }: Humanoid, look: AndroidLook): void {
   const size = ballRadius(plan, look);
   const [x, y, z] = shoulderEnd(plan, look).at;
+  const { geometry } = body;
+  // One geometry has one kind of number for everybody's bones: at low quality they are bytes
+  const { normalized } = geometry.getAttribute('skinWeight');
   const rings = ([['L', 1], ['R', -1]] as const).flatMap(([side, sign]) => (look.bearing ?? bearing(look)).map(({ outline, surface }) => {
     const ring: BufferGeometry = new LatheGeometry(outline.map(([radius, height]) => new Vector2(radius * size, height * size)), SIDES);
     ring.deleteAttribute('uv');
     ring.rotateZ((-sign * Math.PI) / 2).translate(sign * x, y, z);
     const count = ring.getAttribute('position').count, bone = skeleton.indexOf(`collar${side}`);
     ring.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(count * 4).map((_, i) => (i % 4 ? 0 : bone)), 4));
-    ring.setAttribute('skinWeight', new Float32BufferAttribute(new Float32Array(count * 4).map((_, i) => (i % 4 ? 0 : 1)), 4));
+    const shares = normalized ? new Uint8Array(count * 4).fill(255) : new Float32Array(count * 4).fill(1);
+    ring.setAttribute('skinWeight', new BufferAttribute(shares.map((share, i) => (i % 4 ? 0 : share)), 4, normalized));
     return dress(ring, surface);
   }));
-  const { geometry } = body;
   body.geometry = mergeGeometries([geometry, ...rings]);
   [geometry, ...rings].forEach((part) => part.dispose());
 }

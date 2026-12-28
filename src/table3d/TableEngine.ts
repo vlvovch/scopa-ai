@@ -6,8 +6,8 @@
 
 import { Color, Raycaster, Vector2, Vector3, type Object3D, type Scene } from 'three';
 import {
-  clothIn, type AnimationSpeed, type ClothId, type DeckType, type PersonaId, type QualitySetting, type TableActions,
-  type TableCloth, type TableSnapshot, type VenueId,
+  clothIn, type AnimationSpeed, type ClothId, type DeckType, type PersonaId, type QualityLevel, type QualitySetting,
+  type TableActions, type TableCloth, type TableSnapshot, type VenueId,
 } from './contract';
 import { SPEED_MULTIPLIER, type OpponentVoice } from '../hooks/useSettings';
 import { CardTable } from './cards/CardTable';
@@ -24,9 +24,13 @@ import { PERSONAS } from './director/personas';
 import { CardSounds } from './sound/CardSounds';
 import { OPPONENT_SEAT } from './space';
 import { Speaker } from './speech/Speaker';
+import type { Measuring } from './stage/Measuring';
+import { momentOf } from './stage/moment';
 import { levelFor } from './stage/quality';
 import { Stage } from './stage/Stage';
+import { asksToMeasure } from './ui/load';
 import { createTable, createVenue } from './venues';
+import { outlined } from './venues/simplerLight';
 import type { TableObject, Venue } from './venues/Venue';
 
 export interface EngineOptions {
@@ -99,11 +103,17 @@ export class TableEngine {
   private light: Promise<Scene> = new Promise(() => {});
   private character: Character | null = null;
   private cards: CardTable | null = null;
+  /**
+   * The tier that place, table and opponent were made for: what it says about their
+   * geometry and their light stays when another one is chosen in the middle of a match.
+   */
+  private madeFor: QualityLevel | null = null;
   private readonly speaker = new Speaker();
   private readonly player = new Attendance(() => this.container);
   private readonly director: Director;
   private readonly effects = new Effects();
   private readonly sounds = new CardSounds();
+  private measuring: Measuring | null = null;
 
   private options: EngineOptions | null = null;
   private actions: TableActions = {};
@@ -146,11 +156,16 @@ export class TableEngine {
     this.stage.measure(false);
     this.stage.scene.add(this.effects.object);
     this.effects.sounds = this.sounds;
-    this.stage.onQuality((shadows, hair) => {
-      this.venue?.setQuality(shadows);
+    this.stage.onQuality((shadows, hair, sparse) => {
+      this.venue?.setQuality(this.shadowsFor(shadows));
+      this.effects.setQuality(shadows);
       this.character?.setQuality?.(hair);
+      this.effects.sparse = sparse;
     });
-    this.stage.onResize(() => this.effects.setViewHeight(this.stage.drawnSize.height));
+    this.stage.onResize(() => {
+      this.effects.setViewHeight(this.stage.drawnSize.height);
+      this.venue?.frame(this.stage.viewAtRest());
+    });
     this.director = new Director({
       stage: this.stage, effects: this.effects, speaker: this.speaker, player: this.player, say: (line) => this.speech.emit(line),
     });
@@ -160,6 +175,18 @@ export class TableEngine {
     canvas.addEventListener('pointerdown', this.onPointerDown);
     canvas.addEventListener('pointerup', this.onPointerUp);
     canvas.addEventListener('webglcontextlost', () => this.dropIfUnseen());
+    if (asksToMeasure) void this.offerMeasuring();
+  }
+
+  /** For testers (?stats=2): nobody else loads that file. */
+  private async offerMeasuring(): Promise<void> {
+    const { Measuring } = await import('./stage/Measuring');
+    if (this.disposed) return;
+    const { stage, effects } = this;
+    this.measuring = new Measuring({
+      stage, effects,
+      parts: () => ({ figure: this.character?.object, place: this.venue?.object, table: this.table?.object, cards: this.cards?.object }),
+    });
   }
 
   get canvas(): HTMLCanvasElement {
@@ -203,6 +230,7 @@ export class TableEngine {
       this.director.hush();
       this.cards?.cancelPointer();
       this.stage.canvas.remove();
+      this.measuring?.hide();
       // Nobody plays that game here any more: a scene that is ready only now must not perform it
       this.snapshot = null;
       this.linger(LINGER_MS.left);
@@ -235,9 +263,9 @@ export class TableEngine {
     else if (!inMatch) this.linger(LINGER_MS.dismissed);
   }
 
-  /** Nobody looks, and the scene was made for another quality: opponent and place would keep their geometry. */
+  /** Nobody looks, and the scene was made for another tier: opponent and place would keep their geometry and their light. */
   isOutdated({ quality }: EngineOptions): boolean {
-    return !this.container && this.options !== null && quality !== this.options.quality && levelFor(quality) !== this.stage.quality;
+    return !this.container && this.options !== null && levelFor(quality) !== (this.madeFor ?? this.stage.quality);
   }
 
   /** The scene that was asked for last is there, now and not only in a moment. */
@@ -452,7 +480,7 @@ export class TableEngine {
       this.table?.dispose();
       this.table = null;
       const table = await createTable({
-        quality: this.stage.quality, cloth, renderer: this.stage.renderer, prepare: (object) => this.startPrograms(object),
+        quality: this.madeFor!, cloth, renderer: this.stage.renderer, prepare: (object) => this.startPrograms(object),
       });
       if (this.disposed) return table.dispose();
       this.table = table;
@@ -479,6 +507,7 @@ export class TableEngine {
     const id = options.opponent;
     const accent = new Color(PERSONAS[id].accent);
     const venueId = this.venueFor(options);
+    this.takeLevel();
     // The opponent is sculpted in workers while the venue is being photographed
     const jobs: Array<Promise<void>> = [];
     if (this.venue?.id === venueId) this.venue.setAccent(accent);
@@ -495,6 +524,23 @@ export class TableEngine {
     this.director.setCast(id, this.character, this.venue);
   }
 
+  /** If another tier has been chosen since the scene was made, nothing of it stays for the next opponent. */
+  private takeLevel(): void {
+    const { quality } = this.stage;
+    if (this.madeFor === quality) return;
+    this.removeVenue();
+    this.removeCharacter();
+    this.table?.dispose();
+    this.table = this.cloth = null;
+    this.madeFor = quality;
+    this.stage.simpleLight = quality === 'low';
+  }
+
+  /** The simpler light reads the shadow map in few places, which only a small map forgives. */
+  private shadowsFor(level: QualityLevel): QualityLevel {
+    return this.madeFor === 'low' ? 'low' : level;
+  }
+
   /** Resolves when what is going to be in the scene can be drawn in its light without waiting. */
   private async startPrograms(object: Object3D): Promise<void> {
     await this.stage.prepare(object, await this.light);
@@ -506,10 +552,11 @@ export class TableEngine {
     this.light = new Promise((resolve) => (lit = resolve));
     // Cards, effects, and whoever and whatever stays
     void this.startPrograms(this.stage.scene);
-    const venue = await createVenue(id, { renderer: this.stage.renderer, quality: this.stage.quality, accent, lit });
+    const venue = await createVenue(id, { renderer: this.stage.renderer, quality: this.madeFor!, accent, lit });
     if (this.disposed) return venue.dispose();
     // The tier may have changed in the meantime
-    venue.setQuality(this.stage.quality);
+    venue.setQuality(this.shadowsFor(this.stage.quality));
+    venue.frame(this.stage.viewAtRest());
     this.venue = venue;
     this.leaveVenue = venue.enter(this.stage.scene);
     this.stage.scene.add(venue.object);
@@ -522,7 +569,7 @@ export class TableEngine {
     startSculpting();
     let character: Character;
     try {
-      character = await createCharacter(id, { quality: this.stage.quality, speed: playbackRate(this.options!.speed) });
+      character = await createCharacter(id, { quality: this.madeFor!, speed: playbackRate(this.options!.speed) });
     } catch (error) {
       // Stopped for someone else (configure): the next job makes that one
       if (!this.making) return;
@@ -534,6 +581,7 @@ export class TableEngine {
     character.setSpeed(playbackRate(this.options!.speed));
     this.character = character;
     character.object.position.set(OPPONENT_SEAT.x, OPPONENT_SEAT.y, OPPONENT_SEAT.z);
+    outlined(character.object);
     this.stage.scene.add(character.object);
     void this.startPrograms(character.object);
     this.cards!.setOpponent(character);
@@ -586,6 +634,7 @@ export class TableEngine {
     }
     this.table?.update(dt);
     this.effects.tick(dt);
+    this.stage.moment = momentOf(this.snapshot, this.cards?.isStill ?? false, this.effects.isBusy);
     this.emitLabels();
   }
 
@@ -662,6 +711,7 @@ export class TableEngine {
     window.clearTimeout(this.lingerTimer);
     stopSculpting();
     this.stage.stop();
+    this.measuring?.dispose();
     this.speaker.dispose();
     this.player.dispose();
     this.sounds.dispose();
@@ -676,16 +726,16 @@ export class TableEngine {
 
 let shared: TableEngine | null = null;
 
-/** The page's engine, created on first use. */
-export function acquireTableEngine(): TableEngine {
+/** The page's engine, created on first use. A new one, too, if nobody looks at that and its scene was made for another tier than `options` ask for. */
+export function acquireTableEngine(options?: EngineOptions): TableEngine {
+  if (options && shared?.isOutdated(options)) releaseEngine(shared);
   shared ??= new TableEngine();
   return shared;
 }
 
 /** Make the page's engine ready for a match that has not begun. Fails like a scene does: the engine is gone then. */
 export async function prepareTable(options: EngineOptions): Promise<void> {
-  if (shared?.isOutdated(options)) releaseEngine(shared);
-  await acquireTableEngine().prepare(options);
+  await acquireTableEngine(options).prepare(options);
 }
 
 /** The player has chosen the classic table. */

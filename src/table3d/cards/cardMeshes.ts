@@ -3,12 +3,12 @@
 // attention. Every card is one instance of each.
 
 import {
-  CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type MeshStandardMaterial,
+  CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type MeshDepthMaterial, type MeshStandardMaterial,
   OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Quaternion, ShaderMaterial, Vector3,
 } from 'three';
 import type { DeckType } from '../contract';
-import { CARD_CORNER, CARD_H, CARD_W } from '../space';
-import { createCardGeometry } from './cardGeometry';
+import { CARD_CORNER, CARD_H, CARD_W, SHADOW_ONLY } from '../space';
+import { COARSE, createCardGeometry } from './cardGeometry';
 import { type CardUniforms, createCardDepthMaterial, createCardMaterial } from './cardMaterial';
 import { type DeckTextures, loadDeckTextures } from './cardTextures';
 import { clamp01, overhang, type Pose } from './motion';
@@ -119,6 +119,7 @@ const UP = new Vector3(0, 1, 0);
 export class CardMeshes {
   readonly object = new Group();
   private readonly cards: InstancedMesh;
+  private readonly caster: InstancedMesh | null = null;
   private readonly shadows: InstancedMesh;
   private readonly glows: InstancedMesh;
   private readonly material: MeshStandardMaterial;
@@ -133,7 +134,7 @@ export class CardMeshes {
   private printing: Promise<void> = Promise.resolve();
   private disposed = false;
 
-  constructor(readonly capacity: number, private readonly fine: boolean, private readonly anisotropy: number) {
+  constructor(readonly capacity: number, private readonly fine: boolean, private readonly anisotropy: number, low = false) {
     this.uniforms = {
       uFaces: { value: null },
       uBack: { value: null },
@@ -148,15 +149,18 @@ export class CardMeshes {
     this.mark = dynamic(1);
     this.shadow = dynamic(4);
 
-    const geometry = createCardGeometry();
+    const geometry = createCardGeometry(low ? COARSE : undefined);
     geometry.setAttribute('aFace', this.face);
     geometry.setAttribute('aState', this.state);
     geometry.setAttribute('aMark', this.mark);
     this.material = createCardMaterial(this.uniforms);
     this.cards = new InstancedMesh(geometry, this.material, capacity);
-    this.cards.customDepthMaterial = createCardDepthMaterial();
-    this.cards.castShadow = true;
     this.cards.receiveShadow = true;
+    const depth = createCardDepthMaterial();
+    if (low) this.caster = this.makeCaster(depth);
+    const caster = this.caster ?? this.cards;
+    caster.customDepthMaterial = depth;
+    caster.castShadow = true;
 
     const shadowPlane = new PlaneGeometry(2, 2);
     shadowPlane.setAttribute('aShadow', this.shadow);
@@ -177,6 +181,18 @@ export class CardMeshes {
       this.object.add(mesh);
     }
     this.object.name = 'cards';
+  }
+
+  /** What casts the cards' shadows without being seen: the same cards without their edges. */
+  private makeCaster(material: MeshDepthMaterial): InstancedMesh {
+    const geometry = createCardGeometry(COARSE, false);
+    geometry.setAttribute('aState', this.state);
+    const caster = new InstancedMesh(geometry, material, this.capacity);
+    caster.instanceMatrix = this.cards.instanceMatrix;
+    caster.frustumCulled = false;
+    caster.layers.set(SHADOW_ONLY);
+    this.object.add(caster);
+    return caster;
   }
 
   /** Shows another deck; the old one stays until the new one is printed. Resolves when it is. */
@@ -258,8 +274,8 @@ export class CardMeshes {
     this.disposed = true;
     this.textures?.dispose();
     this.material.dispose();
-    this.cards.customDepthMaterial?.dispose();
-    for (const mesh of [this.cards, this.shadows, this.glows]) {
+    (this.caster ?? this.cards).customDepthMaterial?.dispose();
+    for (const mesh of [this.cards, this.shadows, this.glows, ...(this.caster ? [this.caster] : [])]) {
       mesh.geometry.dispose();
       mesh.dispose();
     }

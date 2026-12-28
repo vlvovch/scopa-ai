@@ -10,6 +10,7 @@ const world = vi.hoisted(() => ({
   /** Effects by the time they run: before the browser paints, and after. */
   before: [] as Array<() => void>,
   after: [] as Array<() => void>,
+  acquire: vi.fn((): unknown => world.engine),
   engine: {
     canvas: { addEventListener: () => {}, removeEventListener: () => {} },
     configure: () => Promise.resolve(),
@@ -31,15 +32,16 @@ vi.mock('react', () => ({
   useLayoutEffect: (effect: () => void) => void world.before.push(effect),
   useEffect: (effect: () => void) => void world.after.push(effect),
 }));
-vi.mock('../TableEngine', () => ({ acquireTableEngine: () => world.engine, releaseEngine: () => {} }));
+vi.mock('../TableEngine', () => ({ acquireTableEngine: world.acquire, releaseEngine: () => {} }));
 
 const control = { setReady: vi.fn(), fail: vi.fn() };
 const progress = vi.fn();
+const wanted = {};
 
 /** Everything a view does before it is painted for the first time. */
 function firstPicture() {
   // eslint-disable-next-line react-hooks/rules-of-hooks -- without React: its hooks are stand-ins here
-  useEngine({ current: {} as HTMLElement }, { options: {} } as never, control as unknown as Table3DControl, progress);
+  useEngine({ current: {} as HTMLElement }, { options: wanted } as never, control as unknown as Table3DControl, progress);
   world.before.forEach((effect) => effect());
 }
 
@@ -53,6 +55,8 @@ it('is ready before the first picture if the table is', () => {
   world.isUp = true;
   firstPicture();
   expect(world.engine.attach).toHaveBeenCalledOnce();
+  // One that was made for another tier would not do
+  expect(world.acquire).toHaveBeenCalledExactlyOnceWith(wanted);
   expect(control.setReady.mock.calls).toEqual([[true]]);
 });
 

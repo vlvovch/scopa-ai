@@ -169,7 +169,8 @@ const teeth = (): Shape =>
     .stretch(1, 2.6, 1).at(0, MOUTH_Y + 0.07, 0.012).skin(TEETH);
 
 export function headParts(plan: BodyPlan, look: HeadLook): SculptPart[] {
-  const shared = { mesh: 'head', origin: plan.head, bones: 'head' };
+  // Seams, lights and brows are drawn on the points of both meshes (drawLines)
+  const shared = { mesh: 'head', origin: plan.head, bones: 'head', drawn: true };
   return [
     {
       ...shared, name: 'faceplate', mesh: 'face', shape: faceParts(look), cell: 0.0202, occlusionReach: 0.2, morphs: faceMorphs(look.face),
@@ -180,7 +181,7 @@ export function headParts(plan: BodyPlan, look: HeadLook): SculptPart[] {
     { ...shared, name: 'mechanism', shape: mechanism(look), cell: 0.044 },
     { ...shared, name: 'ears', shape: earModule(look), cell: 0.025 },
     { ...shared, name: 'teeth', shape: teeth(), cell: 0.02 },
-    ...look.crown(look.face).map((part) => ({ ...shared, ...part })),
+    ...look.crown(look.face).map((part) => ({ ...shared, drawn: !part.mesh, ...part })),
   ];
 }
 

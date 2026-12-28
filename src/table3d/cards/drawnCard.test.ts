@@ -195,6 +195,21 @@ describe('a card on its way into the hand', () => {
     expect(picked(2)).toBe(NEW);
   });
 
+  it('leaves the table still no longer when it is in the fingers of the player', () => {
+    table.update(taken);
+    run(0.9);
+    table.update(draws());
+    run(1.5);
+    expect(table.isStill).toBe(true);
+    table.dragStart(table.pick(pointer(2))!, pointer(2));
+    run(0.5);
+    expect(table.isStill).toBe(false);
+    table.dragMove(pointer(2, { up: 0.02 }));
+    table.dragEnd(pointer(2, { up: 0.02 }), false);
+    run(0.5);
+    expect(table.isStill).toBe(true);
+  });
+
   it('is not played with the mouse by a slip while it is still over the table', () => {
     table.update(taken);
     run(0.9);

@@ -521,7 +521,7 @@ export const it: Translation = {
     farSeat: 'Il giocatore 2 ti siederà di fronte',
     quality: 'Qualità 3D',
     qualities: { auto: 'Auto', low: 'Bassa', medium: 'Media', high: 'Alta' },
-    qualityHint: 'Auto parte dalle capacità del dispositivo e si adatta mentre giochi.',
+    qualityHint: 'Auto parte dalle capacità del dispositivo e adatta luci e dettagli mentre giochi. Un livello scelto da te li mantiene: solo nitidezza e fluidità si adattano ancora al dispositivo.',
     voices: 'Voci degli avversari',
     voiceOptions: { speech: 'Parlano', murmur: 'Mormorano', off: 'Mute' },
     voicesNeedSound: 'L’audio è disattivato: non le sentirai.',

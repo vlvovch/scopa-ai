@@ -1,6 +1,6 @@
 // The place around the table: backdrop, lights, props, atmosphere.
 
-import type { Color, Object3D, Scene, WebGLRenderer } from 'three';
+import type { Camera, Color, Object3D, Scene, WebGLRenderer } from 'three';
 import type { ClothId, QualityLevel, VenueId } from '../contract';
 
 export interface VenueOptions {
@@ -25,6 +25,8 @@ export interface Venue {
   setAccent(accent: Color): void;
   /** Another tier: the shadows follow at once, the geometry stays as it was built. */
   setQuality(quality: QualityLevel): void;
+  /** Another window: what stands outside it need not cast shadows. `view` is all that will be seen in it (Stage.viewAtRest). */
+  frame(view: Camera): void;
   /** A short swell of light for big moments (0..1), e.g. a scopa. */
   flash(strength: number): void;
   dispose(): void;

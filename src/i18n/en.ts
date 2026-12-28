@@ -524,7 +524,7 @@ export const en = {
     farSeat: 'Player 2 will sit across from you',
     quality: '3D Quality',
     qualities: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' },
-    qualityHint: 'Auto starts from what your device can do and adjusts while you play.',
+    qualityHint: 'Auto starts from what your device can do and adjusts light and detail while you play. A level you choose keeps them: only sharpness and frame rate still adapt to your device.',
     voices: 'Opponents’ voices',
     voiceOptions: { speech: 'Speak', murmur: 'Murmur', off: 'Silent' },
     voicesNeedSound: 'The sound is off: you will not hear them.',

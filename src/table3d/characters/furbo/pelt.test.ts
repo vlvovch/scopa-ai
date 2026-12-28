@@ -1,6 +1,7 @@
 import { Euler, Group, Matrix4, ShaderChunk, SkinnedMesh, Skeleton, Vector3, type BufferGeometry, type Data3DTexture, type WebGLRenderer } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { bodyBones } from '../rig/body';
+import { QUALITY } from '../../stage/quality';
 import { RigSkeleton } from '../rig/skeleton';
 import { sculpt, type Sculpture } from '../sculpt/sculptor';
 import { limb } from '../sculpt/sdf';
@@ -203,7 +204,7 @@ describe('its material', () => {
 });
 
 describe('on the figure', () => {
-  const dressed = async (quality: 'medium' | 'high') => {
+  const dressed = async (quality: 'low' | 'medium' | 'high', of = figure) => {
     const parent = new Group();
     const wear = (geometry: BufferGeometry) => {
       const mesh = new SkinnedMesh(geometry);
@@ -211,17 +212,36 @@ describe('on the figure', () => {
       parent.add(mesh);
       return mesh;
     };
-    const skins = [wear(figure.head), wear(figure.body)];
-    const growing = growPelt(skeleton, ['head', 'body'].map((mesh) => ({ mesh, comb: combs(), bone: 'head', at: PLAN.head })), lengthFor(names), quality);
+    const skins = [wear(of.head), wear(of.body)];
+    const growing = growPelt(skeleton, ['head', 'body'].map((mesh, i) => ({ mesh, comb: combs(), bone: 'head', at: PLAN.head, coarser: [1.4, 2][i] })), lengthFor(names), quality);
     // As the sculptor finishes them
-    for (const name of ['body', 'head']) growing.skin(name, figure[name]);
+    for (const name of ['body', 'head']) growing.skin(name, of[name]);
     const fur = await growing.worn({ head: skins[0], body: skins[1] });
     const hair = parent.children.filter((child) => !skins.includes(child as SkinnedMesh)) as SkinnedMesh[];
     const layers = () => hair.filter(({ name }) => !name.endsWith('fins')).map(({ geometry }) => (geometry as unknown as { instanceCount: number }).instanceCount);
     return { fur, skins, hair, layers };
   };
 
-  it('has more layers at a higher quality, and none of it at the lowest', async () => {
+  it('is thin at low quality: a phone draws all of it in every picture', async () => {
+    const { detail, trim } = QUALITY.low;
+    const { fur, hair, layers } = await dressed('low', await sculpt([...headParts(PLAN), ...bodyParts(PLAN)], { skeleton, detail, trim }));
+    const each = (fin: boolean) => hair.filter(({ name }) => name.endsWith('fins') === fin).map(({ geometry }) => geometry.getIndex()!.count / 3);
+    const sum = (all: number[]) => all.reduce((some, one) => some + one, 0);
+    expect(sum(each(false).map((one, i) => one * layers()[i])) + sum(each(true))).toBeLessThan(64_000);
+    fur.dispose();
+  }, 60_000);
+
+  it('takes the shares of the bones in the numbers they come in', async () => {
+    // Bytes at low quality: read as whole numbers, the hair flew away
+    const weights = figure.head.getAttribute('skinWeight');
+    const layers = await pelt(figure.head, combs(), lengthFor(names));
+    const mine = layers.getAttribute('skinWeight');
+    expect(mine.normalized).toBe(weights.normalized);
+    expect(mine.array.constructor).toBe(weights.array.constructor);
+    for (let v = 0; v < mine.count; v += 37) expect([0, 1, 2, 3].reduce((sum, c) => sum + mine.getComponent(v, c), 0)).toBeCloseTo(1, 1);
+  });
+
+  it('has more layers at a higher quality, and none of it if there shall be none', async () => {
     const { fur, skins, hair, layers } = await dressed('high');
     expect(hair).toHaveLength(4);
     expect(layers()).toEqual([LAYERS.high, LAYERS.high]);
@@ -231,10 +251,24 @@ describe('on the figure', () => {
     expect(layers()).toEqual([LAYERS.medium, LAYERS.medium]);
     expect(LAYERS.medium).toBeLessThan(LAYERS.high);
     fur.setQuality('low');
+    expect(layers()).toEqual([LAYERS.low, LAYERS.low]);
+    fur.setQuality('none');
     expect(hair.some(({ visible }) => visible)).toBe(false);
     expect(skins.map(({ renderOrder }) => renderOrder)).toEqual([0, 0]);
     fur.setQuality('high');
     expect(hair.every(({ visible }) => visible)).toBe(true);
+    fur.dispose();
+  });
+
+  it('shows no quarters of a pixel with the two samples of the lowest quality, and elsewhere as many shades as there are', async () => {
+    const { fur, hair } = await dressed('high');
+    const uniforms: Record<string, { value: unknown }> = {};
+    (hair[0].material as ReturnType<typeof peltMaterial>).onBeforeCompile({ vertexShader: '', fragmentShader: '', uniforms } as never, {} as WebGLRenderer);
+    const halves = (['low', 'medium', 'high'] as const).map((level) => {
+      fur.setQuality(level);
+      return uniforms.halves.value;
+    });
+    expect(halves).toEqual([true, false, false]);
     fur.dispose();
   });
 

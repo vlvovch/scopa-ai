@@ -5,7 +5,9 @@ import { Color, Group, PerspectiveCamera, Scene, type ColorRepresentation, type 
 import type { VenueId } from '../../contract';
 import { prepare } from '../../stage/programs';
 import { QUALITY } from '../../stage/quality';
+import { castInView } from '../casters';
 import { LightingRig, type LightingRecipe } from '../lighting';
+import { simplerLight } from '../simplerLight';
 import type { Venue, VenueOptions } from '../Venue';
 import { Backdrop } from './backdrop';
 import { Dust } from './dust';
@@ -61,6 +63,7 @@ export async function buildVenue(recipe: VenueRecipe, options: VenueOptions): Pr
   const lit = new Scene();
   lit.add(object);
   rig.enter(lit);
+  if (quality === 'low') simplerLight(lit);
   const camera = new PerspectiveCamera();
   void prepare(renderer, lit, camera, lit);
   options.lit?.(lit);
@@ -104,6 +107,7 @@ export async function buildVenue(recipe: VenueRecipe, options: VenueOptions): Pr
     },
     setAccent: (accent: Color) => rig.setAccent(accent),
     setQuality: (level) => rig.setQuality(level),
+    frame: (view) => props.forEach((prop) => castInView(prop.object, rig.lamp, view)),
     flash: (strength) => rig.flash(strength),
     dispose() {
       rig.dispose();

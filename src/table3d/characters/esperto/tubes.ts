@@ -163,8 +163,9 @@ function spread(t: number, out: number[]): void {
   out[3] = (t * t * t) / 6;
 }
 
-export function snakeTubes(skeleton: RigSkeleton): BufferGeometry {
-  const tubes = [BODY, TAIL, COIL];
+/** `share` of the rings and of the points in a ring: the scales are drawn, not modelled, and look the same on fewer of them. */
+export function snakeTubes(skeleton: RigSkeleton, share = 1): BufferGeometry {
+  const tubes = [BODY, TAIL, COIL].map((tube) => ({ ...tube, rings: Math.round(tube.rings * share), sides: Math.round(tube.sides * share) }));
   const count = tubes.reduce((sum, t) => sum + (t.rings + 1) * (t.sides + 1), 0);
   const position = new Float32Array(count * 3), normal = new Float32Array(count * 3);
   const color = new Uint16Array(count * 4), surfaceA = new Uint8Array(count * 4), surfaceB = new Uint8Array(count * 4);
@@ -196,8 +197,8 @@ export function snakeTubes(skeleton: RigSkeleton): BufferGeometry {
       spread(hold - between, shares);
       const plates = tube.belly(d), strength = tube.strength(d), open = tube.open(d);
       for (let side = 0; side <= tube.sides; side++, v++) {
-        const share = side / tube.sides;
-        const a = share * Math.PI * 2, x = Math.sin(a), z = Math.cos(a);
+        const around = side / tube.sides;
+        const a = around * Math.PI * 2, x = Math.sin(a), z = Math.cos(a);
         const deep = z > 0 ? here.belly : here.back;
         at(here, x, z, p).applyQuaternion(turn).add(middle).toArray(position, v * 3);
         unit.set(x * deep, swell * deep, z * here.side).normalize().applyQuaternion(turn).toArray(normal, v * 3);
@@ -206,7 +207,7 @@ export function snakeTubes(skeleton: RigSkeleton): BufferGeometry {
         surfaceA.set([MATTER.roughness * 255, MATTER.fuzz * 255, 0, 0], v * 4);
         surfaceB.set([0, 0, MATTER.scatter * 255, strength * 255], v * 4);
         const fromFront = Math.min(a, Math.PI * 2 - a);
-        scaleAt.set([share * tube.scales, along * tube.towardsTail, (fromFront - plates) * (here.side + deep) * 0.5, tube.scales], v * 4);
+        scaleAt.set([around * tube.scales, along * tube.towardsTail, (fromFront - plates) * (here.side + deep) * 0.5, tube.scales], v * 4);
         for (let k = 0; k < 4; k++) {
           skinIndex[v * 4 + k] = bone + clamp(between - 1 + k, 0, tube.bones - 1);
           skinWeight[v * 4 + k] = shares[k];

@@ -34,3 +34,6 @@ export function useMatchKey(roundNumber: number, cardsLeft: number): number {
   }, [roundNumber, cardsLeft]);
   return key;
 }
+
+/** Which match a round belongs to: its key in a snapshot without the round number (adapters). */
+export const matchOf = (roundKey: string): string => roundKey.slice(0, roundKey.lastIndexOf('-'));

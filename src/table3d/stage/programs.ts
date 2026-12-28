@@ -17,6 +17,7 @@ import {
   WebGLRenderTarget,
   type Camera,
   type InstancedMesh,
+  type LightShadow,
   type Material,
   type Object3D,
   type Scene,
@@ -127,19 +128,25 @@ export function unveiled(scene: Scene, camera: Camera, draw: () => void, some?: 
       node.frustumCulled = false;
       undo.push(() => (node.frustumCulled = true));
     }
-    if (some && node instanceof Light) single(node);
+    if (some && node instanceof Light) {
+      single(node);
+      if (node.castShadow) only((node as Light & { shadow: LightShadow }).shadow.camera);
+    }
     node.children.forEach(shown);
   };
   const single = (node: Object3D): void => {
     node.layers.enable(SPARE_LAYER);
     undo.push(() => node.layers.disable(SPARE_LAYER));
   };
+  const only = (eye: Object3D): void => {
+    const { mask } = eye.layers;
+    eye.layers.set(SPARE_LAYER);
+    undo.push(() => (eye.layers.mask = mask));
+  };
   shown(scene);
   if (some) {
-    const { mask } = camera.layers;
     some.forEach(single);
-    camera.layers.set(SPARE_LAYER);
-    undo.push(() => (camera.layers.mask = mask));
+    only(camera);
   }
   try {
     draw();
@@ -201,6 +208,8 @@ function prepareShadows(renderer: WebGLRenderer, root: Object3D, camera: Camera,
     let depth = kinds.get(kind);
     if (!depth) {
       depth = new MeshDepthMaterial();
+      // Only the depth counts: without colours the chip need not shade at all
+      depth.colorWrite = false;
       if (cutOut(node)) depth.alphaTest = 0.5;
       kinds.set(kind, depth);
       start(node, depth);

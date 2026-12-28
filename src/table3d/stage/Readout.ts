@@ -1,16 +1,18 @@
 // For testers: with ?stats=1 in the address a small line in the corner of the
 // 3D table says how it runs, for example
 //
-//   58 fps  medium -glow  2.25/2.63  4.1 ms  Mali-G715
+//   44/45 fps of 90  medium -glow  2.25/2.63  4.1 ms  Mali-G715
 //
-// pictures a second; the tier, and what 'auto' does without (`-glow`: the
-// extras, `-px`, `-px2`: pixels); pixels drawn / of the screen for one of the
-// page's; what a picture takes on the page's own thread; the graphics chip, if
-// the browser tells. Numbers for developers, so nothing here is translated.
+// pictures a second that were drawn / asked for (Governor.ts), and those of the
+// screen; the tier, and what is done without (`-glow`: the extras, `-px`, `-px2`:
+// pixels, `-hair`, `-dust`); pixels drawn / of the screen for one of the page's;
+// what a picture takes on the page's own thread; the graphics chip, if the
+// browser tells. Numbers for developers, so nothing here is translated.
 
 import type { WebGLRenderer } from 'three';
 import type { QualityLevel } from '../contract';
 import { asksForStats } from '../ui/load';
+import { chipOf } from './chip';
 import type { PixelSize } from './Picture';
 import type { Saving } from './quality';
 
@@ -24,14 +26,7 @@ interface Stage {
   readonly savings: Saving;
   readonly size: { width: number };
   readonly drawnSize: PixelSize;
-}
-
-function chipOf(renderer: WebGLRenderer): string {
-  const gl = renderer.getContext();
-  const info = gl.getExtension('WEBGL_debug_renderer_info');
-  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
-  // ANGLE wraps it: "ANGLE (ARM, Mali-G715, OpenGL ES 3.2)"
-  return /^ANGLE \([^,]*, (?:ANGLE Metal Renderer: )?([^,]*)/.exec(name)?.[1].trim() ?? name;
+  readonly rates: { asked: number; screen: number };
 }
 
 export class Readout {
@@ -56,12 +51,12 @@ export class Readout {
     this.elapsed += sec;
     this.busy += ms;
     if (this.elapsed < EVERY) return;
-    const { canvas, quality, savings, size, drawnSize } = this.stage;
+    const { canvas, quality, savings, size, drawnSize, rates } = this.stage;
     // The canvas moves from view to view
     if (this.line.parentElement !== canvas.parentElement) canvas.after(this.line);
     this.line.textContent = [
-      `${Math.round(this.frames / this.elapsed)} fps`,
-      quality + (savings.extras ? ' -glow' : '') + ['', ' -px', ' -px2'][savings.pixels],
+      `${Math.round(this.frames / this.elapsed)}/${Math.round(rates.asked)} fps of ${Math.round(rates.screen)}`,
+      quality + (savings.extras ? ' -glow' : '') + ['', ' -px', ' -px2'][savings.pixels] + (savings.hair ? ' -hair' : '') + (savings.sparks ? ' -dust' : ''),
       `${(drawnSize.width / size.width).toFixed(2)}/${devicePixelRatio.toFixed(2)}`,
       `${(this.busy / this.frames).toFixed(1)} ms`,
       this.chip,

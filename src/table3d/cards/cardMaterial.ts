@@ -132,7 +132,7 @@ export function createCardMaterial(uniforms: CardUniforms): MeshStandardMaterial
  * player's hand cast none: they float before the eye, not under the lamp.
  */
 export function createCardDepthMaterial(): MeshDepthMaterial {
-  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, colorWrite: false });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aState;')

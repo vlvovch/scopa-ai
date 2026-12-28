@@ -8,6 +8,7 @@ import { clothIn, HOME_VENUE, type PersonaId, type TableActions, type TableSnaps
 import type { TableHud } from './ui/hud';
 import { canShowTable3D, loadedTableView, loadTableView, type TableViewComponent } from './ui/load';
 import { LoadingTable } from './ui/LoadingTable';
+import { matchOf } from './ui/useMatchKey';
 import type { Table3DControl } from './ui/useTable3D';
 import styles from './Table3D.module.css';
 
@@ -43,7 +44,7 @@ class Boundary extends Component<{ onError: () => void; children: ReactNode }, {
 }
 
 export function Table3D(props: Table3DProps) {
-  const { opponent, settings, table3d } = props;
+  const { snapshot, opponent, settings, table3d } = props;
   const { fail } = table3d;
   // In a wrapper object: a component is a function, and state setters call functions
   const [loaded, setLoaded] = useState<{ View: TableViewComponent } | null>(() => {
@@ -51,6 +52,12 @@ export function Table3D(props: Table3DProps) {
     return View && { View };
   });
   const [progress, setProgress] = useState(0);
+
+  // An online rematch comes without a start screen in between. If another level has been
+  // chosen since the last match began, the view comes up anew, with a table made for that
+  const match = matchOf(snapshot.roundKey), quality = settings.view3dQuality;
+  const [begun, setBegun] = useState({ match, quality });
+  if (begun.match !== match) setBegun({ match, quality });
 
   useEffect(() => {
     if (!canShowTable3D()) {
@@ -85,7 +92,7 @@ export function Table3D(props: Table3DProps) {
     <div className={styles.root} data-testid="table3d">
       {loaded && (
         <Boundary onError={() => fail('stopped')}>
-          <loaded.View {...props} onProgress={setProgress} />
+          <loaded.View key={begun.quality} {...props} onProgress={setProgress} />
         </Boundary>
       )}
       <LoadingTable

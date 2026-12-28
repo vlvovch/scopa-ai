@@ -11,6 +11,12 @@ import { FULL_WINDOW, GRAIN } from './grade';
 const CRISP = -0.72;
 /** How much of what overshoots beside an edge may stay: none looks flat, all of it draws outlines. */
 const OVERSHOOT = 0.3;
+/**
+ * Pixels that differ by less than this (0..1) have no edge between them: the
+ * blurred place behind the table, the white of a card. There the mean of them
+ * is as good, and more than half of the reading is saved.
+ */
+const EVEN = 4.5 / 255;
 
 const FRAGMENT = /* glsl */ `
   uniform sampler2D picture;
@@ -30,29 +36,34 @@ const FRAGMENT = /* glsl */ `
     lean = (inner - near) / inner;
   }
 
-  vec3 look(vec2 at) { return texture2D(picture, at / size).rgb; }
+  vec3 look(vec2 at) { return textureLod(picture, at / size, 0.0).rgb; }
 
   void main() {
     vec2 at = vUv * size - 0.5;
-    vec2 first = floor(at);
-    vec2 before, inner, after, lean;
-    shares(at - first, before, inner, after, lean);
-    vec2 middle = first + 0.5 + lean;
-    // The four corners count for next to nothing and are left out
-    vec3 sum = look(middle) * inner.x * inner.y
-      + look(vec2(first.x - 0.5, middle.y)) * before.x * inner.y
-      + look(vec2(first.x + 2.5, middle.y)) * after.x * inner.y
-      + look(vec2(middle.x, first.y - 0.5)) * inner.x * before.y
-      + look(vec2(middle.x, first.y + 2.5)) * inner.x * after.y;
-    sum /= inner.x * inner.y + (before.x + after.x) * inner.y + inner.x * (before.y + after.y);
-    // Nothing much brighter or darker than what was drawn right here
+    vec2 first = floor(at), way = at - first;
     ivec2 last = ivec2(size) - 1, cell = ivec2(first);
     vec3 a = texelFetch(picture, clamp(cell, ivec2(0), last), 0).rgb;
     vec3 b = texelFetch(picture, clamp(cell + ivec2(1, 0), ivec2(0), last), 0).rgb;
     vec3 c = texelFetch(picture, clamp(cell + ivec2(0, 1), ivec2(0), last), 0).rgb;
     vec3 d = texelFetch(picture, clamp(cell + 1, ivec2(0), last), 0).rgb;
-    vec3 kept = clamp(sum, min(min(a, b), min(c, d)), max(max(a, b), max(c, d)));
-    gl_FragColor = vec4(mix(kept, sum, ${OVERSHOOT.toFixed(2)}) + grain(), 1.0);
+    vec3 low = min(min(a, b), min(c, d)), high = max(max(a, b), max(c, d)), apart = high - low;
+    vec3 seen;
+    if (max(apart.r, max(apart.g, apart.b)) < ${EVEN.toFixed(4)}) seen = mix(mix(a, b, way.x), mix(c, d, way.x), way.y);
+    else {
+      vec2 before, inner, after, lean;
+      shares(way, before, inner, after, lean);
+      vec2 middle = first + 0.5 + lean;
+      // The four corners count for next to nothing and are left out
+      vec3 sum = look(middle) * inner.x * inner.y
+        + look(vec2(first.x - 0.5, middle.y)) * before.x * inner.y
+        + look(vec2(first.x + 2.5, middle.y)) * after.x * inner.y
+        + look(vec2(middle.x, first.y - 0.5)) * inner.x * before.y
+        + look(vec2(middle.x, first.y + 2.5)) * inner.x * after.y;
+      sum /= inner.x * inner.y + (before.x + after.x) * inner.y + inner.x * (before.y + after.y);
+      // Nothing much brighter or darker than what was drawn right here
+      seen = mix(clamp(sum, low, high), sum, ${OVERSHOOT.toFixed(2)});
+    }
+    gl_FragColor = vec4(seen + grain(), 1.0);
   }`;
 
 export function enlargeMaterial(): ShaderMaterial {

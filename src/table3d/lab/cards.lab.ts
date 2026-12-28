@@ -185,7 +185,6 @@ export default async function cardsLab({ stage, params, button }: LabContext) {
   }
 
   const manner = (params.get('manner') ?? 'lay') as PlayManner;
-  playsIn(manner);
   // The same gesture every time, for pictures that can be compared
   const seed = Number(params.get('seed') ?? 0.4);
   const table = new CardTable({
@@ -222,6 +221,7 @@ export default async function cardsLab({ stage, params, button }: LabContext) {
   const n = Number(params.get('n') ?? 1);
   const name = params.get('scene') ?? 'deal';
   const start = () => {
+    playsIn(manner, seat === 'cpu' && (name === 'take' || name === 'scopa'));
     script = scenarios[name]({
       table, dealer, seat, n, speed, lying: Number(params.get('lying') ?? Math.max(5, n)), at: Number(params.get('at') ?? 1),
       held: Number(params.get('held') ?? 3), open: params.has('open'),

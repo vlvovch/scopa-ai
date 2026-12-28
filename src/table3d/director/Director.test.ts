@@ -41,6 +41,8 @@ describe('Director', () => {
   let said: Array<SpeechLine | null>;
   let director: Director;
   let effects: Record<'scopa' | 'hearScopa' | 'coinBurst' | 'hearCoins' | 'confetti', ReturnType<typeof vi.fn>>;
+  /** Where the camera was sent, as the distance from where it rests. */
+  let nudges: number[];
   const run = (seconds: number) => { for (let t = 0; t < seconds; t += 0.05) director.tick(0.05); };
   const see = (events: TableEvent[], snapshot = base) => director.observe(snapshot, events);
 
@@ -49,7 +51,10 @@ describe('Director', () => {
   const begin = () => {
     cast = fakeCharacter();
     said = [];
-    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
+    nudges = [];
+    // All that may move the camera: whatever else it is asked for is an error
+    const nudgeCamera = (position: number[], target: number[] = [0, 0, 0]) => { nudges.push(Math.hypot(...position, ...target)); };
+    const stage = { camera: new PerspectiveCamera(), nudgeCamera } as unknown as Stage;
     effects = { scopa: vi.fn(), hearScopa: vi.fn(), coinBurst: vi.fn(), hearCoins: vi.fn(), confetti: vi.fn() };
     director = new Director({ stage, effects, say: (line) => said.push(line) });
     director.sound = false;
@@ -77,6 +82,27 @@ describe('Director', () => {
     see([{ type: 'matchEnd', winner: 'human' }]);
     run(1);
     expect(effects.confetti).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the camera still while cards are played, whatever is taken, and moves it for the end of a round only', () => {
+    for (const seat of ['cpu', 'human'] as const) {
+      const events: TableEvent[][] = [
+        [{ type: 'turn', seat }], [{ type: 'thinking', seat, on: true }], [{ type: 'thinking', seat, on: false }],
+        [{ type: 'capture', seat, cards: [], value: 0 }], [{ type: 'capture', seat, cards: [], value: 1 }],
+        [{ type: 'trickWon', seat, points: 21, cards: [] }], [{ type: 'setteBello', seat }], [{ type: 'scopa', seat }],
+      ];
+      for (const now of events) {
+        see(now);
+        run(4);
+      }
+    }
+    expect(cast.reactions).toEqual(expect.arrayContaining(['setteBello', 'oppSetteBello', 'scopa', 'oppScopa']));
+    expect(nudges.filter((far) => far > 0)).toEqual([]);
+    see([{ type: 'roundEnd', winner: 'cpu' }]);
+    run(1);
+    expect(last(nudges)).toBeGreaterThan(1);
+    see([{ type: 'roundStart' }]);
+    expect(last(nudges)).toBe(0);
   });
 
   it('does not let a small reaction cut off a big one', () => {
@@ -270,7 +296,7 @@ describe('Director', () => {
       }),
       stop: vi.fn(),
     };
-    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
+    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn() } as unknown as Stage;
     director = new Director({ stage, effects, speaker, say: (line) => said.push(line) });
     director.setCast('furbo', cast.character, null);
     said.length = 0;
@@ -532,7 +558,7 @@ describe('Director', () => {
   /** Somebody at the table: what they do, and what they have before them. */
   const somebody = () => {
     const player = { stirred: false, isMoving: false, hasStirred: () => { const { stirred } = player; player.stirred = false; return stirred; }, seesTable: vi.fn(() => true) };
-    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn(), shake: vi.fn() } as unknown as Stage;
+    const stage = { camera: new PerspectiveCamera(), nudgeCamera: vi.fn() } as unknown as Stage;
     director = new Director({ stage, effects, player, say: (line) => said.push(line) });
     director.sound = false;
     director.setCast('furbo', cast.character, null);

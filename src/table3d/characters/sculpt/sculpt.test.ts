@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { boundsOf, compile } from './field';
 import { meshField, type SurfaceMesh } from './mesher';
 import { blend, box, ellipsoid, limb, loft, sphere, type Shape } from './sdf';
+import { runJob, type SculptJob } from './job';
+import { simplify } from './simplify';
 import { computeWeights } from './skin';
 import { runAtOnce } from './slices';
 
@@ -22,7 +24,7 @@ function openEdges(indices: Uint32Array): number {
   return [...edges.values()].filter((n) => n !== 0).length;
 }
 
-function volume({ positions: p, indices }: SurfaceMesh): number {
+function volume({ positions: p, indices }: Pick<SurfaceMesh, 'positions' | 'indices'>): number {
   let sum = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const [a, b, c] = [indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3];
@@ -108,5 +110,65 @@ describe('computeWeights', () => {
       if (positions[n * 3 + 1] > 2) expect(share(weights, n, 1)).toBeGreaterThan(0.95);
       if (positions[n * 3 + 1] < 1.8) expect(share(weights, n, 1)).toBeLessThan(0.05);
     }
+  });
+});
+
+describe('simplify', () => {
+  // A head with an eye socket and a coloured spot, whose jaw can open
+  const spot = sphere(0.3).at(0.9, 0, 0).skin({ color: 0xff0000 });
+  const shape = blend(0.1, sphere(1).skin({ color: 0xffffff }), spot).cut(0.05, sphere(0.35).at(0, 0.3, 1));
+  const job: SculptJob = {
+    node: shape.node, cell: 0.07, occlusionReach: 0.3, occluder: null, trim: null, morphs: [],
+    binding: { segments: [{ bone: 0, a: [0, -1, 0], b: [0, 0, 0], r: 1 }, { bone: 1, a: [0, 0, 0], b: [0, 1, 0], r: 1 }], sharpness: 4, paint: [] },
+  };
+  const whole = runAtOnce(runJob(job));
+  const trim = { error: 0.006, shadow: 0.012 };
+  const less = runAtOnce(simplify(whole, trim));
+  const redness = ({ colors }: typeof whole, v: number) => colors[v * 4] - colors[v * 4 + 1];
+
+  it('leaves the same form closed, with fewer triangles, and fewer still for its shadow', () => {
+    expect(less.indices.length).toBeLessThan(whole.indices.length * 0.6);
+    expect(less.shadow!.indices.length).toBeLessThan(less.indices.length * 0.6);
+    for (const { positions, indices } of [less, less.shadow!]) {
+      expect(openEdges(indices)).toBe(0);
+      expect(volume({ positions, indices }) / volume(whole)).toBeCloseTo(1, 1);
+    }
+    // No point is there that no triangle uses, for the chip would work on it all the same
+    expect(new Set(less.indices).size).toBe(less.positions.length / 3);
+    expect(new Set(less.shadow!.indices).size).toBe(less.shadow!.positions.length / 3);
+  });
+
+  it('keeps to points of the original, with their colours and bones', () => {
+    const there = new Map<string, number>();
+    const key = (p: Float32Array, v: number) => p.slice(v * 3, v * 3 + 3).join();
+    for (let v = 0; v < whole.positions.length / 3; v++) there.set(key(whole.positions, v), v);
+    let red = 0;
+    for (let v = 0; v < less.positions.length / 3; v++) {
+      const from = there.get(key(less.positions, v))!;
+      expect(from).toBeDefined();
+      expect(less.colors.slice(v * 4, v * 4 + 4)).toEqual(whole.colors.slice(from * 4, from * 4 + 4));
+      expect(less.skinWeight!.slice(v * 4, v * 4 + 4)).toEqual(whole.skinWeight!.slice(from * 4, from * 4 + 4));
+      if (redness(less, v) > 0) red++;
+    }
+    expect(red).toBeGreaterThan(10);
+  });
+
+  it('spares the edge of a colour, where a flat cheek may lose points', () => {
+    const rim = ({ positions: p }: typeof whole) => {
+      let edge = 0, cheek = 0;
+      for (let v = 0; v < p.length / 3; v++) {
+        const [x, y, z] = p.slice(v * 3, v * 3 + 3);
+        if (x > 0.75) edge++;
+        if (x < -0.75 && Math.abs(y) < 0.7 && Math.abs(z) < 0.7) cheek++;
+      }
+      return edge / cheek;
+    };
+    expect(rim(less)).toBeGreaterThan(rim(whole) * 1.3);
+  });
+
+  it('leaves a part that is drawn on as it is, and only its shadow simpler', () => {
+    const drawn = runAtOnce(simplify(whole, { ...trim, error: 0 }));
+    expect(drawn.indices.length).toBe(whole.indices.length);
+    expect(drawn.shadow!.indices.length).toBeLessThan(whole.indices.length * 0.6);
   });
 });

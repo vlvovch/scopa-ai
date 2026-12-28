@@ -4,7 +4,7 @@
 import { Object3D } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
-import type { TableSnapshot } from './contract';
+import type { QualitySetting, TableSnapshot } from './contract';
 import { Director } from './director/Director';
 import { CardSounds } from './sound/CardSounds';
 import { Speaker } from './speech/Speaker';
@@ -19,11 +19,20 @@ const world = vi.hoisted(() => ({
   meanwhile: () => {},
   /** The cloth of every table that was made. */
   laid: [] as string[],
+  /** Everything that was made, and for which tier; and the stage it is on. */
+  made: [] as string[],
+  on: null as { simpleLight: boolean } | null,
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
+  /** What the place was told to throw its shadows for; `resized` is what the stage tells after a change of its size. */
+  frame: vi.fn<(view: unknown) => void>(),
+  resized: () => {},
+  setEffectsQuality: vi.fn(),
   setCharacterQuality: vi.fn(),
   cards: { made: vi.fn(), setSpeed: vi.fn(), setDeck: vi.fn() },
   resize: vi.fn<(width: number, height: number) => void>(),
+  /** The testers' button (?stats=2) is taken away. */
+  hideButton: vi.fn(),
   startSculpting: vi.fn(),
   stopSculpting: vi.fn(),
   keepSculptures: vi.fn(),
@@ -41,6 +50,7 @@ vi.mock('./stage/Stage', () => ({
     calm = false;
     renderer = {};
     camera = {};
+    viewAtRest = () => 'at rest';
     scene = new Object3D();
     canvas = {
       addEventListener: (type: string, fn: () => void) => {
@@ -48,12 +58,21 @@ vi.mock('./stage/Stage', () => ({
       },
       remove: vi.fn(),
     };
-    choose = world.stage.choose;
+    simpleLight = false;
+    constructor() {
+      world.on = this;
+    }
+    // On this device 'auto' is the highest
+    choose = (setting: QualitySetting) => {
+      this.quality = setting === 'auto' ? 'high' : setting;
+      world.stage.choose(setting);
+    };
     measure = world.stage.measure;
     setFade = world.stage.setFade;
     setParallax = vi.fn();
     nudgeCamera = vi.fn();
-    onResize = vi.fn();
+    onResize = (fn: () => void) => void (world.resized = fn);
+    drawnSize = { width: 100, height: 100 };
     onQuality = (fn: (shadows: string, hair: string) => void) => {
       world.stage.tier = (level, hair = level) => {
         this.quality = level;
@@ -70,18 +89,21 @@ vi.mock('./stage/Stage', () => ({
     dispose = vi.fn();
   },
 }));
+vi.mock('./ui/load', () => ({ asksToMeasure: true }));
+vi.mock('./stage/Measuring', () => ({ Measuring: class { hide = world.hideButton; dispose = vi.fn(); } }));
 vi.mock('./venues', () => ({
-  createTable: ({ cloth }: { cloth: string }) => {
+  createTable: ({ cloth, quality }: { cloth: string; quality: string }) => {
     world.laid.push(cloth);
+    world.made.push(`${cloth} ${quality}`);
     world.meanwhile();
     return Promise.resolve({ object: new Object3D(), setCloth: world.setCloth, dispose: vi.fn() });
   },
-  createVenue: (id: string) => built(id, {
-    id, object: new Object3D(), enter: () => vi.fn(), setAccent: vi.fn(), setQuality: world.setVenueQuality, dispose: vi.fn(),
+  createVenue: (id: string, { quality }: { quality: string }) => world.made.push(`${id} ${quality}`) && built(id, {
+    id, object: new Object3D(), enter: () => vi.fn(), setAccent: vi.fn(), setQuality: world.setVenueQuality, frame: world.frame, dispose: vi.fn(),
   }),
 }));
 vi.mock('./characters', () => ({
-  createCharacter: (id: string) => built(id, {
+  createCharacter: (id: string, { quality }: { quality: string }) => world.made.push(`${id} ${quality}`) && built(id, {
     id, object: new Object3D(), setSpeed: vi.fn(), setThinking: vi.fn(), setMood: vi.fn(), react: vi.fn(), speak: vi.fn(), dispose: vi.fn(),
     setQuality: world.setCharacterQuality,
   }),
@@ -91,7 +113,7 @@ vi.mock('./characters/sculpt/keep', () => ({ keepSculptures: world.keepSculpture
 // What is fetched here are voices; the card sounds have a test of their own
 vi.mock('./sound/packUrl', () => ({ KIT_URL: null }));
 vi.mock('./speech/packUrls', () => ({ packUrl: (persona: string, language: string) => `${persona}.${language}` }));
-vi.mock('./effects/Effects', () => ({ Effects: class { object = new Object3D(); dispose = vi.fn(); } }));
+vi.mock('./effects/Effects', () => ({ Effects: class { object = new Object3D(); setQuality = world.setEffectsQuality; setViewHeight = vi.fn(); dispose = vi.fn(); } }));
 vi.mock('./cards/CardTable', () => ({
   CardTable: class {
     object = new Object3D();
@@ -148,6 +170,7 @@ describe('TableEngine', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     world.building.clear();
     world.laid = [];
+    world.made = [];
     world.meanwhile = () => {};
     engine = acquireTableEngine();
   });
@@ -257,11 +280,19 @@ describe('TableEngine', () => {
     expect(world.setVenueQuality).toHaveBeenLastCalledWith('medium');
     world.stage.tier!('low');
     expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
+    expect(world.setEffectsQuality).toHaveBeenLastCalledWith('low');
     expect(world.setCharacterQuality).toHaveBeenLastCalledWith('low');
     // The hair stays longer than the finer shadows
     world.stage.tier!('low', 'medium');
     expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
     expect(world.setCharacterQuality).toHaveBeenLastCalledWith('medium');
+  });
+
+  it('has the place cast its shadows for the camera at rest, wherever that is when the size of the window is told', async () => {
+    void engine.configure(options);
+    await finish('osteria', 'furbo');
+    world.resized();
+    expect(world.frame.mock.calls).toEqual([['at rest'], ['at rest']]);
   });
 
   it('is ready again only when the next opponent sits there, and says how far it is', async () => {
@@ -577,6 +608,69 @@ describe('TableEngine', () => {
     current();
   });
 
+  describe('a tier chosen in the middle of a match', () => {
+    /** A match at one tier, in which another one is chosen. */
+    const play = async (from: QualitySetting, to: QualitySetting) => {
+      const leave = attach();
+      void engine.configure({ ...options, quality: from });
+      await finish('osteria', 'furbo');
+      void engine.configure({ ...options, quality: to });
+      world.stage.tier!(to);
+      expect(gone()).toBe(false);
+      world.made = [];
+      return leave;
+    };
+
+    it.each([['medium', 'low'], ['low', 'medium']] as const)('is that of the next one in full (%s, then %s)', async (from, to) => {
+      (await play(from, to))();
+      void prepareTable({ ...options, quality: to });
+      expect(gone()).toBe(true);
+      current();
+      await finish('osteria', 'furbo');
+      expect(world.made.sort()).toEqual([`furbo ${to}`, `osteria ${to}`, `redCheck ${to}`]);
+      expect(world.on!.simpleLight).toBe(to === 'low');
+      expect(world.setVenueQuality).toHaveBeenLastCalledWith(to);
+      // That was that
+      void prepareTable({ ...options, quality: to });
+      expect(gone()).toBe(false);
+    });
+
+    it('also if the player presses Start before anything can be made ready, but not for one that was given up again', async () => {
+      const leave = await play('medium', 'low');
+      expect(acquireTableEngine({ ...options, quality: 'low' })).toBe(engine);
+      void engine.configure({ ...options, quality: 'medium' });
+      leave();
+      expect(acquireTableEngine({ ...options, quality: 'medium' })).toBe(engine);
+      const next = acquireTableEngine({ ...options, quality: 'low' });
+      expect(next).not.toBe(engine);
+      engine = next;
+    });
+
+    it('leaves the light as it is until then, and with the simpler one the small shadow map that belongs to it', async () => {
+      await play('low', 'medium');
+      expect(world.on!.simpleLight).toBe(true);
+      expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
+      expect(world.setCharacterQuality).toHaveBeenLastCalledWith('medium');
+      // Nor is a new cloth lit in another way than what is beside it
+      void engine.configure({ ...options, quality: 'medium', tableCloth: 'lemon' });
+      expect(world.on!.simpleLight).toBe(true);
+    });
+
+    it('is that of all that is to be seen when somebody else sits down in it, at the same place too', async () => {
+      attach();
+      void engine.configure({ ...options, opponent: 'claude', quality: 'medium' });
+      await finish('terrazza', 'claude');
+      void engine.configure({ ...options, opponent: 'claude', quality: 'low' });
+      expect(world.on!.simpleLight).toBe(false);
+      world.made = [];
+      const next = watch(engine.configure({ ...options, opponent: 'gemini', quality: 'low' }));
+      await finish('terrazza', 'gemini');
+      expect(next.is).toBe('up');
+      expect(world.made.sort()).toEqual(['gemini low', 'lemon low', 'terrazza low']);
+      expect(world.on!.simpleLight).toBe(true);
+    });
+  });
+
   it('performs nothing of a game whose view is gone', async () => {
     const observe = vi.spyOn(Director.prototype, 'observe');
     const leave = attach();
@@ -647,6 +741,14 @@ describe('TableEngine', () => {
     void engine.configure({ ...loud, language: 'it' });
     void engine.configure({ ...loud, language: 'it', deck: 'sarde' });
     expect(asked()).toEqual(['furbo.en', 'furbo.it']);
+  });
+
+  it('leaves nothing beside a view that is gone', async () => {
+    const leave = attach();
+    await settle();
+    expect(world.hideButton).not.toHaveBeenCalled();
+    leave();
+    expect(world.hideButton).toHaveBeenCalledOnce();
   });
 
   it('is quiet when its view is gone', async () => {

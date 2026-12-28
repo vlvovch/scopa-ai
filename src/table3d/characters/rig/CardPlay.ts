@@ -24,6 +24,12 @@ export const smooth = (x: number) => {
 const PUSH = 0.56;
 /** The fingertips rest on the card, not in it. */
 const SKIN = 0.06;
+/**
+ * A card that is held out for the player to see glows, and the fingers behind
+ * its edge must not come forward through the glow: it is held so much nearer to
+ * the thumb than to them.
+ */
+const BEHIND = 0.035;
 /** The hand against the card, radians: reaching over its edge in the fan, and while it pushes. */
 const REACH_TILT = 0.45;
 const PUSH_TILT = 0.62;
@@ -129,6 +135,8 @@ export class CardPlay {
   /** It lies on the table larger than it was in the fan, and grows on its way there. */
   cardScale = 1;
   private laidScale = 1;
+  /** So much higher than on the cloth it is going to lie: on other cards. Its lower edge comes down on them, not between them. */
+  private above = 0;
   readonly state: CardWorkState = {
     weight: 0, gone: false, drift: new Vector3(), wrist: new Vector3(), hand: new Quaternion(), shape: 'relaxed', press: 0, offer: 0, reaching: 0, body: upright(), crossing: 0, lean: 0, nod: 0, looking: null,
   };
@@ -144,6 +152,7 @@ export class CardPlay {
     const { manner, seed, taking, from } = plan;
     const sec = Math.max(0.02, plan.sec);
     this.laidScale = plan.scale ?? 1;
+    this.above = Math.max(0, target.y - clearance(Math.PI / 2, 0, this.laidScale));
     Object.assign(this.plan, { manner, seed, sec, taking, shoulder, racked: !this.body });
     Object.assign(this.plan.target, { x: target.x, y: target.y, z: target.z, yaw: plan.yaw ?? 0 });
     Object.assign(this.plan.showAt, { x: showAt.x, y: showAt.y, z: showAt.z });
@@ -306,7 +315,7 @@ export class CardPlay {
 
   private placeCard(time: number, at: Spot, card: Vector3, rotation: Quaternion): void {
     along(this.knots, time, at);
-    card.set(at.x, Math.max(at.y, clearance(at.pitch, at.roll, this.scaleAt(time))), at.z);
+    card.set(at.x, Math.max(at.y, clearance(at.pitch, at.roll, this.scaleAt(time)) + this.above), at.z);
     rotation.setFromAxisAngle(Y, at.turn).multiply(q.setFromAxisAngle(X, -at.pitch)).multiply(q.setFromAxisAngle(Z, at.roll));
   }
 
@@ -329,7 +338,9 @@ export class CardPlay {
     const away = APPROACH * (1 - smooth(time / (times.grip * 0.95))) + 0.25 * Math.sin(Math.PI * press);
     rim.x -= Math.sin(side) * away;
     rim.y += Math.cos(side) * away;
-    wrist.set(rim.x * (1 - press), rim.y + (PUSH * scale - rim.y) * press, SKIN * press + 0.24 * Math.sin(Math.PI * press)).applyQuaternion(cardRotation).add(card);
+    const behind = this.plan.manner === 'show' ? BEHIND : 0;
+    wrist.set(rim.x * (1 - press), rim.y + (PUSH * scale - rim.y) * press, SKIN * press - behind * (1 - press) + 0.24 * Math.sin(Math.PI * press));
+    wrist.applyQuaternion(cardRotation).add(card);
     wrist.sub(touch.lerpVectors(points.pinch, points.push, press).applyQuaternion(hand));
     return press;
   }

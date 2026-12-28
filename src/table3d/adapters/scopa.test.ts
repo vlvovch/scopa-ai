@@ -3,6 +3,7 @@ import type { Card, GameState } from '../../games/scopa/types';
 import type { PlayerVisibleGameState, RoundScore } from '../../games/scopa/multiplayer/types';
 import { createInitialState, gameReducer } from '../../games/scopa/reducer';
 import { isLastMove } from '../director/events';
+import { matchOf } from '../ui/useMatchKey';
 import { pileFacts, scopaMultiplayerSnapshot, scopaSnapshot, type ScopaMultiplayerInput, type ScopaTableInput } from './scopa';
 import { personaFor } from './persona';
 
@@ -176,8 +177,11 @@ describe('scopaSnapshot', () => {
   it('tells rounds and matches apart', () => {
     const state = game({});
     const key = view(state).roundKey;
-    expect(view(state, { matchKey: 2 }).roundKey).not.toBe(key);
-    expect(view({ ...state, roundNumber: 2 }).roundKey).not.toBe(key);
+    const again = view(state, { matchKey: 2 }).roundKey, next = view({ ...state, roundNumber: 2 }).roundKey;
+    expect(again).not.toBe(key);
+    expect(next).not.toBe(key);
+    expect(matchOf(next)).toBe(matchOf(key));
+    expect(matchOf(again)).not.toBe(matchOf(key));
   });
 });
 
@@ -192,6 +196,13 @@ describe('scopaMultiplayerSnapshot', () => {
   const online = (patch: Partial<ScopaMultiplayerInput> = {}) => scopaMultiplayerSnapshot({
     ...nothing, state: server, playerId: 'player2', sentCardId: null,
     scopaCards: { human: [], cpu: cards('cups-4') }, leftovers: null, roundScores: null, finalScores: null, ...patch,
+  });
+
+  it('tells the rounds of a match from a rematch', () => {
+    const key = online().roundKey, next = online({ state: { ...server, roundNumber: 3 } }).roundKey;
+    expect(next).not.toBe(key);
+    expect(matchOf(next)).toBe(matchOf(key));
+    expect(matchOf(online({ matchKey: 2 }).roundKey)).not.toBe(matchOf(key));
   });
 
   it('seats the viewer near and never shows the other hand', () => {

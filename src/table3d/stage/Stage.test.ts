@@ -1,9 +1,12 @@
 // What shows only later has to be drawn before it: once in the dark, and once
 // more, bit by bit, after a change of the target it is drawn into.
 
-import { BoxGeometry, Group, Light, Mesh, MeshBasicMaterial, SpotLight, type Camera, type Object3D, type WebGLRenderTarget } from 'three';
+import { BoxGeometry, Group, Light, Mesh, MeshBasicMaterial, MeshStandardMaterial, SpotLight, type Camera, type Object3D, type WebGLRenderTarget } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Stage } from './Stage';
+import type { QualitySetting } from '../contract';
+import { SIMPLER } from '../venues/simplerLight';
+import { evenness, playOn } from './fakePhone';
+import { Stage, type FrameCallback } from './Stage';
 
 /** A picture of the scene: the names of the meshes in it, and how much of the target it covers. */
 interface Drawing {
@@ -113,12 +116,27 @@ describe('Stage', () => {
     expect(drawings.filter(({ onePixel }) => !onePixel)).toEqual([{ names: [], lights: 1, onePixel: false }]);
   });
 
-  describe('on auto', () => {
+  it('lights things as whoever made them says, not as the tier says that is chosen in the middle of a game', async () => {
+    const cloth = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+    const isSimple = () => SIMPLER in cloth.material.defines!;
+    stage.choose('low');
+    await stage.prepare(cloth);
+    expect(isSimple()).toBe(false);
+    stage.simpleLight = true;
+    await stage.prepare(cloth);
+    expect(isSimple()).toBe(true);
+    stage.simpleLight = false;
+    await stage.prepare(cloth);
+    expect(isSimple()).toBe(false);
+  });
+
+  describe('running', () => {
     let next: (now: number) => void;
     let shadows: string[];
     let hair: string[];
-    /** So many seconds on a device that draws `rate` pictures a second; what is told of the tiers meanwhile, without repetitions. */
-    const play = (cores: number, seconds: number, rate: (auto: Stage) => number) => {
+    let targets: number;
+    /** So many seconds on a phone that takes `cost` for a picture; what is told of the tiers meanwhile, without repetitions. */
+    const play = (setting: QualitySetting, cores: number, screen: number, seconds: number, cost: (stage: Stage) => number, moves: FrameCallback = () => {}) => {
       vi.stubGlobal('navigator', { hardwareConcurrency: cores });
       vi.stubGlobal('devicePixelRatio', 2.625);
       vi.stubGlobal('requestAnimationFrame', (fn: typeof next) => {
@@ -127,34 +145,91 @@ describe('Stage', () => {
       });
       shadows = [];
       hair = [];
-      const auto = new Stage();
-      auto.resize(400, 700);
-      auto.onQuality((of, on) => {
+      targets = 0;
+      const running = new Stage({ quality: setting });
+      running.resize(400, 700);
+      running.onQuality((of, on) => {
         if (shadows[shadows.length - 1] !== of) shadows.push(of);
         if (hair[hair.length - 1] !== on) hair.push(on);
       });
-      auto.measure(true);
-      auto.start();
-      let now = performance.now();
-      for (const end = now + seconds * 1000; now < end;) next(now += 1000 / rate(auto));
-      auto.dispose();
+      running.onResize(() => targets++);
+      running.onFrame(moves);
+      running.measure(true);
+      running.start();
+      const start = performance.now();
+      const played = playOn({ screen, cost: () => cost(running) }, seconds, (_, sec) => {
+        const before = drawings.length;
+        next(start + sec * 1000);
+        return drawings.length > before;
+      });
+      const { savings, rates } = running;
+      running.dispose();
+      return { ...played, savings, rates };
     };
+    const millions = ({ drawnSize: { width, height } }: Stage) => (width * height) / 1e6;
 
-    it('leaves the opponent his fur while it tries what a phone that shows 30 pictures a second can do without', () => {
-      play(6, 120, () => 30);
-      expect(shadows).toEqual(['medium', 'low', 'medium']);
-      expect(hair).toEqual(['medium']);
-      play(8, 120, () => 30);
-      expect(shadows).toEqual(['high', 'low', 'high']);
-      expect(hair).toEqual(['high', 'medium', 'high']);
+    it('leaves everything as it is on a phone that shows 30 pictures a second to save power', () => {
+      play('auto', 6, 30, 120, () => 8);
+      expect([shadows, hair, targets]).toEqual([['medium'], ['medium'], 0]);
     });
 
-    it('takes it, once, on a device that is slow even with fewer pixels', () => {
-      const slow = ({ drawnSize: { width, height }, savings }: Stage) => (savings.extras ? 20e6 : 16e6) / (width * height);
-      play(6, 120, slow);
-      expect(hair).toEqual(['medium', 'low']);
-      play(8, 120, slow);
-      expect(hair).toEqual(['high', 'medium', 'low']);
+    it('finds out on a quick device whose start was slow that it can do without saving, by drawing the same picture more than once', () => {
+      let seen = 0;
+      const over: number[] = [];
+      play('auto', 8, 60, 60, (stage) => {
+        const drawn = drawings.slice(seen).filter(({ onePixel }) => !onePixel).length;
+        seen = drawings.length;
+        if (drawn > 1) over.push(stage.time);
+        return (stage.time < 6 ? 25 : 5) * drawn;
+      });
+      expect([shadows, hair]).toEqual([['high', 'low', 'high'], ['high', 'medium', 'high']]);
+      // For a moment, half a minute after the start
+      expect(over.length).toBeGreaterThan(20);
+      expect(Math.min(...over)).toBeGreaterThan(30);
+      expect(Math.max(...over)).toBeLessThan(40);
+    });
+
+    it('takes the opponent his fur, once, on a device that is slow even with fewer pixels', () => {
+      const slow = (stage: Stage) => (stage.savings.extras ? 60 : 75) * millions(stage) * (stage.savings.hair ? 0.8 : 1);
+      play('auto', 6, 60, 120, slow);
+      expect(hair).toEqual(['medium', 'none']);
+      play('auto', 8, 60, 120, slow);
+      expect(hair).toEqual(['high', 'medium', 'none']);
+    });
+
+    it('keeps what a level chosen by hand shows, and lowers sharpness and rate', () => {
+      const { savings, rates, at } = play('medium', 6, 90, 60, (stage) => 16 * millions(stage));
+      expect([shadows, hair]).toEqual([['medium'], ['medium']]);
+      expect(savings.pixels).toBeGreaterThan(0);
+      expect(rates.asked).toBeCloseTo(45, 0);
+      expect(evenness(at, 40, 60)).toEqual({ rate: expect.closeTo(45, 0), uneven: 0 });
+    });
+
+    it('makes no new target for another rate', () => {
+      const { rates } = play('low', 6, 60, 60, () => 23);
+      expect(rates.asked).toBeCloseTo(30, 0);
+      // One try with fewer pixels would not have been enough
+      expect(targets).toBe(0);
+    });
+
+    it.each([[60, 8], [90, 20], [60, 28], [90, 40], [60, 45], [60, 62], [60, 90]])('moves everything at its true speed, never by more than a twentieth of a second at once (%i a second, %i ms a picture)', (screen, ms) => {
+      let moved = 0, longest = 0;
+      const { at } = play('low', 6, screen, 60, () => ms, (dt) => {
+        moved += dt;
+        longest = Math.max(longest, dt);
+      });
+      expect(moved).toBeGreaterThan(at[at.length - 1] - 0.1);
+      expect(longest).toBeLessThan(0.0506);
+    });
+
+    it('goes on from where it was after a pause', () => {
+      let moved = 0;
+      play('low', 6, 60, 1, () => 8, (dt) => (moved += dt));
+      const before = moved;
+      expect(before).toBeCloseTo(1, 1);
+      moved = 0;
+      play('low', 6, 1 / 30, 60, () => 8, (dt) => (moved += dt));
+      expect(moved).toBeCloseTo(0.2);
     });
   });
 });

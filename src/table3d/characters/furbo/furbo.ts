@@ -150,8 +150,9 @@ export const SPEC: HumanoidSpec = {
   grow: (skeleton, quality) => {
     const names = skeleton.bones.map(({ name }) => name), hair = names.map((name) => (name.startsWith('brow') ? BROW_HAIR : hairOf(name)));
     return growPelt(skeleton, [
-      { mesh: 'head', comb: hair, bone: 'head', at: PLAN.head },
-      { mesh: 'body', comb: hair.map((of) => (of === FACE_HAIR ? THROAT_HAIR : of)), bone: 'tail3', at: TAIL_BONES[4].at },
+      // Brows and chin are small
+      { mesh: 'head', comb: hair, bone: 'head', at: PLAN.head, coarser: 1.4 },
+      { mesh: 'body', comb: hair.map((of) => (of === FACE_HAIR ? THROAT_HAIR : of)), bone: 'tail3', at: TAIL_BONES[4].at, coarser: 2 },
     ], lengthFor(names), quality);
   },
   frame: (figure) => {

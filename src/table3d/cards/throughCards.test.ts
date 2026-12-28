@@ -19,6 +19,7 @@ import { PLAN as SCIMMIETTA } from '../characters/scimmietta/body';
 import { CARD_H, CARD_W, OPPONENT_SEAT } from '../space';
 import { framingFor } from '../stage/framing';
 import type { Stage } from '../stage/Stage';
+import { moveMs, TURN_MS_3D } from '../timing';
 import { CardTable } from './CardTable';
 import type { Pose } from './motion';
 
@@ -188,10 +189,10 @@ class Worst {
   };
 
   /** Fingers that touch a card dent it a little; what goes further would be seen. */
-  expectClear(): void {
-    expect(this.holding).toBeLessThan(0.07);
-    expect(this.playing).toBeLessThan(0.11);
-    expect(this.cards).toBeLessThan(0.1);
+  expectClear(when?: string): void {
+    expect(this.holding, when).toBeLessThan(0.07);
+    expect(this.playing, when).toBeLessThan(0.11);
+    expect(this.cards, when).toBeLessThan(0.1);
   }
 }
 
@@ -233,6 +234,19 @@ describe.each(Object.entries(PLANS))('nothing goes through the cards of %s', (_,
       change({ play: null, hands: { human: [], cpu: HAND.filter((_, i) => i !== slot) }, table: [...LYING, card] });
       run(0.6, worst.look);
       worst.expectClear();
+    });
+  });
+
+  it.each(MANNERS)('while it plays one that takes another (%s)', (manner) => {
+    LYING.forEach((target, slot) => {
+      const { run, change, lines } = seated(plan, { manner });
+      const worst = new Worst(lines);
+      const play = { seat: 'cpu' as const, card: HAND[slot], captured: [target] };
+      change({ play: { ...play, phase: 'reveal' } });
+      run(TURN_MS_3D.reveal / 1000, worst.look);
+      change({ play: { ...play, phase: 'moving' } });
+      run(moveMs() / 1000, worst.look);
+      worst.expectClear(`slot ${slot}`);
     });
   });
 

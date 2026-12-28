@@ -5,6 +5,7 @@ import { boundsOf, compile, compileForShading, SURFACE_SIZE } from './field';
 import { meshField } from './mesher';
 import { computeMorph, type MorphDeltas, type PackedMorph } from './morph';
 import type { SdfNode } from './sdf';
+import { simplify, type ShadowForm, type Trim } from './simplify';
 import { computeWeights, type Binding } from './skin';
 
 export interface SculptJob {
@@ -14,6 +15,8 @@ export interface SculptJob {
   occluder: SdfNode | null;
   binding: Binding | null;
   morphs: PackedMorph[];
+  /** With fewer triangles than the cells make. */
+  trim: Trim | null;
 }
 
 export interface SculptResult {
@@ -28,6 +31,8 @@ export interface SculptResult {
   skinIndex: Uint8Array | null;
   skinWeight: Float32Array | null;
   morphs: MorphDeltas[];
+  /** A coarser form for the shadow; null: the part casts it itself. */
+  shadow: ShadowForm | null;
 }
 
 const byte = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 255);
@@ -58,7 +63,7 @@ export function* runJob(job: SculptJob): Generator<void, SculptResult> {
     morphs.push(computeMorph(mesh.positions, mesh.normals, morph));
     yield;
   }
-  return {
+  const result: SculptResult = {
     positions: mesh.positions,
     normals: mesh.normals,
     indices: mesh.indices,
@@ -68,7 +73,9 @@ export function* runJob(job: SculptJob): Generator<void, SculptResult> {
     skinIndex: weights && weights.index,
     skinWeight: weights && weights.weight,
     morphs,
+    shadow: null,
   };
+  return job.trim ? yield* simplify(result, job.trim) : result;
 }
 
 /** The buffers of a result, to hand over instead of copying. */
@@ -76,6 +83,7 @@ export function transferables(r: SculptResult): ArrayBuffer[] {
   const arrays = [
     r.positions, r.normals, r.indices, r.colors, r.surfaceA, r.surfaceB, r.skinIndex, r.skinWeight,
     ...r.morphs.flatMap((m) => [m.positions, m.normals]),
+    ...(r.shadow ? [r.shadow.positions, r.shadow.indices, r.shadow.skinIndex, r.shadow.skinWeight] : []),
   ];
   return arrays.flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []));
 }

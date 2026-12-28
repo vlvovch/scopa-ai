@@ -154,8 +154,13 @@ function runDue(cues: Cue[], time: number, ahead = 0): void {
 const COMES_DOWN: Record<PlayManner, number> = { lay: 0.75, slide: 0.55, toss: 0.95, snap: 1, show: 0.85 };
 /** What is brought down gently is seen to lie so many seconds before the end of its way: the rest is less than a pixel. */
 const SEEN_DOWN = 0.02;
-/** The cards the opponent is going to take come up by so much while they are lit, and lie flat again so many seconds before its card comes down on them. */
-const CLAIMED = { raise: 0.1, flat: 0.3 } as const;
+/**
+ * The cards the opponent is going to take light up when the player has `known` its own card for so many seconds: when that
+ * is turned to their eyes at least so far (`facing`). They come up by so much while they are lit.
+ */
+const CLAIMED = { raise: 0.1, known: 0.28, facing: 0.45 } as const;
+/** So many seconds before a card comes down on others nothing on the table is raised any more, or it would end under what it takes. */
+const LIE_FLAT = 0.3;
 /** With the animations off everything jumps, a bot's whole move within some hundredths of a second: one sound in this time (seconds) will do. */
 const JUMPS_APART = 0.15;
 
@@ -223,6 +228,7 @@ export class CardTable implements InputTarget {
       CAPACITY,
       QUALITY[stage.quality].detail >= 1 && capabilities.maxTextureSize >= 4096,
       Math.min(stage.quality === 'low' ? 4 : 16, capabilities.getMaxAnisotropy()),
+      stage.quality === 'low',
     );
     this.object = this.meshes.object;
     for (let i = 0; i < CAPACITY; i++) {
@@ -275,6 +281,11 @@ export class CardTable implements InputTarget {
 
   get isDragging(): boolean {
     return this.drag.active;
+  }
+
+  /** No card is on its way, nor in the player's fingers. */
+  get isStill(): boolean {
+    return !this.drag.active && !this.dropped && this.bodies.every(({ motion }) => !motion.busy);
   }
 
   /** The card or packet that is on its way over the table now; null while all lie still. The hands' own cards do not count. */
@@ -451,7 +462,7 @@ export class CardTable implements InputTarget {
   private placeShown(body: Body, seat: Seat, out: Pose): void {
     if (seat === 'human') {
       this.placeInHand(body, 0, 1, out);
-      out.position.addScaledVector(local.set(0, 1, 0).applyQuaternion(this.stage.camera.quaternion), 0.55 * CARD_H * out.scale);
+      out.position.addScaledVector(local.set(0, 1, 0).applyQuaternion(this.stage.camera.quaternion), 0.42 * CARD_H * out.scale);
       if (!this.faceUp('human')) out.quaternion.multiply(TURNED);
       return;
     }
@@ -861,16 +872,19 @@ export class CardTable implements InputTarget {
         return;
       }
     }
-    playsIn('lay');
+    const taking = this.claim?.by === body || (!place.moving && this.snapshot!.play!.captured.length > 0);
+    playsIn('lay', taking);
+    const waits = moveMs() - TURN_MS_3D.move;
     if (!place.moving) {
       // Nobody's hand: the card is shown first, and then goes by itself
-      this.claims(body, 0.3 * this.speed, seconds(TURN_MS_3D.reveal + TURN_MS_3D.move) * this.speed);
+      this.claims(body, 0.12 * this.speed, seconds(TURN_MS_3D.reveal + waits + TURN_MS_3D.move) * this.speed);
       body.motion.interrupt();
-      this.fly(body, { ...this.departure(body, 'join', 1), sec: 0.42, lift: 0.15, ease: carry, flip: [0.1, 0.9] });
+      this.fly(body, { ...this.departure(body, 'join', 1), sec: 0.42, lift: 0.15, ease: carry, flip: [0, 0.7] });
       return;
     }
     const sec = place.seat === 'human' && from.zone === 'hand' ? TURN_MS_3D.playerMove : TURN_MS_3D.move;
-    this.sendToTable(body, seconds(sec) * 0.94);
+    this.sendToTable(body, seconds(sec) * 0.94, seconds(waits));
+    this.comesDown(this.backlog(body) * this.speed);
   }
 
   /** The opponent's fingers take the card out of the fan and bring it down, each time in another way. */
@@ -879,16 +893,16 @@ export class CardTable implements InputTarget {
     const snapshot = this.snapshot!;
     const target = this.landingPose(body.id!);
     const lying = this.bodies.filter(({ where }) => where.zone === 'table' || where.zone === 'trick').map(({ rest }) => rest.position);
-    const start = slideFrom(target, lying, target.scale, vary(), opponent.holdsFan);
+    const taking = snapshot.play!.captured.length > 0;
+    const start = slideFrom(target, lying, target.scale, vary(), opponent.holdsFan, taking);
     let manner = this.manner?.(snapshot) ?? 'lay';
     // Not over the cards that lie there
     if (manner === 'slide' && !start) manner = 'lay';
     // Where no arm gets to it is thrown
     if (beyondReach(target)) manner = 'toss';
     // The game asks for the length of the move when it begins
-    playsIn(manner);
+    playsIn(manner, taking);
     const sec = seconds(TURN_MS_3D.reveal + moveMs()) * speed;
-    const taking = snapshot.play!.captured.length > 0;
     const seed = this.seed();
     opponent.playCard({
       target: new Vector3(target.x, target.y, target.z), yaw: target.yaw, scale: target.scale, slot, manner, seed, sec, taking,
@@ -896,7 +910,7 @@ export class CardTable implements InputTarget {
     });
     const times = playTimes(manner, sec, taking, seed);
     const pulled = 0.7 * times.grip + 0.3 * times.out;
-    this.claims(body, pulled, times.laid);
+    this.claims(body, times.out, times.laid);
     const open = this.faceUp('cpu');
     let clock = 0;
     let down = false;
@@ -993,8 +1007,8 @@ export class CardTable implements InputTarget {
     else this.sendToTable(body, seconds(TURN_MS_3D.playerMove));
   }
 
-  /** From the hand to the table, with some weight. */
-  private sendToTable(body: Body, sec: number): void {
+  /** From the hand to the table, with some weight, after so many seconds. */
+  private sendToTable(body: Body, sec: number, wait = 0): void {
     const released = this.dropped?.body === body || this.dragged === body;
     // A little higher or flatter each time, a little to one side
     const [height, side, pace] = [vary(), vary(), vary()];
@@ -1002,6 +1016,7 @@ export class CardTable implements InputTarget {
     this.fly(body, {
       ...(released ? {} : this.departure(body, 'join', 1)),
       ...this.touchdown('land', body.rest.position, { loud: released ? 0.8 : 0.9 + 0.1 * height }),
+      wait,
       sec: released ? 0.26 : sec * (0.95 + 0.05 * pace),
       lift: released ? 0.12 : 0.5 + 0.22 * height,
       windup: released ? 0 : 0.45 + 0.2 * pace,
@@ -1013,36 +1028,59 @@ export class CardTable implements InputTarget {
     });
   }
 
-  /** What the opponent is about to take, and with which card: the seconds until they light up, and until they lie flat again. */
-  private claim: { bodies: readonly Body[]; lights: number; flat: number } | null = null;
+  /** Seconds until nothing on the table may be raised any more. */
+  private untilFlat = Infinity;
+
+  /** After so many seconds a card will lie on the table, perhaps on others. */
+  private comesDown(sec: number): void {
+    this.untilFlat = sec - LIE_FLAT * this.speed;
+  }
 
   /**
-   * Before a hand, an arm or a tail covers them, the player sees which cards
-   * are going to be taken, and which card takes them: all light up as soon as
-   * that one leaves the hand. `lands`: when it lies on the first of them.
+   * What the opponent is about to take, and with which card: the seconds until that one is out of the hand, and for which
+   * the player has yet to see its face.
    */
-  private claims(by: Body, lights: number, lands: number): void {
+  private claim: { by: Body; taken: readonly Body[]; out: number; unseen: number } | null = null;
+
+  /**
+   * The player sees which card is played, then which ones it takes, and only
+   * then it comes down on them: it lights up as soon as its face can be seen,
+   * the others when that has been for long enough to know it. `out`: when it
+   * has left the hand, in which its face may be open; `lands`: when it lies on
+   * the first of them.
+   */
+  private claims(by: Body, out: number, lands: number): void {
     this.unclaim();
     const ids = this.snapshot!.play!.captured.map(({ id }) => id);
     if (ids.length === 0 || this.still) return;
     this.claim = {
-      bodies: [by, ...this.bodies.filter(({ id, where }) => where.zone === 'table' && ids.includes(id!))],
-      lights, flat: lands - CLAIMED.flat * this.speed,
+      by, taken: this.bodies.filter(({ id, where }) => where.zone === 'table' && ids.includes(id!)),
+      out, unseen: CLAIMED.known * this.speed,
     };
+    this.comesDown(lands);
   }
 
   private updateClaim(dt: number): void {
     const { claim } = this;
+    this.untilFlat -= dt;
     if (!claim) return;
-    const waited = claim.lights > 0;
-    claim.lights -= dt;
-    claim.flat -= dt;
-    if (waited && claim.lights <= 0) for (const body of claim.bodies) body.claimed = true;
+    claim.out -= dt;
+    if (claim.unseen <= 0 || claim.out > 0 || this.facing(claim.by) < CLAIMED.facing) return;
+    claim.by.claimed = true;
+    claim.unseen -= dt;
+    if (claim.unseen <= 0) for (const body of claim.taken) body.claimed = true;
+  }
+
+  /** How far a card is turned to the player's eyes: 1 = straight at them, 0 = only its edge is seen, less = its back. */
+  private facing({ motion: { pose: { position, quaternion } } }: Body): number {
+    spot.copy(this.stage.camera.position).sub(position).normalize();
+    return local.set(0, 0, 1).applyQuaternion(quaternion).dot(spot);
   }
 
   /** Nothing is being taken any more, or it is under the hand by now. */
   private unclaim(): void {
     this.claim = null;
+    this.untilFlat = Infinity;
     for (const body of this.bodies) body.claimed = false;
   }
 
@@ -1140,6 +1178,8 @@ export class CardTable implements InputTarget {
       body.motion.steps.push({
         kind: 'carried',
         rate: 24 / Math.max(0.35, speed),
+        // The game may be ahead of the card, which is still coming down
+        onto: i === first,
         follow: (dt, out) => {
           time += dt / speed;
           runDue(cues, time);
@@ -1259,6 +1299,7 @@ export class CardTable implements InputTarget {
     if (body === this.dragged || body === this.dropped?.body) return;
     motion.ahead = this.sounds?.ahead ?? 0;
     motion.rate = (body.where.zone === 'hand' && body.where.seat === 'cpu' ? 9 : 16) / Math.max(0.35, this.speed);
+    motion.onto = body.where.zone === 'play' && body.where.moving;
     motion.advance(dt);
   }
 
@@ -1299,7 +1340,8 @@ export class CardTable implements InputTarget {
         raise = Math.max(raise, 0.35);
         glow = Math.max(glow, 0.8);
       }
-      if (body.claimed && this.claim && this.claim.flat > 0) raise = Math.max(raise, CLAIMED.raise);
+      if (body.claimed) raise = Math.max(raise, CLAIMED.raise);
+      if (this.untilFlat <= 0) raise = 0;
     } else if (snapshot?.trick?.winner && where.zone === 'trick') {
       const wins = where.seat === snapshot.trick.winner;
       glow = wins && !body.motion.busy ? 0.75 : 0;
@@ -1308,9 +1350,7 @@ export class CardTable implements InputTarget {
     }
     if (where.zone === 'hand' && !this.faceUp(where.seat) && look.face >= 0) {
       // Turned away from the player again: nothing to see any more
-      const { position, quaternion } = body.motion.pose;
-      spot.copy(this.stage.camera.position).sub(position);
-      if (local.set(0, 0, 1).applyQuaternion(quaternion).dot(spot) < 0) look.face = -1;
+      if (this.facing(body) < 0) look.face = -1;
     }
     body.shine = approach(body.shine, body.wantedShine, 9 * quick, dt);
     body.raise = approach(body.raise, raise, 13 * quick, dt);
@@ -1365,7 +1405,7 @@ export class CardTable implements InputTarget {
   private updateDrop(dt: number): void {
     if (this.drag.active && this.dragged) {
       const { hand, trick } = this.layout;
-      const onTable = this.snapshot?.trick ? trick.scale : this.slots.grid.lines[0].scale;
+      const onTable = this.snapshot?.trick ? trick.scale : this.slots.grid.scale;
       this.drag.update(dt, hand.depth, hand.scale, this.dragged.motion.pose, onTable);
     }
     if (!this.dropped) return;
@@ -1388,12 +1428,10 @@ export class CardTable implements InputTarget {
   }
 
   /** Whether the player may take this hand card: not from the deck, nor before its face can be seen. */
-  private inReach({ motion }: Body): boolean {
+  private inReach(body: Body): boolean {
+    const { motion } = body;
     if (!motion.busy) return true;
-    if (motion.arrived < IN_REACH.arrived) return false;
-    const { position, quaternion } = motion.pose;
-    spot.copy(this.stage.camera.position).sub(position).normalize();
-    return local.set(0, 0, 1).applyQuaternion(quaternion).dot(spot) > IN_REACH.facing;
+    return motion.arrived >= IN_REACH.arrived && this.facing(body) > IN_REACH.facing;
   }
 
   /** The hand is picked where it rests, so a card does not flee from the pointer. */

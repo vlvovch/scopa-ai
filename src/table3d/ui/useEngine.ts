@@ -49,7 +49,7 @@ export function useEngine(
   useLayoutEffect(() => {
     let current: TableEngine;
     try {
-      current = acquireTableEngine();
+      current = acquireTableEngine(latest.current.options);
     } catch (error) {
       // The browser refused the graphics context after all
       console.error('3D table:', error);

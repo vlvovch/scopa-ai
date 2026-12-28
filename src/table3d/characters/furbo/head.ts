@@ -3,7 +3,7 @@
 import { SURFACES } from '../sculpt/materials';
 import type { Morph } from '../sculpt/morph';
 import {
-  blend, box, ellipsoid, halfSpace, join, limb, slab, sphere, tube, type Shape, type Vec3,
+  blend, box, cylinder, ellipsoid, halfSpace, join, limb, slab, sphere, tube, type Shape, type Vec3,
 } from '../sculpt/sdf';
 import type { SculptPart } from '../sculpt/sculptor';
 import type { BodyPlan } from '../rig/body';
@@ -140,19 +140,25 @@ const earHair = (): Shape => inPlace(blend(0.09,
   lock([0.2, -0.12, 0.02], [0.22, 0.08, 0.1], [0.27, 0.29, 0.1], 0.1),
 ).skin({ ...FUR, color: 0xcfae84 }));
 
-/** The coppola: a flat crown pulled forward over a short peak, worn askew. */
+/** How the cap sits: worn askew. */
+const worn = (part: Shape): Shape => part.rotate(-11, 0, 8).at(0, 0.1, -0.02).skin(TWEED);
+/** The seams are furrows of this depth. Cut right through, a coarse mesh left holes in them, and one looked into the cap. */
+const SEAM = 0.045;
+
+/** The coppola: a flat crown pulled forward over a short peak. */
 function cap(): Shape {
   const crown = blend(0.18,
     ellipsoid(1.12, 0.34, 1.08).rotate(9, 0, 0).at(0, 1.02, -0.14),
     ellipsoid(0.98, 0.26, 0.9).at(0, 0.88, 0.02),
     ellipsoid(0.62, 0.22, 0.5).rotate(12, 0, 0).at(0, 0.96, 0.62),
   ).noise({ amount: 0.035, size: 0.42, seed: 4 });
-  const peak = ellipsoid(0.7, 0.07, 0.46).rotate(20, 0, 0).at(0, 0.8, 0.9);
   // Eight panels meet under the button
-  const seams = join(...[0, 45, 90, 135].map((a) => box(0.008, 1, 2).rotate(0, a, 0))).at(0, 1.2, -0.16);
-  return blend(0.05, crown.cut(0.03, seams), peak, ellipsoid(0.09, 0.05, 0.09).at(0, 1.37, -0.19))
-    .rotate(-11, 0, 8).at(0, 0.1, -0.02).skin(TWEED);
+  const seams = join(...[0, 45, 90, 135].map((a) => box(0.008, 1, 2).rotate(0, a, 0))).at(0, 1.2, -0.16).cut(0, crown.grow(-SEAM));
+  return worn(blend(0.05, crown.cut(0.03, seams), ellipsoid(0.09, 0.05, 0.09).at(0, 1.37, -0.19)));
 }
+
+/** In a finer mesh than the crown, and with a round rim: a thin edge would come out with teeth. */
+const peak = (): Shape => worn(cylinder(0.68, 0.038, 0.036).stretch(1, 1, 0.65).rotate(20, 0, 0).at(0, 0.8, 0.9));
 
 /** Half a ball: the eyeball hides that it is solid. The lower one is short, it must not come through the cheek. */
 const lid = (side: 1 | -1): Shape =>
@@ -227,6 +233,7 @@ export function headParts(plan: BodyPlan): SculptPart[] {
     { ...shared, name: 'ears', shape: ears(), cell: 0.04, bones: ['earL', 'earR'], sharpness: 20, shadedBy: ['cap', 'face'] },
     { ...shared, name: 'earHair', shape: earHair(), cell: 0.034, bones: ['earL', 'earR'], sharpness: 20 },
     { ...shared, name: 'cap', shape: cap(), cell: 0.05, bones: 'cap' },
+    { ...shared, name: 'peak', shape: peak(), cell: 0.027, bones: 'cap', shadedBy: ['cap'] },
     { ...shared, name: 'lidsUp', shape: lid(1), cell: 0.031, bones: ['lidUpL', 'lidUpR'], sharpness: 24 },
     { ...shared, name: 'lidsLow', shape: lid(-1), cell: 0.031, bones: ['lidLowL', 'lidLowR'], sharpness: 24 },
     { ...shared, name: 'brows', shape: brow(), cell: 0.024, bones: ['browL', 'browR'], sharpness: 20 },

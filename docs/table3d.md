@@ -103,29 +103,145 @@ enlarges it and keeps the edges crisp (`stage/enlarge.ts`). On an upright
 phone of 412 x 727 with 2.6 screen pixels to one of the page's, the tiers draw
 1.75, 2.25 and all of them.
 
-`auto` starts with a guess from the device and watches the frame rate
-(`FrameRateGovernor`). It gives up what is hardly seen first: below 45 pictures
-a second the glow, half of the multisampling, the finer shadows and, from high
-quality, some of the layers of [Furbo's hair](#making-another-opponent); below
-33 pixels, down to about 1.8 on that phone; below 27, and only if fewer pixels
-have already made it a quarter faster, down to about 1.5, and all of the hair
-with them (`hairLevel`), and never further. A step that does not make the
-picture an eighth faster is taken back and not tried again: a phone that shows
-30 pictures a second to save power gets them sharp, and its fox keeps his fur
-all the while. The first three seconds of a scene and single hitches do not
-count. After half a minute of smooth play (57 and more) the last saving is given
-up again to see if it is still needed, twice at most: perhaps only the start was
-slow. A change in the middle of a game applies to resolution, glow, shadows and
-hair at once; otherwise opponent and place keep the geometry they were built
-with until they are made again.
+**How many pictures are drawn** follows what the device can do, whatever the
+setting. Two files of `stage/` decide it:
+
+- `Pacer.ts` draws every one of the screen's pictures, every second, every third
+  and so on, because only an even share of the screen's rate looks even, and not
+  many more than 60 a second: 60, 30, 20 on a screen with 60; 45, 30, 22.5 with 90;
+  60, 40, 30, 24, 20 with 120. A screen with 75 keeps its 75, for half of them would
+  be too few. How quick the screen is it sees after pictures that it has left
+  out: only those come when the screen wants them, and not when the chip is done.
+  A phone that shows 30 to save power is known by that, and is not a slow one.
+  Many phones change the rate in mid-game: 60 while nobody touches them, 90 or 120
+  under a finger. A quicker screen shows at once, because no chip makes pictures
+  come sooner. A slower one looks like a tired chip, so if fifteen pictures in a
+  row come equally late, some are left out again to see which of the two it is.
+- `Governor.ts` chooses the rate and what is done without. A phone that draws as
+  fast as it can draws unevenly, stutters at every scopa, never rests, gets hot
+  and is slowed down by its system. So the chip has to be able to do a fifth more
+  than is asked of it. What it can do shows only when it is asked for all of it:
+  for two seconds after the first three of a match, after every step, and now and
+  then when something might be given back. In between only pictures that come late
+  count: more than one in eight for three seconds, twice in a row. What it has
+  counted is worth nothing once the screen has another rate, and it starts anew. Nor
+  does the gap count with which that was found out: pictures were left out for it, and
+  a phone that goes from 90 to 60 when the finger leaves would be called slow for that.
+
+What it gives up, one after the other, until that is enough:
+
+1. With `auto` what is hardly seen: glow, half of the multisampling, the finer
+   shadows and, from high quality, some of the layers of
+   [Furbo's hair](#making-another-opponent).
+2. Pixels: down to about 1.8 on that phone, then to about 1.5, where the cards are
+   still easy to read; never further. The last ones only if there would be
+   less than 40 pictures a second otherwise, and neither if it cannot be enough.
+3. The rate: the next even one. If the chip has room enough then, the pixels come
+   back.
+4. At 30 a second everything else goes before the rate does, with `auto` also all
+   of the hair (`hairLevel`); and 27 not quite even ones look better than 20 even ones.
+
+From the first step on there is half of the gold dust; if only the celebrations are
+too much for the device, that is the only step. A step that does not make the
+picture a tenth faster is taken back and not tried again: something else is slow
+then.
+
+**A level chosen by hand** (low, medium, high) keeps what it shows: glow, shadows,
+hair, geometry. Pixels, rate and dust follow the device all the same. It had been
+otherwise: a phone set to low by hand drew 49 pictures a second at best and 32 at
+worst, and nothing ever stepped in.
+
+**What was saved stays saved** on a phone that has become warm: given back, it
+would make it hot again. But perhaps only the start was slow, or the page had
+something else to do while the cards were dealt. So after half a minute the device is
+asked once whether it can do without saving:
+
+- It draws all it can for two seconds. If that is a quarter more than it can have
+  done when it was too slow, only the start was slow, on a screen with 90, 120 or 144
+  as well. It gets everything back, or else what it would have if it had been so quick
+  from the beginning: first the rate, then what it did without. What the steps of
+  the start seemed to be worth does not count: whoever gets quicker while a step is
+  judged takes that for the merit of the step.
+- A screen that shows no more than is drawn anyway does not tell: 60 is all there is
+  to be seen of a chip that could do 200. There every picture is drawn so many times
+  over that it is as much work as one in full and a little more, up to about two and
+  a half times (`Governor.strain`), for a second and a third at most. As soon as it
+  is clear that the chip cannot do it, that is over: on a slow phone after about half
+  a second to a second. Nothing of its look changes, but it shows fewer pictures
+  meanwhile, 20 to 40 a second.
+
+So that nobody sees that, it begins only when all cards have lain still for a good
+second while the player thinks (`stage/moment.ts`; in watch mode, while the near seat
+does): not while cards are dealt, played, taken or drawn, not with a card in the
+player's fingers or one picked, and not while something flies about. If anything of
+that begins meanwhile it is broken off, and goes on at the next such moment with what
+it has heard so far, twelve times at most. If no such moment comes for half a minute, a
+third of a second without a move is enough: two bots that are watched never take longer
+than a second. The rate need not wait for it: if that is all a device does without, or
+if its screen shows what it can do, everything is back after about 35 seconds.
+
+Later it is asked after five minutes without trouble, then after ten, and so on, and
+four times as late if that has only made it slow again; after a minute without the table
+it has cooled down and is asked soon. If the screen does not tell then either, the
+question is hidden again: whoever has always been slow, and slower still at the start,
+would get everything back for three seconds and lose it again. A new target is made only
+for pixels, glow and hair, never for another rate. `Governor.test.ts` plays matches of
+twenty minutes on a made-up phone that gets hot (`fakePhone.ts`): no more than three
+changes of the rate and two of the look after the first half minute.
+
+Single hitches do not count, nor do returns from the background.
+
+**A level chosen in the middle of a match** applies to resolution, glow, shadows and
+hair at once. The geometry of opponent, place and table and the kind of light stay
+those of the level they were made for (`madeFor` in `TableEngine.ts`) until the
+next match or the next opponent: then all of it is made anew. A match that began
+at `low` keeps the small shadow map until then, for the short filter that belongs
+to the simple light would show steps in a larger one.
+
+- A match against the computer begins on the start screen, which makes the new table
+  ready while the player is there. An online rematch, or a match begun anew, has no
+  start screen in between: there `Table3D.tsx` lets the view come up anew if the level
+  is another one than when the last match began. So the loading picture is up for some
+  seconds, as before a first match, and the game waits. The other player waits as well,
+  and the server's clock for a turn goes on. With the same level the table stays up.
+- Whoever goes to the classic table and back in the middle of the match gets the new
+  level in full as well: the table is loaded anew, with the loading picture, and the
+  game waits meanwhile. Without a change of level the finished table comes back at once.
+
+Everything moves at its true speed at every rate. Nothing moves on by more than
+0.05 s at once, or springs would overshoot: with fewer than 20 pictures a second it
+moves on twice for a picture, and only below ten it gets slower. So whatever is done
+in `tick(dt)` has to go by `dt`, never by the picture.
+
+To draw still fewer pictures while only the opponent breathes was tried and left
+out: with limits that nobody can see it saves 5 to 11 % of the pictures on a screen
+with 90, and the rate changes twenty to fifty times a minute.
 
 `?stats=1` in the address (`/scopa?table=3d&stats=1`) shows a small line in the
-corner of the table, for testers (`stage/Readout.ts`): pictures a second, the
-tier and what `auto` does without (`-glow`, `-px`, `-px2`), pixels drawn / of
-the screen for one of the page's, milliseconds of the page's own thread for a
-picture, and the graphics chip. It counts for as long as the page is open, also
-when the choice of a game has taken it out of the address (`asksForStats` in
-`ui/load.ts`), but a reload needs it again.
+corner of the table, for testers (`stage/Readout.ts`): pictures a second drawn /
+asked for, and those of the screen (`44/45 fps of 90`); the tier and what is done
+without (`-glow`, `-px`, `-px2`, `-hair`, `-dust`); pixels drawn / of the screen for
+one of the page's, milliseconds of the page's own thread for a picture, and the
+graphics chip. If it draws as many as the screen has, it is just finding out what
+the device can do. It counts for as long as the page is open, also when the choice
+of a game has taken it out of the address (`asksForStats` in `ui/load.ts`), but a
+reload needs it again.
+
+`?stats=2` shows the same line and above it a button, `measure`
+(`stage/Measuring.ts`, a file of its own that nobody else loads). A tap on it
+stops the game's pictures for about 25 seconds and draws the scene as it
+stands, over and over: whole, and without the shadows, the opponent, his hair,
+the place, the table, the cards, with half the pixels, without multisampling, and
+with the broom and its sparks. Out of it comes a table for a screenshot. Each
+row is measured next to the whole picture, in turns, because a phone gets slower
+as it gets warm. Many pictures are drawn at once and then one pixel is read back:
+that is there when all of them are done, however few the screen may show. The
+second column, `chip`, is the chip's own clock where the browser lets us read it;
+on an M4 it contradicts itself (a picture without shadows takes *longer*), so
+believe the first. The chip runs at full speed in the test, in a game with rests
+in between it is slower. Afterwards everything is as it was, also when the
+player leaves in the middle. The numbers lie over the player's cards until the
+wide `close` above them is tapped; then the button is back for another run.
 
 **The cloth** is the setting `tableCloth`: `place` (the default) or one of six
 by name (`ClothId`). `VENUE_CLOTH` in `contract.ts` says which one belongs to
@@ -150,6 +266,49 @@ default) brings it back, for players who cannot hear what the page believes they
 hear: the phone on silent, no loudspeaker, hard of hearing. Settings offer it only
 with `speech` and the sound on, for in all other cases the bubbles are there
 anyway. See [How they speak](#how-they-speak).
+
+### What the lowest quality does without
+
+`low` is for a phone whose chip is busy with every picture. There it is not only
+fewer pixels: everything that does not show on a small screen is left out. In a
+quiet scene at 411 x 725 a picture takes an M4 two fifths less time than before
+these savings, 1.5 ms instead of 2.5, and with the broom and its sparks hardly
+more than without. The other tiers have none of it, except where it says so.
+
+- **Triangles.** Figures are meshed with cells of one size, as small as the
+  finest detail wants them. `sculpt/simplify.ts` then moves points onto their
+  neighbours as long as form, colours and shading stay within half a pixel
+  (`trim` in `stage/quality.ts`), and makes a second, coarser form that only casts
+  the shadow (`FigureMesh.shade`; layer `SHADOW_ONLY` in `space.ts`, which the
+  lamp sees and the camera does not). It takes a tenth of the sculpting time, in
+  the workers. Because the triangles go afterwards, small parts can be meshed more
+  finely than before, so their edges are smoother. A part that is written on
+  point by point keeps all its points: `drawn`, for the heads of the androids.
+  Cards, Esperto's tubes and the broom are made coarser from the start.
+- **Light.** `venues/simplerLight.ts` puts a short formula into three.js's
+  shaders, chosen by a define, so the programs of the other tiers stay as they are.
+  The lamps behind the opponent light him alone (`outlined`), and the shadow's
+  filter reads the map 4 or 9 times instead of 18 or 26 (`venues/softShadows.ts`).
+- **Shadows.** What stands on the table outside the picture casts none
+  (`venues/casters.ts`, on every tier), nor are colours written with them. That is
+  decided once for a window, by `Stage.viewAtRest()` and not by where the camera is
+  just then: at the end of a round it moves in, and under a summary aside.
+- **Samples and light.** The scene's light is kept in four bytes for a pixel
+  instead of eight, and the chip is told that nobody will read the samples and the
+  depth of a finished picture (`stage/samples.ts`, on every tier). three.js says so
+  in one browser only, for faults in others: here a small trial at the start
+  finds out whether a picture survives it. On the chip of a phone these samples
+  would otherwise be written to the memory, some 40 MB for each picture (reasoned,
+  not measured). Apple's chips are told of the depth only: an M4 takes 5 % longer
+  for a picture at medium and high if it has to forget the colours as well.
+- **Enlarging.** Where neighbouring pixels hardly differ, `stage/enlarge.ts` takes
+  the mean instead of sharpening (on every tier, whenever fewer pixels are drawn
+  than the screen has).
+
+`characters/budget.test.ts` says how many triangles a figure may have, and
+`stage/Picture.test.ts` how many passes a picture may take. If a new part goes
+over its budget, first try a larger `cell`; `furbo/cap.test.ts` shows how to look
+for holes, which come when a cut is thinner than two cells: make it a furrow.
 
 ### Loading, and when it fails
 
@@ -336,12 +495,13 @@ and high above the table, with a wide lens: it sees the cards from above,
 hardly squashed, and the opponent, who sits further away, still from the front
 and with the place behind. Further away and steeper would give cards of the
 same size, but only the top of a head before a floor. The cards on the table
-lie in one row up to three, then in two rows (2 x 2, 2 x 3, 2 x 4), then in
-three (3 x 4, 3 x 5). Cards keep their places while others come and go, so the
-table goes back to one row only when it is empty; but where so many had to
-become small, it goes back to two rows as soon as eight or fewer are left and
-nobody is playing (`TableSlots.relax`): all stay in their columns as far as
-there is room. The strip between the near row and the hand holds one
+lie in one row up to three, then in two rows (2 x 2, 2 x 3, 2 x 4, 2 x 5),
+and more than ten in 2 x 7 or 3 x 5, whichever leaves the far row larger to
+look at. Cards keep their places while others come and go, so the table goes
+back to one row only when it is empty; but where so many had to become small,
+it goes back to larger rows as soon as eight or fewer are left and nobody is
+playing (`TableSlots.relax`): all stay in their columns as far as there is
+room. The strip between the near row and the hand holds one
 line, "Your turn" or the moves on offer (`TurnPanel.module.css`); the win odds
 stand on the hand's cards there, not above them.
 
@@ -352,21 +512,38 @@ and closer together (`besideHand`): the upper left corner of the card under
 the hand stays in view beside the fingers.
 
 **All cards on the table are one pack.** Face up, in the deck or in a pile,
-they look about equally wide in every window (a stack is 6 % narrower than up
-to six cards beside it), and the stacks do not change size during a game. On a
-phone held upright that takes room, so:
+they are truly the same size, and what lies further away looks smaller, as it
+does on any table. Until 2026-12-27 they were made to look equally *wide*
+instead: that took cards up to 15 % larger in the far row than in the near one
+and piles 1.4 times as large behind as in front, and the eye, which allows for
+the distance, saw exactly that. Each arrangement of rows has one `scale` now,
+and the stacks keep theirs during a game. There is no allowance for distance
+anywhere. Shares between the two rules were looked at on a phone as well: three
+quarters of the way can hardly be told from the plain one, so it is the plain
+one.
+
+There are two exceptions. The stacks beside the player's hand are 12 % smaller
+(`STACK`): the nearest cards of all, they would look larger than any other, on a
+computer larger than those in the hand, and on a phone they need the room. So
+each pile looks about as wide as the row it lies next to. And in a wide window
+the stacks lie between the few and the many (`STACK_WIDE`), so that the
+opponent's pile, the furthest card, can still be made out on a phone held
+sideways. All this takes room on a phone held upright, so:
 
 - The deck and the piles lie in the corners of the table: behind and beside
   the far row, and beside the player's hand.
 - The cards could be larger if they filled the table, but look laid out rather
-  than crammed with some cloth round them: `AT_EASE`, and `WIDEST`.
+  than crammed with some cloth round them: `AT_EASE`, and `WIDEST`, which goes
+  by the near row (`NEAR_ROW`). The far row follows from it.
 - In Scopa the edge of a narrow window may cut a stack at the side, but no
-  more than about a quarter of it (`MOST_CUT`; a little more of the top cards
-  of a whole deck, which is high). A pile that lies partly out of the picture
-  is what one sees of a real table from a chair, and says as much as a whole
-  one; the cards face up between the stacks would else be smaller. The stacks
-  lie only as far out as those need: on most tablets all of them stay whole,
-  and on long phones the two near the player.
+  more than about a quarter of it (`MOST_CUT`, measured at a stack of
+  `CUT_CARDS`; of the top cards of a whole deck, which is high, a little more).
+  A pile that lies partly out of the picture is what one sees of a real table
+  from a chair, and says as much as a whole one; the cards face up between the
+  stacks would else be smaller. The stacks lie only as far out as those need:
+  on tablets all of them stay whole, on short phones the two far ones, on long
+  phones the two near the player. Those two lie a little further out than that
+  (`HUMAN_OUT`), so that a scopa fits in beside "Your turn".
 - Briscola leaves the middle of the table free, so nothing is cut there. The
   deck and its trump lie at the side, halfway between the piles.
 - What a pile won in a scopa lies across it, face up, its head end out on the
@@ -374,32 +551,37 @@ phone held upright that takes room, so:
   it, where neither covers a card on the table. On a phone the player's ends
   before "Your turn".
 
-| Cards on the table | 1 to 3 | 4 to 6 | 7, 8 | 9 to 12 | Stacks |
+| Cards on the table | 1 to 3 | 4 to 6: far, near | 7, 8: far, near | 9, 10: far, near | Piles: far, near |
 |---|---|---|---|---|---|
-| Phone, 360 x 640 | 70 x 88 | 70 x 82 | 63 x 73 | 53 x 60 | 65 to 67 |
-| Phone, 412 x 727 | 79 x 99 | 79 x 93 | 72 x 84 | 60 x 69 | 74 to 76 |
-| Phone, 390 x 844 | 78 x 98 | 78 x 91 | 70 x 83 | 61 x 69 | 73 to 74 |
-| Phone, 430 x 932 | 86 x 108 | 86 x 100 | 77 x 92 | 67 x 76 | 80 to 82 |
-| Tablet, 768 x 1024 | 112 x 140 | 112 x 132 | 104 x 122 | 85 x 97 | 104 to 107 |
-| Computer, 1280 x 720 (6: 84 x 76) | 97 x 89 | 97 x 89 | 81 x 69 | 81 x 69 | 88 to 91 |
+| Phone, 360 x 640 | 67 x 85 | 60 x 71, 69 x 93 | 58 x 66, 65 x 85 | 48 x 55, 53 x 68 | 59, 71 |
+| Phone, 390 x 664 | 70 x 88 | 65 x 77, 75 x 101 | 60 x 69, 68 x 88 | 48 x 56, 54 x 69 | 61, 73 |
+| Phone, 411 x 725 | 76 x 96 | 69 x 81, 79 x 107 | 65 x 75, 74 x 96 | 53 x 61, 59 x 76 | 66, 80 |
+| Phone, 390 x 844 | 76 x 95 | 70 x 81, 79 x 103 | 70 x 81, 79 x 103 | 58 x 67, 63 x 82 | 66, 81 |
+| Phone, 430 x 932 | 84 x 105 | 77 x 90, 87 x 113 | 77 x 90, 87 x 113 | 63 x 74, 70 x 90 | 72, 89 |
+| Tablet, 768 x 1024 | 107 x 135 | 100 x 118, 115 x 156 | 92 x 106, 104 x 135 | 85 x 98, 96 x 124 | 94, 113 |
+| Computer, 1280 x 720 | 97 x 89 | up to 5: 97 x 89, 6: 84 x 76 | 76 x 65, 85 x 82 | 76 x 65, 85 x 82 | 81, 97 |
 
-(CSS pixels in Scopa: width and height of the smallest card, and the width of
-the deck and the piles.) `cards/layout.test.ts` holds the sizes on the
-second phone and sees to it that no window falls behind what it had before,
-that no card on the table looks larger than those in the hand, that the stacks
-look like the other cards, and how much of them the window may cut.
+(CSS pixels in Scopa: width and height of a card, and the width of the two
+piles. 411 x 725 is what Chrome leaves of the phone of the player who reported
+most of this.) `cards/layout.test.ts` holds the sizes there and sees to it that
+all cards on a table are truly the same size, or nearly so in a stack, that the
+far row looks smaller than the near one, but not much, that no window falls far
+behind what it had before, that no card on the table looks larger than those in
+the hand, and how much of the stacks the window may cut.
 
 What follows from cards of different sizes:
 
-- Every place has its own `scale`, and a card changes size on its way there.
-  One that the opponent plays grows from the moment it is out of the fan
-  (`CardPlay.cardScale`), held by its upper edge all the time; one that is
-  won takes on the size of the pile as it is turned over (`cards/gather.ts`).
-  Its glow grows with it, so a glowing card is raised by its scale as well
-  (`CardTable`), and coins fall on stacks as large as they are (`getStacks`).
+- The hands, the rows and the stacks have a `scale` each, and a card changes
+  size on its way from one to the other. One that the opponent plays grows from
+  the moment it is out of the fan (`CardPlay.cardScale`), held by its upper
+  edge all the time; one that is won takes on the size of the pile as it is
+  turned over (`cards/gather.ts`). Its glow grows with it, so a glowing card is
+  raised by its scale as well (`CardTable`), and coins fall on stacks as large
+  as they are (`getStacks`).
 - The tall table is deeper than an arm is long (`ARM_ENDS`). The opponent lays
   new cards into the far row (`TableSlots.assign`); if only the near row has a
-  free place, it throws the card there (`beyondReach`). One that takes a card
+  free place, it lays the card there where the arm just reaches (2 x 4 on short
+  phones) and throws it where it does not (`beyondReach`). One that takes a card
   from the near one of two rows it lays further up on it (`takingPose`). With
   three rows it would come to lie on the wrong card like that, so it is thrown
   onto the right one, and the hand comes for them after that.
@@ -493,6 +675,11 @@ something lies there for the player to take (`nervous`, then `relieved` or
 
 - **Nothing hidden may show.** `plot.ts` gets an `OpenTable`: the table without
   the hands. No act, mood or look may depend on the opponent's cards.
+- The camera stays where it is while cards are played, at a scopa and a sette
+  bello too (`CAMERA` in `Director.ts`). It used to close in on the face for two
+  seconds, to shake at a scopa and to lean in whenever the opponent thought: the
+  player found that it distracts from the cards and looks scripted. Only at the end of a round it
+  moves in slowly, behind the summary.
 - One move, one act: the weightiest (`WEIGHT` in `Director.ts`), a lesser one
   never cuts off a greater one, nothing queues up. What happens all the time is
   left out now and then (`Restraint.ts`).
@@ -559,8 +746,8 @@ something lies there for the player to take (`nervous`, then `relieved` or
   four from a talkative one, it only looks and sighs. Whoever has been told is left
   in peace in the next turns: the patience is three times as long then, and comes
   back within about seven turns. All of it in real seconds, whatever the animation
-  speed; only below 20 pictures a second it takes longer, because no frame counts
-  for more than 0.05 s.
+  speed; only below 10 pictures a second it takes longer, because no picture counts
+  for more than 0.1 s.
 - It does not hurry anybody who is at it (`Attendance.ts`). A touch, a key, a
   card picked or held, a return to the tab begin a new wait of half the pause,
   and whoever has picked a card has at least 7 s to choose what it takes. A moving
@@ -687,8 +874,15 @@ around the player's side of them (`TURNS` in `TailSweep.ts`), or it would lie
 across itself. From one hold to the next (hat, glasses, card) it catches up in
 about 0.2 s (`Tail.pin`). `slide` needs a free way over the cloth
 (`cards/slideWay.ts`), not under the hand with the fan, and
-otherwise becomes `lay`. `slide` and `show` take longer, so the games must ask for
-`turnMs('move')` when that step begins, not before. In the lab:
+otherwise becomes `lay`. `slide` and `show` take longer, and so does every card
+that takes others, so the games must ask for `turnMs('move')` when that step
+begins, not before.
+
+A card that takes others has a way of its own in each manner (`TAKING` in
+`playPath.ts`): out of the fan it turns its face to the player at once, held by its
+corner from beside it, stays in front of the cards it is going to take until these
+have been seen, and then comes down on them without lingering. Nothing else may
+show or say before that what it takes. In the lab:
 `lab3d.html?lab=cards&scene=cpu&who=furbo&manner=toss&seed=0.4`.
 
 Nothing goes through the cards of a figure with hands (`holdsFan`).
@@ -752,14 +946,31 @@ games; `ui/TurnPanel.tsx` shows it. (The 2D tables write their own.)
 
 ### How cards are taken
 
-As soon as the opponent's card is out of the fan (0.3 to 0.5 s after it was chosen),
-that card and those it will take get a copper-coloured rim and glow, and come
-up a little (`CardTable.claims`): the player sees for about a second what is
-going to happen, before the hand or the tail is over them. Each goes out as the
-packet takes it along. It takes no extra time. Copper, because gold is the
-player's own choice (`CardLook.mark` and `glow`). In watch mode the near seat has
-it too, but the player's own captures do not: they were chosen with a glow already.
-In Briscola there is one card to beat, and the winning one glows.
+First the player sees which card is played, then which ones it takes, and only
+then it comes down on them (`CardTable.claims`). The card gets a copper-coloured
+rim and glow as soon as its face is turned to the player's eyes, about 0.5 s after
+it was chosen. When it has been seen for 0.28 s (`CLAIMED.known`), those it will take
+light up as well and come up a little, and they are in full view for about another
+half a second before the card is over them. The clock of the glow runs by what is
+seen (`facing`), not by the plan of the gesture, so the order holds for every manner,
+figure and speed, and at few and uneven pictures a second. Each goes out as the
+packet takes it along. Most of the time for this is found inside the gesture; it
+makes the move at most 0.25 s longer (`TAKING_MS` in `timing.ts`), and one that takes
+nothing not at all. `cards/cardFirst.test.ts` measures both intervals on whole figures.
+
+The card comes to rest **on** the ones it takes and stays there until they are gathered
+(`cards/onTop.test.ts`). Two things see to that. Whatever is raised on the table, the
+player's own choice too, lies flat again 0.3 s before a card lands (`LIE_FLAT` in
+`CardTable.ts`); its light stays on. And the game's clock may take the cards while the one
+that is played still falls, or has just been let down: it goes on with the speed it has,
+but no corner of it gets below the place where it was going to lie (`onto` in `motion.ts`).
+Before that it went through the others down to the cloth and came up again after a tenth
+of a second.
+
+Copper, because gold is the player's own choice (`CardLook.mark` and `glow`). In
+watch mode the near seat has it too, and so has a card that nobody's hand brings;
+but the player's own captures do not: they were chosen with a glow already. In
+Briscola there is one card to beat, and the winning one glows when both lie there.
 
 Esperto's tail draws the cards along. Its loop round them is kept short (`LOOP` and
 `ALONG` in `TailSweep.ts`): the farther from its end, the thicker the tail, and
@@ -848,8 +1059,8 @@ tufts. Nobody else's material or shader changes. The combing is worked out on
 every visit, after the sculpture has come from the cache or the workers.
 
 Over that stands real hair (`furbo/pelt.ts`), which is what makes him fluffy: a
-coarser copy of the furry skin is drawn 14 times at high quality and 10 times at
-medium, each time a little further out and bent the way the hair is combed, and
+coarser copy of the furry skin is drawn 14 times at high quality, 10 times at
+medium and 4 times at low, each time a little further out and bent the way the hair is combed, and
 each layer keeps the cross-sections of the hairs, looked up in one small 3D
 texture at the place of their root. At the outline, where one would look between
 the layers, thin fins stand up and show the hair from the side. `lengthFor` in
@@ -868,15 +1079,18 @@ while the figure is still being made (`growPelt`): the hairs from the start, the
 skin of each mesh as soon as the sculptor has it (`finished` in
 `SculptOptions`), when the page would only wait for the workers. With a
 processor slowed 6 times the table is up some 0.2 s later for it. At low
-quality, and when the governor has to take its last step (`hairLevel` in
-`stage/quality.ts`), the hair is hidden and he has the sculpted locks alone,
-exactly as before there was any. No earlier step takes it: those may be on trial
-for some seconds, and a fox who loses his fur in the middle of a match and gets
-it back is worse than a slow one. An opponent made at low quality has none until
-he is made again. For hair on another figure, see `grow` in `HumanoidSpec`. Such
+quality the skin under the layers is coarser still (`coarser` in `furbo.ts`), and
+the hair takes a tenth of a picture on an M4; what it takes on a phone,
+`?stats=2` tells, and `LAYERS.low = 0` in `pelt.ts` would leave him the
+sculpted locks alone, exactly as before there was any. So does the last step of
+the governor (`hairLevel` in `stage/quality.ts`, `none`). No earlier step takes
+it: those may be on trial for some seconds, and a fox who loses his fur in the
+middle of a match and gets it back is worse than a slow one. For hair on another figure, see `grow` in `HumanoidSpec`. Such
 hair writes into alpha how much of itself is to be drawn (`alphaToCoverage`), so
 whoever needs to know what a figure covers must not ask alpha: the film of the
 portraits takes a hairy one on black and on white.
+With the two samples of the lowest quality that is all, half or nothing: a quarter
+made a pattern of dots on an M4.
 
 **An android** is a set of values for `characters/android/`; the heads of
 `android.ts` and `AndroidHead.ts` have the steps, `claude/` is the example. The

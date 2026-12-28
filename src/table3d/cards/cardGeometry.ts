@@ -7,11 +7,19 @@ import { CARD_CORNER, CARD_H, CARD_T, CARD_W } from '../space';
 /** Values of the `part` attribute. */
 export const PART = { front: 0, back: 1, edge: 2 } as const;
 
-const CORNER_STEPS = 6;
-const LENGTH_STEPS = 8;
-const WIDTH_STEPS = 4;
+export interface CardSteps {
+  corner: number;
+  length: number;
+  width: number;
+}
 
-export function createCardGeometry(): BufferGeometry {
+const FINE: CardSteps = { corner: 6, length: 8, width: 4 };
+/** For the lowest quality. It bends along its length only. */
+export const COARSE: CardSteps = { corner: 4, length: 6, width: 1 };
+
+/** `rim`: with the edge between the two faces; its shadow does without. */
+export function createCardGeometry(steps = FINE, rim = true): BufferGeometry {
+  const { corner: CORNER_STEPS, length: LENGTH_STEPS, width: WIDTH_STEPS } = steps;
   const halfW = CARD_W / 2;
   const halfH = CARD_H / 2;
   const halfT = CARD_T / 2;
@@ -62,8 +70,8 @@ export function createCardGeometry(): BufferGeometry {
     ...rows.map(({ y, half }) => ({ x: half, y })),
     ...[...rows].reverse().map(({ y, half }) => ({ x: -half, y })),
   ];
-  const rim = part.length;
-  outline.forEach(({ x, y }, i) => {
+  const start = part.length;
+  if (rim) outline.forEach(({ x, y }, i) => {
     const before = outline[(i + outline.length - 1) % outline.length];
     const after = outline[(i + 1) % outline.length];
     const dx = after.x - before.x;
@@ -72,9 +80,9 @@ export function createCardGeometry(): BufferGeometry {
     vertex(x, y, halfT, dy / length, -dx / length, 0, PART.edge);
     vertex(x, y, -halfT, dy / length, -dx / length, 0, PART.edge);
   });
-  for (let i = 0; i < outline.length; i++) {
-    const a = rim + i * 2;
-    const b = rim + ((i + 1) % outline.length) * 2;
+  for (let i = 0; rim && i < outline.length; i++) {
+    const a = start + i * 2;
+    const b = start + ((i + 1) % outline.length) * 2;
     index.push(a, a + 1, b + 1, a, b + 1, b);
   }
 

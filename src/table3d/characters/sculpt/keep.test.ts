@@ -310,7 +310,7 @@ describe('the name of a sculpture', () => {
 
 describe('packResults', () => {
   const part = (): SculptResult => {
-    const steps = runJob({ node: sphere(1).node, cell: 0.4, occlusionReach: 0.3, occluder: null, binding: null, morphs: [] });
+    const steps = runJob({ node: sphere(1).node, cell: 0.4, occlusionReach: 0.3, occluder: null, binding: null, morphs: [], trim: null });
     for (;;) {
       const step = steps.next();
       if (step.done) return step.value;

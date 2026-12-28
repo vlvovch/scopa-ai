@@ -22,7 +22,7 @@
 import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type BufferGeometry, type MeshStandardMaterial, type SkinnedMesh } from 'three';
 import type { Act, Mood, PersonaId, QualityLevel } from '../../contract';
 import { CHARACTER } from '../../space';
-import { QUALITY } from '../../stage/quality';
+import { QUALITY, type HairLevel } from '../../stage/quality';
 import type { Character, CharacterOptions, CollectPlan, Lips, PlayCardPlan } from '../Character';
 import { Eyes, type EyeLook } from '../face/Eyes';
 import { Gaze, type Glance } from '../face/Gaze';
@@ -113,7 +113,7 @@ export interface HumanoidSpec {
   moods?: Partial<Record<Mood, ChannelValues>>;
   /** Adds what is not sculpted; the returned function disposes it. */
   build?(figure: Humanoid): (() => void) | void;
-  /** Hair over the sculpture, but for the lowest quality. It is begun while the sculpture is still being made. */
+  /** Hair over the sculpture. It is begun while the sculpture is still being made. */
   grow?(skeleton: RigSkeleton, quality: QualityLevel): GrowingFur;
   /** After the figure is posed; figure.value(channel) reads a channel. */
   frame?(figure: Humanoid, dt: number, time: number): void;
@@ -130,7 +130,7 @@ export interface GrowingFur {
 /** Hair that is drawn over the sculpture, more or less of it. */
 export interface Fur {
   update(dt: number): void;
-  setQuality(level: QualityLevel): void;
+  setQuality(level: HairLevel): void;
   dispose(): void;
 }
 
@@ -283,7 +283,7 @@ export class Humanoid implements Character {
       // With a matrix given, three.js keeps the skeleton's own rest pose
       mesh.bind(skeleton.skeleton, new Matrix4());
       mesh.frustumCulled = false;
-      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.shade();
       this.meshes[name] = mesh;
       this.object.add(mesh);
       (geometry.morphAttributes.position ?? []).forEach((attribute, index) => {
@@ -368,7 +368,7 @@ export class Humanoid implements Character {
     this.speed = speed;
   }
 
-  setQuality(level: QualityLevel): void {
+  setQuality(level: HairLevel): void {
     this.fur?.setQuality(level);
   }
 
@@ -777,7 +777,7 @@ export class Humanoid implements Character {
     this.undo?.();
     this.fur?.dispose();
     this.eyes?.dispose();
-    Object.values(this.meshes).forEach((mesh) => mesh.geometry.dispose());
+    Object.values(this.meshes).forEach((mesh) => mesh.dispose());
     this.material.dispose();
     this.skeleton.dispose();
     this.object.removeFromParent();
@@ -806,9 +806,9 @@ export class Humanoid implements Character {
 export async function createHumanoid(spec: HumanoidSpec, options: CharacterOptions): Promise<Humanoid> {
   const skeleton = new RigSkeleton(bodyBones(spec.plan, spec.extraBones));
   const { quality } = options, low = quality === 'low';
-  const fur = low ? undefined : spec.grow?.(skeleton, quality);
+  const fur = spec.grow?.(skeleton, quality);
   const [sculpture] = await Promise.all([
-    sculpt(spec.parts(spec.plan), { skeleton, detail: QUALITY[quality].detail, finished: (name, geometry) => fur?.skin(name, geometry) }),
+    sculpt(spec.parts(spec.plan), { skeleton, detail: QUALITY[quality].detail, trim: QUALITY[quality].trim, finished: (name, geometry) => fur?.skin(name, geometry) }),
     low ? null : prepareSurfaceTextures(),
   ]);
   const figure = new Humanoid(spec, skeleton, sculpture, options);

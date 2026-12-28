@@ -87,6 +87,8 @@ export interface Carried {
   follow: (dt: number, out: Pose) => boolean;
   /** Time constant with which the card snaps to the hand (1/s). */
   rate: number;
+  /** As MovingCard.onto. */
+  onto?: boolean;
   land?: () => void;
   abort?: () => void;
 }
@@ -148,6 +150,11 @@ export class MovingCard {
   rate = 15;
   /** So many seconds before it happens a sound has to be asked for (sound/CardSounds.ts). */
   ahead = 0;
+  /**
+   * What it comes down on are other cards. However fast it still falls when it has to do something else, it ends on them:
+   * no corner of it gets below the place where it is going to lie. Otherwise only the cloth stops it.
+   */
+  onto = false;
 
   private readonly from = new Pose();
   private readonly velocity = new Vector3();
@@ -274,7 +281,7 @@ export class MovingCard {
     }
     this.place(goal);
     this.sit(goal, left);
-    this.applyOffset(goal, left, this.rate);
+    this.applyOffset(goal, left, this.rate, this.onto);
   }
 
   /** Runs one step; returns the time it did not need, or null while it is still going on. */
@@ -292,7 +299,7 @@ export class MovingCard {
           this.attached = true;
           this.keepOffset(goal);
         }
-        this.applyOffset(goal, dt, step.rate);
+        this.applyOffset(goal, dt, step.rate, step.onto);
         return null;
       }
     }
@@ -410,7 +417,7 @@ export class MovingCard {
     this.heldOffset = 0;
   }
 
-  private applyOffset(target: Pose, dt: number, rate: number): void {
+  private applyOffset(target: Pose, dt: number, rate: number, onto = false): void {
     const { pose } = this;
     settle(this.offset, this.offsetVelocity, rate, dt);
     settle(this.turnOffset, this.turnVelocity, rate, dt);
@@ -420,7 +427,8 @@ export class MovingCard {
     this.heldOffset *= decay;
     pose.position.copy(target.position).add(this.offset);
     pose.quaternion.copy(fromVector(this.turnOffset, turn)).multiply(target.quaternion);
-    pose.position.y = Math.max(pose.position.y, overhang(pose.quaternion, target.scale) + 0.006);
+    const lowest = onto ? Math.max(0.006, target.position.y - overhang(target.quaternion, target.scale) - CARD_T / 2) : 0.006;
+    pose.position.y = Math.max(pose.position.y, lowest + overhang(pose.quaternion, target.scale));
     pose.scale = target.scale + this.scaleOffset;
     pose.bend = target.bend + this.bendOffset;
     pose.held = target.held + this.heldOffset;

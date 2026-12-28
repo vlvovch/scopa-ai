@@ -11,7 +11,7 @@ vi.mock('./ui/load', () => ({
 }));
 
 const first = () => renderToStaticMarkup(
-  <Table3D {...({ opponent: 'furbo', settings: { tableCloth: 'place' }, table3d: { waiting: true } } as unknown as Table3DProps)} />,
+  <Table3D {...({ snapshot: { roundKey: 'scopa-1-1' }, opponent: 'furbo', settings: { tableCloth: 'place' }, table3d: { waiting: true } } as unknown as Table3DProps)} />,
 );
 
 beforeEach(() => Object.assign(world, { possible: true, loaded: true }));

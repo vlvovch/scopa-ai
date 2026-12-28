@@ -3,6 +3,7 @@ import type { BriscolaTableState } from '../../games/briscola/BriscolaApp';
 import type { Card, GameState } from '../../games/briscola/types';
 import { applyMove } from '../../games/briscola/rules';
 import { isLastMove } from '../director/events';
+import { matchOf } from '../ui/useMatchKey';
 import { briscolaSnapshot } from './briscola';
 
 const card = (id: string): Card => {
@@ -25,9 +26,16 @@ const game: GameState = {
   },
   scores: { human: 0, cpu: 1 }, roundNumber: 2, targetScore: 2, roundHistory: [],
 };
-const view = (state: BriscolaTableState, watching = false) => briscolaSnapshot({ state, matchKey: 5, watching });
+const view = (state: BriscolaTableState, watching = false, matchKey = 5) => briscolaSnapshot({ state, matchKey, watching });
 
 describe('briscolaSnapshot', () => {
+  it('tells the rounds of a match from another match', () => {
+    const key = view({ status: 'playing', game }).roundKey, next = view({ status: 'playing', game: { ...game, roundNumber: 3 } }).roundKey;
+    expect(next).not.toBe(key);
+    expect(matchOf(next)).toBe(matchOf(key));
+    expect(matchOf(view({ status: 'playing', game }, false, 6).roundKey)).not.toBe(matchOf(key));
+  });
+
   it('deals only the hands', () => {
     expect(view({ status: 'dealing', game })).toMatchObject({
       phase: 'dealing', dealStage: 'hands', turn: null, canAct: false, deckCount: 4, trump: { id: 'cups-7' }, thinking: null,

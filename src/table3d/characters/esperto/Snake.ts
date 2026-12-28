@@ -567,7 +567,7 @@ export class Snake implements Character {
     this.eyes.dispose();
     this.glass.geometry.dispose();
     this.glass.material.dispose();
-    this.meshes.forEach((mesh) => mesh.geometry.dispose());
+    this.meshes.forEach((mesh) => mesh.dispose());
     this.materials.forEach((material) => material.dispose());
     this.skeleton.dispose();
     this.object.removeFromParent();
@@ -591,17 +591,20 @@ export class Snake implements Character {
   }
 }
 
+/** At low quality his body is as round as its pixels show. */
+const COARSE_TUBES = 0.62;
+
 /** Sculpts the parts (off the main thread) and puts the snake together. */
 export async function createSnake(options: CharacterOptions): Promise<Snake> {
   const skeleton = new RigSkeleton(BONES);
   const [sculpture] = await Promise.all([
-    sculpt([...headParts(), ...wearParts()], { skeleton, detail: QUALITY[options.quality].detail }),
+    sculpt([...headParts(), ...wearParts()], { skeleton, detail: QUALITY[options.quality].detail, trim: QUALITY[options.quality].trim }),
     options.quality === 'low' ? null : prepareSurfaceTextures(),
   ]);
   const scaly = skinMaterial(options.quality), plain = surfaceMaterial(options.quality);
   headScales(sculpture.face, HEAD, headScaleStrength);
   const meshes = [
-    { name: 'body', geometry: snakeTubes(skeleton), material: scaly },
+    { name: 'body', geometry: snakeTubes(skeleton, options.quality === 'low' ? COARSE_TUBES : 1), material: scaly },
     { name: 'face', geometry: sculpture.face, material: scaly },
     { name: 'wear', geometry: sculpture.wear, material: plain },
   ].map(({ name, geometry, material }) => {
@@ -610,7 +613,7 @@ export async function createSnake(options: CharacterOptions): Promise<Snake> {
     // With a matrix given, three.js keeps the skeleton's own rest pose
     mesh.bind(skeleton.skeleton, new Matrix4());
     mesh.frustumCulled = false;
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.shade();
     return mesh;
   });
   return new Snake(skeleton, meshes, [scaly, plain], options);

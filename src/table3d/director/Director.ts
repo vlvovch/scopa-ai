@@ -139,12 +139,13 @@ interface CameraMove {
   rate: number;
 }
 
-const CAMERA = {
+/**
+ * While cards are played the camera stays where it is, at the great moments
+ * too: the player watches the cards then, and the same move at every sette
+ * bello looks scripted. What is great about it the opponent has to show.
+ */
+export const CAMERA = {
   rest: { position: [0, 0, 0], target: [0, 0, 0], rate: 1.6 },
-  /** The opponent ponders: lean in a little. */
-  listen: { position: [0, -0.25, -0.55], target: [0, 0.2, -0.1], rate: 0.9 },
-  /** Big moments: closer to the face. */
-  close: { position: [0, -1.5, -2.6], target: [0, 0.75, -0.7], rate: 2.6 },
   /** The end of a round: slow push in, the summary comes over it. */
   farewell: { position: [0, -2.1, -3.2], target: [0, 1.0, -0.9], rate: 0.9 },
 } satisfies Record<string, CameraMove>;
@@ -343,7 +344,6 @@ export class Director {
         break;
       case 'thinking':
         this.lookUntil = 0;
-        if (event.seat === 'cpu') this.camera(event.on ? CAMERA.listen : CAMERA.rest);
         break;
       case 'cardPlayed':
         // Laid down without taking anything: only the character's own is worth a shrug
@@ -374,10 +374,7 @@ export class Director {
           else this.deps.effects.scopa(event.seat);
         });
         this.propose(event.seat === 'cpu' ? 'scopa' : 'oppScopa', 0.3);
-        this.after(0.3, () => {
-          this.venue?.flash(1);
-          if (!this.calm) this.deps.stage.shake(0.5);
-        });
+        this.after(0.3, () => this.venue?.flash(1));
         break;
       case 'roundEnd':
         this.after(0.5, () => {
@@ -453,10 +450,6 @@ export class Director {
     this.busyWeight = weight;
     this.busyUntil = this.now + (HOLD[reaction] ?? 1);
     this.character.react(reaction);
-    if (reaction === 'scopa' || reaction === 'oppScopa' || reaction === 'setteBello' || reaction === 'oppSetteBello') {
-      this.camera(CAMERA.close);
-      this.after(1.9, () => this.camera(CAMERA.rest));
-    }
     if (Math.random() >= chance) return;
     const wordless = weight < GREAT && Math.random() < WORDLESS;
     if (!wordless && this.speak(...cues)) return;

@@ -50,8 +50,8 @@ function seated(plan: BodyPlan, count: number) {
     }
   };
   run(1.5);
-  const play = (manner: PlayManner, [x, z]: readonly [number, number], slot: number, seed = 0.4) => {
-    figure.playCard({ target: new Vector3(x, 0.01, z), yaw: 0, slot, manner, seed, sec: 1.2, taking: false });
+  const play = (manner: PlayManner, [x, z]: readonly [number, number], slot: number, taking = false) => {
+    figure.playCard({ target: new Vector3(x, 0.01, z), yaw: 0, slot, manner, seed: 0.4, sec: taking ? 1.45 : 1.2, taking });
     figure.setHandCount(count - 1);
   };
   return { figure, inside: figure as unknown as Inside, run, play };
@@ -68,9 +68,9 @@ describe.each(Object.keys(FACES))('%s plays a card', (name) => {
   const unturn = new Quaternion();
 
   it.each(MANNERS)('(%s) without its arm in its face', (manner) => {
-    for (const target of TARGETS) for (const slot of [0, 2]) {
+    for (const target of TARGETS) for (const slot of [0, 2]) for (const taking of [false, true]) {
       const { inside, run, play } = seated(plan, 3);
-      play(manner, target, slot);
+      play(manner, target, slot, taking);
       let nearest = Infinity;
       run(1.6, () => {
         const { elbow, wrist } = inside.free.solution;
@@ -81,7 +81,7 @@ describe.each(Object.keys(FACES))('%s plays a card', (name) => {
         }
       });
       // The forearm is about that thick, and it may brush the fur
-      expect(nearest).toBeGreaterThan(0.62 * plan.armRadius - 0.06);
+      expect(nearest, `to ${target[0]}, slot ${slot}, ${taking ? 'taking' : 'laying'}`).toBeGreaterThan(0.62 * plan.armRadius - 0.06);
     }
   });
 

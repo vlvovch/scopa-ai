@@ -9,7 +9,7 @@ import type { CollectPlan, PlayCardPlan } from '../characters/Character';
 import { CARD_H, CARD_W } from '../space';
 import { CardTable } from './CardTable';
 import { gatherHand } from './gather';
-import { layoutFor, scopaPose, stackY } from './layout';
+import { beyondReach, layoutFor, scopaPose, stackY } from './layout';
 import type { Pose } from './motion';
 
 vi.mock('./cardMeshes', () => ({
@@ -58,7 +58,8 @@ const captured = (seat: Seat, scopa = false): TableSnapshot => ({
   piles: { ...start.piles, [seat]: { cards: [PLAYED, ...(scopa ? LYING : TAKEN)], scopaCards: scopa ? [PLAYED] : [] } },
 });
 
-describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards in a %s window', (_, width, height) => {
+/** The second is the phone of the player who asks for all this, the third a longer one. */
+describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]])('CardTable takes cards in a %s window', (_, width, height) => {
   const ASPECT = width / height;
   let table: CardTable;
   let time = 0;
@@ -127,15 +128,18 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
     });
 
     for (const speed of [0.5, 1, 1.6]) {
-      it(`from the hand on, until they are caught, at speed ${speed}`, () => {
+      it(`its own first, the others when that is known, until they are caught, at speed ${speed}`, () => {
         table.setSpeed(speed);
         announce();
         expect(lit()).toHaveLength(0);
-        run(0.62 * speed + 0.1);
+        run(0.5 * speed);
+        expect(lit()).toHaveLength(1);
+        expect(targets()).toEqual([]);
+        table.update(moving('cpu'));
+        run(0.3 * speed);
         expect(lit()).toHaveLength(3);
         expect(targets()).toEqual(TAKEN);
-        table.update(moving('cpu'));
-        run(0.4 * speed);
+        run(0.2 * speed);
         expect(targets()).toEqual(TAKEN);
         table.update(captured('cpu'));
         run(2.6 * speed + 0.6);
@@ -174,6 +178,28 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
     });
   });
 
+  it('is still only when every card lies in its place: not while one is played, taken, or dealt', () => {
+    expect(table.isStill).toBe(true);
+    /** Whether it is still in any frame of so many seconds. */
+    const rests = (seconds: number) => {
+      for (let left = seconds; left > 0; left -= 1 / 60) {
+        run(1 / 60);
+        if (table.isStill) return true;
+      }
+      return false;
+    };
+    table.update({ ...moving('cpu'), play: { ...moving('cpu').play!, phase: 'reveal' } });
+    expect(rests(1)).toBe(false);
+    table.update(captured('cpu'));
+    expect(rests(1)).toBe(false);
+    run(1.5);
+    expect(table.isStill).toBe(true);
+    table.update({ ...start, roundKey: 'r2', phase: 'dealing', dealStage: 'table', hands: { human: [], cpu: [] } });
+    expect(rests(0.8)).toBe(false);
+    run(1);
+    expect(table.isStill).toBe(true);
+  });
+
   it('gives the opponent the very movement the cards make', () => {
     table.update(captured('cpu'));
     expect(collect).toHaveBeenCalledTimes(1);
@@ -189,7 +215,7 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
     table.update(captured('cpu', true));
     run(2.6);
     expect(onPile('cpu')).toHaveLength(3);
-    const mark = [...drawn.values()].filter(({ at, up }) => up > 0.99 && Math.abs(at.x - pile.cpu.x) > 0.4 && Math.abs(at.x - pile.cpu.x) < 1);
+    const mark = [...drawn.values()].filter(({ at, up }) => up > 0.99 && Math.abs(at.x - pile.cpu.x) > 0.3 && Math.abs(at.x - pile.cpu.x) < 1);
     expect(mark).toHaveLength(1);
   });
 
@@ -239,11 +265,11 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
     return playCard.mock.lastCall![0];
   };
 
-  it.each([['far', 1, 'lay'], ['near', 6, height > width ? 'toss' : 'lay']])('lets the opponent lay a card down, or throw it where no arm gets to (%s row)', (_, gap, manner) => {
-    table.update(many(8));
+  it.each([['far', 1, 'lay'], ['near', 4, height > width ? 'toss' : 'lay']])('lets the opponent lay a card down, or throw it where no arm gets to (%s row)', (_, gap, manner) => {
+    table.update(many(6));
     run(1);
-    // On a phone the first four lie in the far row, the others in the near one
-    const state = many(8, gap);
+    // On a phone the first three lie in the far row, the others in the near one
+    const state = many(6, gap);
     table.update(state);
     run(1);
     expect(playedAs(reveal(state)).manner).toBe(manner);
@@ -256,11 +282,11 @@ describe.each([['wide', 1280, 720], ['tall', 412, 727]])('CardTable takes cards 
     const near = state.table[10];
     const { at } = [...drawn.values()].filter(({ up }) => up > 0.9).sort((a, b) => b.at.z - a.at.z || a.at.x - b.at.x)[0];
     const { target, scale = 1, manner } = playedAs(reveal(state, [near]));
-    if (height < width) {
-      expect(manner).toBe('lay');
-      return;
-    }
-    expect(manner).toBe('toss');
+    // Of two rows it may get to the near one by laying the card further up on the other; of three, that would be on the wrong one
+    const { rows } = layoutFor(ASPECT, 'scopa').grids.find((grid) => grid.rows * grid.cols >= 12)!;
+    expect(manner).toBe(beyondReach({ z: target.z, scale }) ? 'toss' : 'lay');
+    if (rows === 3) expect(manner).toBe('toss');
+    if (manner === 'lay') return;
     // On the card itself, not on the one behind it
     expect(at.z - target.z).toBeLessThan(0.5 * CARD_H * scale);
     // And the hand, which is not there, has time to come

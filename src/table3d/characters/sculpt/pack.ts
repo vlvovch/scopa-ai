@@ -20,6 +20,8 @@ interface PartHead {
   indices: number;
   skinned: boolean;
   morphs: string[];
+  /** Vertices and indices of the form for the shadow. */
+  shadow: [number, number] | null;
 }
 
 type Words = Uint32Array;
@@ -33,6 +35,7 @@ function arraysOf(r: SculptResult): Numbers[] {
     r.positions, r.normals, r.indices, r.colors, r.surfaceA, r.surfaceB,
     ...(r.skinIndex && r.skinWeight ? [r.skinIndex, r.skinWeight] : []),
     ...r.morphs.flatMap((m) => [m.positions, m.normals]),
+    ...(r.shadow ? [r.shadow.positions, r.shadow.indices, r.shadow.skinIndex, r.shadow.skinWeight].filter((a) => a !== null) : []),
   ];
 }
 
@@ -43,6 +46,7 @@ export function* packResults(results: readonly SculptResult[]): Generator<void, 
     indices: r.indices.length,
     skinned: r.skinIndex !== null,
     morphs: r.morphs.map((m) => m.name),
+    shadow: r.shadow && [r.shadow.positions.length / 3, r.shadow.indices.length],
   }));
   const json = new TextEncoder().encode(JSON.stringify(heads));
   const arrays = results.flatMap(arraysOf).map(wordsOf);
@@ -86,7 +90,7 @@ export function unpackResults(data: ArrayBuffer): SculptResult[] {
     at = from;
     return words.buffer;
   };
-  const results = heads.map(({ vertices, indices, skinned, morphs }): SculptResult => ({
+  const results = heads.map(({ vertices, indices, skinned, morphs, shadow }): SculptResult => ({
     positions: new Float32Array(take(vertices * 3)),
     normals: new Float32Array(take(vertices * 3)),
     indices: new Uint32Array(take(indices)),
@@ -98,6 +102,12 @@ export function unpackResults(data: ArrayBuffer): SculptResult[] {
     morphs: morphs.map((name) => ({
       name, positions: new Float32Array(take(vertices * 3)), normals: new Float32Array(take(vertices * 3)),
     })),
+    shadow: shadow && {
+      positions: new Float32Array(take(shadow[0] * 3)),
+      indices: new Uint32Array(take(shadow[1])),
+      skinIndex: skinned ? new Uint8Array(take(shadow[0])) : null,
+      skinWeight: skinned ? new Float32Array(take(shadow[0] * 4)) : null,
+    },
   }));
   // A piece is missing or too much
   if (at !== source.length) throw new Error('not a whole sculpture');

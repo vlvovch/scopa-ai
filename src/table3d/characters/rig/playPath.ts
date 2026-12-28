@@ -54,34 +54,45 @@ const FLAT = Math.PI / 2;
 const PROPPED = 0.1;
 const NEVER = Infinity;
 
-/** Length of each gesture as it is written down here. */
-const WRITTEN: Record<PlayManner, number> = { lay: 1.2, slide: 1.35, toss: 1.2, snap: 1.2, show: 1.5 };
+/** Each gesture as it is written down here: its length, and its moments. */
+interface Written extends PlayTimes {
+  sec: number;
+}
 
-const TIMES: Record<PlayManner, PlayTimes> = {
-  lay: { grip: 0.27, out: 0.46, laid: 1.15, press: 1.17, pressed: 1.33, release: 1.55, rest: 1.52 },
-  slide: { grip: 0.3, out: 0.52, laid: 0.88, press: 0.88, pressed: 1.01, release: 1.42, rest: 1.35 },
+const TIMES: Record<PlayManner, Written> = {
+  lay: { sec: 1.2, grip: 0.27, out: 0.46, laid: 1.15, press: 1.17, pressed: 1.33, release: 1.55, rest: 1.52 },
+  slide: { sec: 1.35, grip: 0.3, out: 0.52, laid: 0.88, press: 0.88, pressed: 1.01, release: 1.42, rest: 1.35 },
   // Plucked out
-  toss: { grip: 0.19, out: 0.33, laid: 1.02, press: NEVER, pressed: NEVER, release: 0.76, rest: 1.14 },
-  snap: { grip: 0.18, out: 0.34, laid: 1.02, press: NEVER, pressed: NEVER, release: 1.3, rest: 1.02 },
+  toss: { sec: 1.2, grip: 0.19, out: 0.33, laid: 1.02, press: NEVER, pressed: NEVER, release: 0.76, rest: 1.14 },
+  snap: { sec: 1.2, grip: 0.18, out: 0.34, laid: 1.02, press: NEVER, pressed: NEVER, release: 1.3, rest: 1.02 },
   // Drawn out slowly, and not in one go
-  show: { grip: 0.34, out: 0.62, laid: 1.45, press: 1.47, pressed: 1.63, release: 1.85, rest: 1.82 },
+  show: { sec: 1.5, grip: 0.34, out: 0.62, laid: 1.45, press: 1.47, pressed: 1.63, release: 1.85, rest: 1.82 },
 };
+
+/**
+ * The same for a card that takes others: first the player sees which card it is, then which ones it takes
+ * (CardTable.claims), and only then it comes down on them. And it does not linger there: they are waiting to be gathered.
+ */
+const TAKING: Record<PlayManner, Written> = {
+  lay: { sec: 1.45, grip: 0.22, out: 0.36, laid: 1.43, press: NEVER, pressed: NEVER, release: 1.45, rest: 1.45 },
+  slide: { sec: 1.6, grip: 0.23, out: 0.38, laid: 0.9, press: 0.9, pressed: 1.03, release: 1.6, rest: 1.58 },
+  toss: { sec: 1.45, grip: 0.19, out: 0.33, laid: 1.39, press: NEVER, pressed: NEVER, release: 1.2, rest: 1.45 },
+  snap: { sec: 1.45, grip: 0.18, out: 0.33, laid: 1.33, press: NEVER, pressed: NEVER, release: 1.45, rest: 1.33 },
+  show: { sec: 1.6, grip: 0.27, out: 0.46, laid: 1.57, press: NEVER, pressed: NEVER, release: 1.6, rest: 1.6 },
+};
+
+const written = (manner: PlayManner, taking: boolean): Written => (taking ? TAKING : TIMES)[manner];
 
 /** When things happen in a gesture that has `sec` seconds to bring the card down. The start is quicker or slower each time, by the `seed`. */
 export function playTimes(manner: PlayManner, sec: number, taking: boolean, seed: number): PlayTimes {
-  const scale = sec / WRITTEN[manner];
-  const written = TIMES[manner];
+  const { sec: length, ...moments } = written(manner, taking);
+  const scale = sec / length;
   const out = {} as PlayTimes;
-  for (const key of Object.keys(written) as (keyof PlayTimes)[]) out[key] = written[key] * scale;
-  const pace = 1 + 0.17 * (2 * seeded(Math.floor(seed * 4294967296) ^ 0x7d1)() - 1);
+  for (const key of Object.keys(moments) as (keyof PlayTimes)[]) out[key] = moments[key] * scale;
+  // What comes late out of the fan is not seen as long before it comes down
+  const pace = 1 + (taking ? 0.1 : 0.17) * (2 * seeded(Math.floor(seed * 4294967296) ^ 0x7d1)() - 1);
   out.grip *= pace;
   out.out *= pace;
-  if (taking) {
-    // The other cards are waiting to be gathered
-    out.rest = Math.min(out.rest, sec);
-    out.release = Math.min(out.release, sec);
-    if (out.press >= out.laid && manner !== 'slide') out.press = out.pressed = NEVER;
-  }
   return out;
 }
 
@@ -171,7 +182,7 @@ const PULLS: Record<PlayManner, Pull> = {
 /** `fan`: the card in the fan, as its first knot; it is kept and may be moved until the card is gripped. */
 export function playPath(plan: PathPlan, fan: Spot): Knot[] {
   const { manner, sec, taking, target: e, shoulder, showAt, from, racked } = plan;
-  const scale = sec / WRITTEN[manner];
+  const scale = sec / written(manner, taking).sec;
   const times = playTimes(manner, sec, taking, plan.seed);
   const random = seeded(Math.floor(plan.seed * 4294967296) ^ 0x51ab);
   /** Something between -1 and 1. */
@@ -205,6 +216,93 @@ export function playPath(plan: PathPlan, fan: Spot): Knot[] {
   const turned = (share: number) => mix(fan.turn, e.yaw, share);
 
   knot(times.grip, fan, 0, 0.5);
+  if (taking) {
+    // Turned towards the player's eyes, which look down on the table
+    const facing = { turn: 0.1 * about(), pitch: 0.55 + 0.05 * about() };
+    /** Away from the fan, and held by its corner from beside it: from above, the arm would come before the face. */
+    const aside = -0.85, beside = 1.12;
+    /** Not yet over the cards that lie there. */
+    const before = Math.min(e.z - 0.95, mix(fan.z, e.z, 0.6));
+    switch (manner) {
+      case 'lay': {
+        clear(0);
+        const seen: Spot = {
+          ...down, ...facing, x: clamp(mix(fan.x, e.x, 0.6), -1.3, aside) + 0.5 * bow, y: 1.2 + 0.4 * lift, z: Math.min(2.5, before), roll: 0.1 * about(), tilt: 0.5, side: beside,
+        };
+        knot(beat(0.58), seen, 0.5);
+        // On its way already, but still in full view
+        knot(beat(1.18), {
+          ...seen, x: mix(seen.x, e.x, 0.36), y: mix(seen.y, e.y, 0.1), z: Math.min(2.7, before), turn: 0.5 * (seen.turn + e.yaw), pitch: 0.72, roll: 0.5 * seen.roll, side: mix(beside, side, 0.3),
+        }, 0.8);
+        break;
+      }
+      case 'slide': {
+        clear(0);
+        const near: Spot = { ...down, x: from.x, y: 0.032, z: from.z, turn: e.yaw + 0.16 * about(), side: side * 0.5 };
+        knot(beat(0.58), {
+          ...near, ...facing, x: Math.min(mix(fan.x, near.x, 0.7), aside), y: 1 + 0.3 * lift, z: near.z - 0.1, pitch: 0.7, roll: 0.08 * about(), tilt: 0.35, side: mix(beside, near.side, 0.3),
+        });
+        knot(times.laid, propped(near), 0.1, 0);
+        knot(times.pressed, near, 0);
+        knot(mix(times.pressed, times.rest, 0.62), {
+          ...near, x: mix(near.x, e.x, 0.55), z: mix(near.z, e.z, 0.55), turn: mix(near.turn, e.yaw, 0.8), side: mix(near.side, side, 0.6), lean: 4,
+        });
+        knot(times.rest, { ...down, lean: 7 }, 0);
+        break;
+      }
+      case 'toss': {
+        clear(-1);
+        const spin = 0.85 + 0.35 * about();
+        // Wound up beside the chest, with its face to the front
+        const held = natural({
+          ...down, ...facing, x: (racked ? -0.4 : -1) + bow, y: 1.6 + 0.5 * lift, z: racked ? 1.95 : 2.35, roll: 0.12, tilt: 0.6, lean: -2, nod: -3,
+        });
+        knot(beat(0.55), held, 0.4);
+        knot(beat(1.01), { ...held, x: held.x - 0.12, y: held.y + 0.12, z: held.z - 0.15, pitch: held.pitch + 0.15, lean: -6 }, 0.2);
+        const away: Spot = {
+          ...down, x: mix(shoulder * 0.55, e.x, 0.42), y: 0.62 + 0.12 * about(), z: mix(2.1, e.z, 0.42), turn: e.yaw + spin, pitch: 1.42, tilt: 1.15, side: side - spin * 0.6, lean: 4,
+        };
+        knot(times.release, away, 1.15);
+        knot(beat(1.33), { ...down, x: mix(away.x, e.x, 0.74), y: e.y + 0.11, z: mix(away.z, e.z, 0.74), turn: e.yaw + spin * 0.25, pitch: 1.53 });
+        knot(times.rest, down, 0);
+        break;
+      }
+      case 'snap': {
+        clear(-2);
+        // Up beside the head: this one! And down with a blow
+        const high: Spot = {
+          ...down, ...facing, x: shoulder - 0.35 + 0.05 * e.x + 0.5 * round + bow * 0.4, y: 2.15 + 0.4 * lift - 0.45 * round, z: 1.5 + 0.62 * round, turn: 0.15, pitch: 0.4,
+          roll: -0.2, tilt: 0.6, side: 1.15, lean: -4, nod: -5,
+        };
+        knot(beat(0.55), { ...high, x: Math.min(high.x + 0.1, -1), y: high.y - 0.25, z: high.z + 0.8 }, 0.6);
+        knot(beat(1.05), { ...high, y: high.y + 0.1, z: high.z - 0.15, pitch: 0.3, roll: -0.25, lean: -8 }, 0.1);
+        // No braking: the table stops it
+        knot(times.laid, { ...down, tilt: 0.7, lean: 6, nod: 1 }, 1.7, 0);
+        break;
+      }
+      case 'show': {
+        // Half out it stops for a moment: this one?
+        knot(mix(times.grip, times.out, 0.42), drawn(0.5, 0), 0.15);
+        clear(0);
+        // Held by its corner from beside it, so that nothing hides the face behind
+        const seen: Spot = {
+          ...down, ...facing, x: showAt.x + 0.2 * about(), y: showAt.y + 0.12 * about(), z: showAt.z, turn: 0.16 + 0.1 * about(), roll: -0.07 + 0.09 * about(), tilt: 0.6, side: 1.15, nod: -3,
+        };
+        knot(beat(0.63), { ...seen, x: Math.min(seen.x, -1), y: seen.y - 0.2, z: seen.z + 0.35 }, 0.5);
+        knot(beat(0.85), seen, 0.3);
+        knot(beat(1.16), { ...seen, y: seen.y + 0.06, z: seen.z + 0.12, roll: seen.roll + 0.05, pitch: 0.5 }, 0.3);
+        knot(beat(1.38), {
+          ...down, x: mix(seen.x, e.x, 0.6) + bow * 0.4, y: mix(seen.y, e.y, 0.45) + 0.12, z: Math.min(mix(seen.z, e.z, 0.6), before + 0.3), turn: 0.05, pitch: 1.05, side: mix(seen.side, side, 0.6),
+        });
+        break;
+      }
+    }
+    if (manner === 'lay' || manner === 'show') {
+      knot(times.laid, propped(down), 0.12, 0);
+      knot(times.rest, down, 0);
+    }
+    return knots;
+  }
   switch (manner) {
     case 'lay': {
       clear(0);
@@ -216,10 +314,9 @@ export function playPath(plan: PathPlan, fan: Spot): Knot[] {
         ...down, x: mix(fan.x, e.x, 0.93), y: e.y + 0.42 + 0.1 * lift, z: e.z - 0.3, turn: turned(0.94), pitch: 1.24, tilt: 0.85, side: side * 0.85,
       });
       // Not quite in its place at first: the fingertips see to that
-      const off = taking ? 0 : 1;
-      const askew = { ...down, x: e.x + off * 0.055 * about(), z: e.z - off * (0.05 + 0.04 * random()), turn: e.yaw + off * 0.045 * about() };
+      const askew = { ...down, x: e.x + 0.055 * about(), z: e.z - (0.05 + 0.04 * random()), turn: e.yaw + 0.045 * about() };
       knot(times.laid, propped(askew), 0.12, 0);
-      if (!taking) knot(times.pressed, askew, 0);
+      knot(times.pressed, askew, 0);
       knot(times.rest, down, 0);
       break;
     }
@@ -280,9 +377,9 @@ export function playPath(plan: PathPlan, fan: Spot): Knot[] {
       knot(beat(1.29), {
         ...down, x: mix(seen.x, e.x, 0.6) + bow * 0.4, y: mix(seen.y, e.y, 0.5) + 0.12, z: mix(seen.z, e.z, 0.6), turn: 0.05, pitch: 1.1, side: mix(seen.side, side, 0.6),
       });
-      const askew = { ...down, x: e.x + (taking ? 0 : 0.05 * about()), z: e.z - (taking ? 0 : 0.07), turn: e.yaw + (taking ? 0 : 0.04 * about()) };
+      const askew = { ...down, x: e.x + 0.05 * about(), z: e.z - 0.07, turn: e.yaw + 0.04 * about() };
       knot(times.laid, propped(askew), 0.12, 0);
-      if (!taking) knot(times.pressed, askew, 0);
+      knot(times.pressed, askew, 0);
       knot(times.rest, down, 0);
       break;
     }

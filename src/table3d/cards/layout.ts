@@ -2,8 +2,10 @@
 // the camera of stage/framing.ts decides what is visible, everything else
 // follows from that. Two arrangements: "wide" has the deck and the piles
 // beside the table cards, "tall" (phones held upright) puts them in the
-// corners of the table. All cards on the table look as if they came from one
-// pack: on the screen they are about equally large, wherever they lie.
+// corners of the table. All cards on the table come from one pack: they are
+// truly the same size, and what lies further away looks smaller, as it does on
+// any table. No place makes up for its distance; only the stacks right beside
+// the player's hand are a little smaller (STACK), being the nearest of all.
 
 import type { Seat, TableSnapshot } from '../contract';
 import { CARD_H, CARD_T, CARD_W, CHARACTER, OPPONENT_SEAT, TABLE } from '../space';
@@ -60,22 +62,17 @@ interface PileSpot extends StackSpot {
   next: Offset;
 }
 
-/** One row of cards on the table. */
-export interface SlotRow {
-  /** Its middle; 0 if left out. */
-  x?: number;
-  z: number;
-  /** From card to card. */
-  pitch: number;
-  scale: number;
-}
-
-/** Rows and columns for the cards on the table. */
+/** Rows and columns for the cards on the table, all of them of one size. */
 export interface SlotGrid {
   rows: number;
   cols: number;
-  /** From the far side of the table to the near one. */
-  lines: readonly SlotRow[];
+  scale: number;
+  /** From column to column. */
+  pitch: number;
+  /** The middle of the rows; 0 if left out. */
+  x?: number;
+  /** Where each row lies, from the far side of the table to the near one. */
+  lines: readonly number[];
   /** Its cards had to become much smaller than the stacks: as soon as there are few enough again, the table leaves it. */
   small?: boolean;
 }
@@ -176,6 +173,8 @@ const TRUMP_OUT = 0.97;
 const TRICK_STEP = 0.47;
 /** Closest spacing of the columns, in card widths. */
 const TIGHT = 1.03;
+/** Only the stacks beside the player's hand are a little smaller than the others: they are the nearest of all, and would look larger than any other card. */
+const STACK = { far: 1, near: 0.88 } as const;
 /** More cards than this never lie on a Scopa table in practice; the last grid takes them. */
 const MAX_SLOTS = 14;
 
@@ -201,7 +200,7 @@ const WIDE_HAND_TOP = 0.763;
 const PITCH = 1.4;
 /** One row has room to spare: as long as there are only a few cards, they are larger. */
 const FEW = { cols: 5, scale: 1.15 } as const;
-/** Deck and piles look as wide as a card of this scale in the middle of the table: between the few and the many. */
+/** The deck, the piles and a trick: between the few and the many. The player's own pile takes STACK.near of it. */
 const STACK_WIDE = 1.04;
 /** The stacks on the left stay inside this; the venues put a candle and a bowl beyond it. */
 const LEFT_X = 4.92;
@@ -215,54 +214,38 @@ const BACK_Z = -2.95;
 const UNDER_HAND = { from: -1.56, to: -0.8 } as const;
 
 /** Moves the columns a little closer together and to the left, no further than `most`, if the opponent's hand would hide the corner of a card. */
-function besideHand(lines: SlotRow[], cols: number, most: number): SlotRow[] {
-  const { pitch, scale } = lines[0];
+function besideHand(grid: SlotGrid, most: number): SlotGrid {
+  const { cols, pitch, scale } = grid;
   const width = CARD_W * scale;
   const start = -((cols - 1) * pitch + width) / 2;
   const under = Array.from({ length: cols }, (_, col) => col).find((col) => start + col * pitch > UNDER_HAND.from && start + col * pitch < UNDER_HAND.to);
-  if (!under) return lines;
+  if (!under) return grid;
   const first = Math.max(-most, Math.min(start, UNDER_HAND.from - under * pitch));
   const closer = clamp((UNDER_HAND.from - first) / under, width * TIGHT, pitch);
-  // The columns of all rows look as if they stood in line
-  return lines.map((line) => {
-    const by = line.scale / scale;
-    return { ...line, pitch: closer * by, x: (first + ((cols - 1) * closer + width) / 2) * by };
-  });
+  return { ...grid, pitch: closer, x: first + ((cols - 1) * closer + width) / 2 };
 }
 
-function wideGrids(view: View, halfX: number, back: number, front: number): SlotGrid[] {
+function wideGrids(halfX: number, back: number, front: number): SlotGrid[] {
   const depth = front - back;
   const centerZ = (front + back) / 2;
   const grid = (rows: number, cols: number, largest = 1): SlotGrid => {
     const rowSpace = (depth + 0.09) / rows - 0.09;
-    const lines = Array.from({ length: rows }, (_, row) => ({ z: centerZ + (row - (rows - 1) / 2) * (rowSpace + 0.09), pitch: 0, scale: 0 }));
-    // Cards further away are larger, so that those of all rows look the same size; that moves the rows a little, and so once more
-    for (let round = 0; round < 2; round++) {
-      const larger = lines.map(({ z }) => halfWidthAt(view, z) / halfWidthAt(view, centerZ));
-      const half = halfX / larger[0];
-      const widest = PITCH * largest;
-      const pitchX = Math.min(widest, cols > 1 ? (2 * half - CARD_W * largest) / (cols - 1) : widest);
-      // With narrower cards the outer ones may move further out
-      const scale = Math.min(largest, rowSpace / CARD_H, pitchX / (CARD_W * TIGHT));
-      const pitch = cols > 1 ? Math.min(widest, (2 * half - CARD_W * scale) / (cols - 1)) : widest;
-      const gap = Math.min(0.16, rowSpace + 0.09 - CARD_H * scale);
-      const heights = larger.map((by) => CARD_H * scale * by);
-      let edge = centerZ - (heights.reduce((sum, height) => sum + height, 0) + gap * (rows - 1)) / 2;
-      lines.forEach((line, row) => {
-        Object.assign(line, { z: edge + heights[row] / 2, pitch: pitch * larger[row], scale: scale * larger[row] });
-        edge += heights[row] + gap;
-      });
-    }
-    return { rows, cols, lines: rows > 1 ? besideHand(lines, cols, halfX + MARGIN / 2) : lines };
+    const widest = PITCH * largest;
+    const pitchX = Math.min(widest, cols > 1 ? (2 * halfX - CARD_W * largest) / (cols - 1) : widest);
+    // With narrower cards the outer ones may move further out
+    const scale = Math.min(largest, rowSpace / CARD_H, pitchX / (CARD_W * TIGHT));
+    const pitch = cols > 1 ? Math.min(widest, (2 * halfX - CARD_W * scale) / (cols - 1)) : widest;
+    const step = Math.min(CARD_H * scale + 0.16, rowSpace + 0.09);
+    const laid = { rows, cols, scale, pitch, lines: Array.from({ length: rows }, (_, row) => centerZ + (row - (rows - 1) / 2) * step) };
+    return rows > 1 ? besideHand(laid, halfX + MARGIN / 2) : laid;
   };
   const cols = clamp(Math.floor((2 * halfX - CARD_W) / (PITCH - 0.06)) + 1, 3, 6);
   const grids = [grid(1, cols), grid(2, cols)];
   const few = grid(1, Math.min(cols, FEW.cols), FEW.scale);
-  const [row] = few.lines;
-  const larger = row.scale - grids[0].lines[0].scale;
+  const larger = few.scale - grids[0].scale;
   // It grows towards the player: the number on the opponent's pile is right behind it
-  if (larger > 0.05) grids.unshift({ ...few, lines: [{ ...row, z: row.z + (larger * CARD_H) / 2 }] });
-  if (grid(3, cols).lines[0].scale > 0.92) grids.push(grid(3, cols));
+  if (larger > 0.05) grids.unshift({ ...few, lines: [centerZ + (larger * CARD_H) / 2] });
+  if (grid(3, cols).scale > 0.92) grids.push(grid(3, cols));
   while (grids[grids.length - 1].rows * grids[grids.length - 1].cols < MAX_SLOTS) {
     const last = grids[grids.length - 1];
     grids.push(grid(last.rows, last.cols + 1));
@@ -275,28 +258,29 @@ function wideLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const middle = (BACK_Z + front) / 2;
   const height = handHeight(view.aspect, 0.238) + 0.05 * clamp((view.aspect - 1.9) / 0.3, 0, 1);
   /** A stack at this z: no further out than `most`, and in view as far as `seen` in front of its middle. */
-  const stackAt = (z: number, most: number, seen: number) => {
-    const scale = (STACK_WIDE * halfWidthAt(view, z)) / halfWidthAt(view, middle);
-    const x = Math.min(most, halfWidthAt(view, z + seen) - (CARD_W * scale) / 2 - MARGIN);
-    return { x, z, scale, inner: x - (CARD_W * scale) / 2 };
+  const stackAt = (z: number, most: number, seen: number, scale: number = STACK_WIDE) => {
+    const half = (CARD_W * scale) / 2;
+    const x = Math.min(most, halfWidthAt(view, z + seen) - half - MARGIN);
+    return { x, z, scale, inner: x - half };
   };
   const cpu = stackAt(-2.4, 5.05, 1);
   const right = stackAt(0.25, 5.25, 1.05);
   const left = stackAt(-0.6, Math.min(right.x, LEFT_X), 1);
-  const human = stackAt(Math.min(2.72, groundZ(view, 0.985) - (CARD_H * 0.88) / 2), LEFT_X, 1);
+  const own = STACK.near * STACK_WIDE;
+  const human = stackAt(Math.min(2.72, groundZ(view, 0.985) - (CARD_H * own) / 2), LEFT_X, 1, own);
   // The number on a pile keeps away from the scopas in it: on a phone it is much wider than a card
   const label = (z: number) => (game === 'scopa' ? { x: 0, z } : undefined);
   // In nearly square windows the front row comes down to the player's own pile
-  const beside = [left, right, cpu, ...(front > human.z - (CARD_H * human.scale) / 2 ? [human] : [])];
+  const beside = [left, right, cpu, ...(front > human.z - (CARD_H * own) / 2 ? [human] : [])];
   return {
     view,
     wide: true,
-    grids: wideGrids(view, Math.min(...beside.map(({ inner }) => inner)) - MARGIN, BACK_Z, front),
+    grids: wideGrids(Math.min(...beside.map(({ inner }) => inner)) - MARGIN, BACK_Z, front),
     deck: { human: { ...right, yaw: -0.03 }, cpu: { ...left, x: -left.x, yaw: 0.03 } },
     pile: {
       human: { ...human, x: -human.x, yaw: 0.07, scopa: { x: 0.72, z: -0.48 }, next: { x: 0, z: 0.2 }, label: label(0.6) },
       // Seen from low down, a later (higher) card would hide the earlier ones, so it goes behind them
-      cpu: { ...cpu, yaw: -0.05, scopa: { x: 0.62, z: 0.45 }, next: { x: 0, z: -0.18 }, label: label(-0.6) },
+      cpu: { ...cpu, yaw: -0.05, scopa: { x: 0.62, z: 0.45 }, next: { x: 0, z: -0.18 }, label: label(-0.64) },
     },
     trick: { z: middle + 0.15, scale: STACK_WIDE, aside: 0 },
     hand: handIn(view, WIDE_HAND_TOP, height, 7.2),
@@ -321,20 +305,21 @@ const NEAR_EDGE = TABLE.centerZ + TABLE.halfD - 0.06;
 const TALL_HAND_SIDES = TALL_HAND_TOP + 0.013;
 /** Their outer ends lie no further out: the corners of the table are round, and the venues put things there. */
 const STACKS_END = { farLeft: 5.4, farRight: 5.8, nearLeft: 5.8, nearRight: 4.9 } as const;
-/** Width of a stack by that of the cards beside it. */
-const STACK = 0.935;
-/** The window cuts off no more than this of a stack's width, and only if the cards beside it would else be too small. */
-const MOST_CUT = 0.22;
+/** The window cuts off no more than this of the width of a stack, up to so many cards, and only if the cards beside it would else be too small. */
+const MOST_CUT = 0.25;
+const CUT_CARDS = 20;
 /** Of the size that would fill the table: with some cloth showing all round, the cards lie there more naturally. */
-const AT_EASE = 0.82;
-/** Share of the window's width that a card takes up at most: three, and a stack on either side, have to fit into it. */
-const WIDEST = 0.2;
+const AT_EASE = 0.85;
+/** Share of the window's width that a card of the near row takes up at most: three, and a stack on either side, have to fit into it. */
+const WIDEST = 0.21;
 /** Briscola: a trick beside the deck and its trump. */
 const WIDEST_TRICK = 0.217;
+/** The middle of the near row lies about so far behind its lower edge at most. */
+const NEAR_ROW = 1.7;
 /** Between the rows; between a row and a stack beside it; and before one at the near edge, whose upper end looks further back the higher it is. */
 const ROW_GAP = 0.09;
 const STACK_GAP = 0.075;
-const STACK_RISES = 0.25;
+const STACK_RISES = 0.35;
 /** The end of a stack that lies beside a row of cards is turned away from it, outwards. */
 const TURNED_OUT = 0.03;
 /**
@@ -342,20 +327,23 @@ const TURNED_OUT = 0.03;
  * cards of scale 1. The opponent's sticks out towards the player: beside its
  * pile there is the far row. The player's sticks out to the right, below the
  * near row, past the label (which reaches out of a pile that the window cuts),
- * but not as far as "Your turn".
+ * but not as far as "Your turn": for that the pile lies a little further out
+ * than it would have to.
  */
-const CPU_SCOPA = { x: 0.4, z: { whole: 1.25, cut: 1.45 } } as const;
-const HUMAN_SCOPA_X = { whole: 0.55, cut: 1.05 } as const;
-/** Spacing of the columns, in card widths: at most; and at least, with up to three, four or more side by side. */
+const CPU_SCOPA = { x: 0.42, z: { whole: 1.25, cut: 1.45 } } as const;
+const HUMAN_SCOPA_X = { whole: 0.42, cut: 1 } as const;
+const HUMAN_OUT = 0.3;
+/** Spacing of the columns, in card widths: at most; and at least, with up to five side by side, or more. */
 const LOOSE = 1.1;
-const AIRY = [1.06, 1.06, 1.06, 1.06, 1.045] as const;
+const airy = (cols: number) => (cols <= 5 ? 1.06 : 1.045);
 /** Briscola: the two cards of a trick, before AT_EASE. */
-const TRICK = 1.74;
-/** Rows and columns: 2 x 2 for the cards dealt at the start, then ever more; many cards lie in whichever of two ways leaves them larger. */
+const TRICK = 1.68;
+/** Rows and columns: 2 x 2 for the cards dealt at the start, then ever more; many cards lie in whichever of two ways leaves the far row larger to look at. */
 const TALL_GRIDS: readonly (readonly Size[])[] = [[[1, 3]], [[2, 2]], [[2, 3]], [[2, 4]], [[3, 4], [2, 5]], [[3, 5], [2, 7]]];
 
-/** So many of them hold up to eight cards: that is where the size counts. */
-const FEW_CARDS = 4;
+/** So many of them hold up to eight cards, and up to six: that is where the size counts. More than six lie above the stacks near the player. */
+const UP_TO_EIGHT = 4;
+const UP_TO_SIX = 3;
 /** Cards of less than this share of the size there is room for otherwise look small beside the stacks. */
 const SMALL = 0.85;
 
@@ -363,19 +351,8 @@ type Size = readonly [rows: number, cols: number];
 type Place = keyof typeof STACKS_END;
 const isFar = (place: Place) => place === 'farLeft' || place === 'farRight';
 
-/** A tall grid; all of its cards look equally wide: `share` of the window's width. */
-interface TallGrid extends SlotGrid {
-  share: number;
-}
-
-const widthAt = (view: View, share: number, z: number) => 2 * halfWidthAt(view, z) * share;
-
-/** The scale at which a card looks `share` wide whose upper (`side` 1) or lower edge (-1) lies at this z. */
-function scaleFor(view: View, share: number, edge: number, side: 1 | -1): number {
-  const scale = widthAt(view, share, edge) / CARD_W;
-  const slope = (widthAt(view, share, 1) - widthAt(view, share, 0)) / CARD_W;
-  return scale / (1 - (side * slope * CARD_H) / 2);
-}
+/** The scale at which a card looks as wide at this z as `share` of the window. */
+const scaleFor = (view: View, share: number, z: number) => (2 * halfWidthAt(view, z) * share) / CARD_W;
 
 /** How far out a stack may reach with all of it in view: its near corners too, and those of the top card of a whole deck. */
 const inView = (view: View, z: number, scale: number) => halfWidthAt(view, z + (CARD_H * scale) / 2, stackY(40, scale)) - MARGIN;
@@ -388,15 +365,12 @@ interface Taken extends StackSpot {
 }
 
 /** A stack in a corner of the table: `out` 0 = all of it in view .. 1 = as far out as it may lie. */
-function inCorner(view: View, share: number, out: number, place: Place, nearEdge = NEAR_EDGE): Taken {
+function inCorner(view: View, scale: number, out: number, place: Place, nearEdge: number): Taken {
   const far = isFar(place);
   const left = place === 'farLeft' || place === 'nearLeft';
-  const side = far ? 1 : -1;
-  const edge = far ? FAR_EDGE : nearEdge;
-  const scale = scaleFor(view, share, edge, side);
-  const z = edge + (side * CARD_H * scale) / 2;
+  const z = far ? FAR_EDGE + (CARD_H * scale) / 2 : nearEdge - (CARD_H * scale) / 2;
   const width = CARD_W * scale;
-  const x = Math.min(STACKS_END[place], mix(inView(view, z, scale), halfWidthAt(view, z) + MOST_CUT * width, out)) - width / 2;
+  const x = Math.min(STACKS_END[place], mix(inView(view, z, scale), halfWidthAt(view, z, stackY(CUT_CARDS, scale)) + MOST_CUT * width, out)) - width / 2;
   return {
     x: left ? -x : x, z, yaw: left === far ? -TURNED_OUT : TURNED_OUT, scale,
     back: z - (CARD_H * scale) / 2 - STACK_RISES,
@@ -405,43 +379,33 @@ function inCorner(view: View, share: number, out: number, place: Place, nearEdge
   };
 }
 
-/** Rows of cards that all look `share` wide, between `back` and `front`; null if there is not enough room. */
-function tallRows(view: View, share: number, [rows, cols]: Size, back: number, front: number, taken: readonly Taken[]): SlotRow[] | null {
-  const from = (start: number, gap: number) => {
-    const lines: { z: number; scale: number }[] = [];
-    let edge = start;
-    for (let row = 0; row < rows; row++) {
-      const scale = scaleFor(view, share, edge, -1);
-      lines.unshift({ z: edge - (CARD_H * scale) / 2, scale });
-      edge -= CARD_H * scale + gap;
-    }
-    return { lines, spare: edge + gap - back };
-  };
-  const { spare } = from(front, ROW_GAP);
+/** Rows of cards of this scale between `back` and `front`; null if there is not enough room. */
+function tallRows(view: View, scale: number, [rows, cols]: Size, back: number, front: number, taken: readonly Taken[]): SlotGrid | null {
+  const [width, height] = [CARD_W * scale, CARD_H * scale];
+  const spare = front - back - rows * height - (rows - 1) * ROW_GAP;
   if (spare < 0) return null;
   // What they leave free goes behind, before and between them
-  const apart = Math.min(0.16, spare / (rows + 1));
-  const { lines } = from(front - (spare - apart * (rows - 1)) / 2, ROW_GAP + apart);
+  const step = height + ROW_GAP + Math.min(0.16, spare / (rows + 1));
+  const lines = Array.from({ length: rows }, (_, row) => (back + front) / 2 + (row - (rows - 1) / 2) * step);
   let spacing = LOOSE;
-  for (const { z, scale } of lines) {
-    const [upper, lower] = [z - (CARD_H * scale) / 2, z + (CARD_H * scale) / 2];
+  for (const z of lines) {
+    const [upper, lower] = [z - height / 2, z + height / 2];
     const ends = taken.filter((stack) => lower > stack.back && upper < stack.front).map(({ inner }) => inner);
-    spacing = Math.min(spacing, ((2 * Math.min(0.97 * halfWidthAt(view, lower), ...ends)) / (CARD_W * scale) - 1) / (cols - 1));
+    spacing = Math.min(spacing, ((2 * Math.min(0.97 * halfWidthAt(view, lower), ...ends)) / width - 1) / (cols - 1));
   }
-  return spacing < AIRY[Math.min(cols, AIRY.length) - 1] ? null : lines.map(({ z, scale }) => ({ z, scale, pitch: CARD_W * scale * spacing }));
+  return spacing < airy(cols) ? null : { rows, cols, scale, pitch: width * spacing, lines };
 }
 
 /** The largest cards there is room for, beside the stacks or between those at the far and at the near edge. */
-function tallGrid(view: View, wanted: number, size: Size, taken: readonly Taken[], front: number): TallGrid {
+function tallGrid(view: View, wanted: number, size: Size, taken: readonly Taken[], front: number): SlotGrid {
   const farEnd = Math.max(...taken.map((stack) => (stack.z < 0 ? stack.front : -Infinity)));
   const nearEnd = Math.min(front, ...taken.map((stack) => (stack.z < 0 ? Infinity : stack.back)));
-  const [rows, cols] = size;
   // A single row lies in the middle: the opponent's arm just reaches it
-  const places = rows === 1 ? [[TALL_BACK, front]] : [[TALL_BACK, nearEnd], [TALL_BACK, front], [farEnd, nearEnd]];
-  const laid = (share: number): TallGrid | null => {
+  const places = size[0] === 1 ? [[TALL_BACK, front]] : [[TALL_BACK, nearEnd], [TALL_BACK, front], [farEnd, nearEnd]];
+  const laid = (scale: number): SlotGrid | null => {
     for (const [back, end] of places) {
-      const lines = tallRows(view, share, size, back, end, taken);
-      if (lines) return { rows, cols, lines, share };
+      const grid = tallRows(view, scale, size, back, end, taken);
+      if (grid) return grid;
     }
     return null;
   };
@@ -449,27 +413,28 @@ function tallGrid(view: View, wanted: number, size: Size, taken: readonly Taken[
   if (best) return best;
   let [fits, tooLarge] = [0, wanted];
   while (!best || tooLarge - fits > wanted / 500) {
-    const share = (fits + tooLarge) / 2;
-    const grid = laid(share);
-    if (grid) [best, fits] = [grid, share];
-    else tooLarge = share;
+    const scale = (fits + tooLarge) / 2;
+    const grid = laid(scale);
+    if (grid) [best, fits] = [grid, scale];
+    else tooLarge = scale;
   }
   return best;
 }
 
-function tallGrids(view: View, wanted: number, stacks: Record<Place, Taken>, cpuScopa: Offset, front: number): TallGrid[] {
+function tallGrids(view: View, wanted: number, stacks: Record<Place, Taken>, cpuScopa: Offset, front: number): SlotGrid[] {
   const { z, scale } = stacks.farRight;
   const scopas = { ...stacks.farRight, front: z + (cpuScopa.z + CARD_W / 2) * scale + STACK_GAP };
-  const grids: TallGrid[] = [];
+  const farRow = (grid: SlotGrid) => grid.scale / halfWidthAt(view, grid.lines[0]);
+  const grids: SlotGrid[] = [];
   let least = 1;
   for (const sizes of TALL_GRIDS) {
     // After a scopa the table does not fill up again so far that it takes the last one
     const taken = sizes === TALL_GRIDS[TALL_GRIDS.length - 1] ? Object.values(stacks) : [...Object.values(stacks), scopas];
     // No row disappears when the table grows
     const ways = sizes.filter(([rows]) => rows >= least).map((size) => tallGrid(view, wanted, size, taken, front));
-    const best = ways.reduce((a, b) => (b.share > a.share ? b : a));
+    const best = ways.reduce((a, b) => (farRow(b) > farRow(a) ? b : a));
     least = best.rows;
-    grids.push({ ...best, small: best.share < SMALL * wanted });
+    grids.push({ ...best, small: best.scale < SMALL * wanted });
   }
   return grids;
 }
@@ -480,30 +445,30 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const briscola = game === 'briscola';
   const hand = handIn(view, TALL_HAND_TOP, handHeight(view.aspect, 0.222), 6);
   // A little smaller than those in the hand, and than what would fill the table
-  const inHand = (CARD_W * hand.scale) / (2 * hand.depth * view.tan * view.aspect);
-  const filling = briscola ? (CARD_W * TRICK) / widthAt(view, 1, middle) : tallGrid(view, 1, [2, 3], [], front).share;
-  const wanted = Math.min(AT_EASE * Math.min(inHand, filling), briscola ? WIDEST_TRICK : WIDEST);
+  const at = briscola ? middle : front - NEAR_ROW;
+  const inHand = scaleFor(view, (CARD_W * hand.scale) / (2 * hand.depth * view.tan * view.aspect), at);
+  const filling = briscola ? TRICK : tallGrid(view, (front - TALL_BACK) / CARD_H, [2, 3], [], front).scale;
+  const scale = Math.min(AT_EASE * Math.min(inHand, filling), scaleFor(view, briscola ? WIDEST_TRICK : WIDEST, at));
   const nearEdge = briscola ? Math.min(NEAR_EDGE, groundZ(view, TALL_HAND_SIDES)) : NEAR_EDGE;
   const around = (far: number, near: number) => {
-    const stack = (place: Place) => inCorner(view, STACK * wanted, isFar(place) ? far : near, place, nearEdge);
+    const stack = (place: Place) => (isFar(place) ? inCorner(view, STACK.far * scale, far, place, nearEdge) : inCorner(view, STACK.near * scale, near, place, nearEdge));
     const stacks = { farLeft: stack('farLeft'), farRight: stack('farRight'), nearLeft: stack('nearLeft'), nearRight: stack('nearRight') };
     const cpuScopa = { x: CPU_SCOPA.x, z: mix(CPU_SCOPA.z.whole, CPU_SCOPA.z.cut, far) };
-    return { stacks, cpuScopa, grids: tallGrids(view, wanted, stacks, cpuScopa, front) };
+    return { stacks, cpuScopa, grids: tallGrids(view, scale, stacks, cpuScopa, front) };
   };
   // The window cuts them off only as far as that helps the cards between them; in Briscola there are none
-  const best = around(1, 1).grids.slice(0, FEW_CARDS);
-  const needed = (layout: (out: number) => { grids: TallGrid[] }) => {
-    let steps = 0;
-    while (!briscola && steps < 10 && layout(steps / 10).grids.some(({ share }, i) => i < FEW_CARDS && share < 0.998 * best[i].share)) steps += 1;
+  const best = around(1, 1).grids;
+  const needed = (count: number, least: number, layout: (out: number) => { grids: SlotGrid[] }) => {
+    let steps = least * 10;
+    while (steps < 10 && layout(steps / 10).grids.some((grid, i) => i < count && grid.scale < 0.998 * best[i].scale)) steps += 1;
     return steps / 10;
   };
-  const far = needed((out) => around(out, 1));
-  const near = needed((out) => around(far, out));
+  const far = briscola ? 0 : needed(UP_TO_EIGHT, 0, (out) => around(out, 1));
+  const near = briscola ? 0 : needed(UP_TO_SIX, HUMAN_OUT, (out) => around(far, out));
   const { stacks, cpuScopa, grids } = around(far, near);
   const own = stacks.nearLeft;
-  const scale = widthAt(view, wanted, middle) / CARD_W;
   // Briscola leaves the middle free, so the deck and its trump come closer there, between the piles; it is high, and the far one is behind it
-  const deckZ = (stacks.farRight.front + stacks.nearLeft.back) / 2 + STACK_RISES;
+  const deckZ = Math.min((stacks.farRight.front + stacks.nearLeft.back) / 2, stacks.nearLeft.back - scale * (CARD_H / 2) - STACK_GAP) + STACK_RISES;
   const sideX = Math.min(DECK_X, inView(view, deckZ, scale) - (CARD_W * scale) / 2);
   // Where the trump ends that reaches in from the deck; the trick keeps out of its way
   const trumpEnds = sideX - (TRUMP_OUT + CARD_H / 2) * scale;
@@ -516,7 +481,7 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
       ? { human: { x: sideX, z: deckZ, yaw: -0.02, scale }, cpu: { x: -sideX, z: deckZ, yaw: 0.02, scale } }
       : { human: stacks.nearRight, cpu: stacks.farLeft },
     pile: {
-      human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, near), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: -0.1, z: 0 } },
+      human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, (near - HUMAN_OUT) / (1 - HUMAN_OUT)), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: -0.1, z: 0 } },
       // Its scopas and the far row are close by, so the label keeps to the far end
       cpu: { ...stacks.farRight, scopa: cpuScopa, next: { x: 0, z: -0.17 }, label: briscola ? undefined : { x: 0, z: -0.7 } },
     },
@@ -556,11 +521,11 @@ export const stackY = (below: number, scale = 1) => (below + 0.5) * CARD_T * sca
 
 export function tablePose(grid: SlotGrid, slot: Slot, id: string): LyingPose {
   const [a, b, c] = jitterOf(id);
-  const { x = 0, z, pitch, scale } = grid.lines[slot.row];
+  const { x = 0, pitch, scale } = grid;
   return {
     x: x + (slot.col - (grid.cols - 1) / 2) * pitch + a * 0.022,
     y: stackY(0, scale),
-    z: z + b * 0.018,
+    z: grid.lines[slot.row] + b * 0.018,
     yaw: c * 0.024,
     scale,
     faceUp: true,

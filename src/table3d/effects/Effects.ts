@@ -10,16 +10,20 @@ import {
   SRGBColorSpace, TorusGeometry, TubeGeometry, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Seat } from '../contract';
+import type { QualityLevel, Seat } from '../contract';
 import type { CardTable, Stack } from '../cards/CardTable';
 import type { TableSounds } from '../sound/CardSounds';
 import { CARD_H, CARD_T, CARD_W, TABLE } from '../space';
 import { Pace } from '../venues/kit/pace';
 import { Coin, COIN } from './Coin';
 
+/** Of the broom. */
+const STRAWS = { all: 230, few: 90 } as const;
 const COINS = 26;
 const CONFETTI = 150;
 const DUST = 260;
+/** Grains of dust: that the broom raises in a second, that a burst of coins throws up; and the share of them on a device for which that is too much. */
+const RAISED = { broom: 240, coins: 40, sparse: 0.5 };
 /** The coins lie on the cloth or on a single card: too thin to make a difference. */
 const TABLE_TOP = CARD_T + 0.004;
 /** So many coins of a burst are heard, no closer than this (seconds): each rings, and clatters on. */
@@ -68,10 +72,10 @@ const newFlying = (): Flying => ({
 });
 
 /** Straw broom, bristle tips at the origin, handle up the +y axis. It takes a while to bind: the straw comes last. */
-function buildBroom(random: () => number): { group: Group; ready: Promise<void>; dispose: () => void } {
+function buildBroom(random: () => number): { group: Group; bristles: Mesh; ready: Promise<void>; dispose: () => void } {
   const group = new Group();
   // Bundled sorghum: strands leave the binding and flare towards the tips
-  const strands = Array.from({ length: 230 }, () => {
+  const strands = Array.from({ length: STRAWS.all }, () => {
     const angle = random() * Math.PI * 2;
     const r = Math.sqrt(random());
     const x = Math.cos(angle) * r;
@@ -118,6 +122,7 @@ function buildBroom(random: () => number): { group: Group; ready: Promise<void>;
   [group, bristles, ...group.children].forEach((o) => { o.castShadow = true; });
   return {
     group,
+    bristles,
     ready: bind(),
     dispose: () => {
       [bristles.geometry, twineGeometry, handleGeometry].forEach((g) => g.dispose());
@@ -172,6 +177,8 @@ export class Effects {
   private readonly dispose_: Array<() => void> = [];
 
   private readonly broom: Group;
+  private readonly bristles: Mesh;
+  private fewStraws = false;
   private broomTime = -1;
   private broomSeat: Seat = 'human';
   private readonly broomSec = 1.35;
@@ -195,6 +202,9 @@ export class Effects {
   private readonly dust: Points;
   private readonly dustState = Array.from({ length: DUST }, newFlying);
   private readonly dustMaterial: ShaderMaterial;
+  /** Half of the dust will do (stage/Governor.ts). */
+  sparse = false;
+  private raised = 0;
   private dustNext = 0;
   private dustLeft = 0;
 
@@ -204,9 +214,10 @@ export class Effects {
   private readonly spot = new Vector3();
 
   constructor() {
-    const { group, ready, dispose } = buildBroom(this.random);
+    const { group, bristles, ready, dispose } = buildBroom(this.random);
     this.broom = group;
-    this.ready = ready;
+    this.bristles = bristles;
+    this.ready = ready.then(() => this.countStraws());
     this.dispose_.push(dispose);
 
     const coinGeometry = new CylinderGeometry(COIN.radius, COIN.radius, COIN.thickness, 28);
@@ -251,7 +262,8 @@ export class Effects {
           vGlow = glow;
           vec4 p = modelViewMatrix * vec4(position, 1.0);
           gl_Position = projectionMatrix * p;
-          gl_PointSize = size * (0.35 + glow) / -p.z;
+          // One that has burnt out covers nothing
+          gl_PointSize = glow > 0.0 ? size * (0.35 + glow) / -p.z : 0.0;
         }`,
       fragmentShader: /* glsl */ `
         varying float vGlow;
@@ -269,6 +281,17 @@ export class Effects {
       part.frustumCulled = false;
       this.object.add(part);
     }
+  }
+
+  /** At the lowest quality the broom has fewer straws, the first of the bundle: they are as good as any. */
+  setQuality(quality: QualityLevel): void {
+    this.fewStraws = quality === 'low';
+    this.countStraws();
+  }
+
+  private countStraws(): void {
+    const { geometry } = this.bristles;
+    if (geometry.index) geometry.setDrawRange(0, this.fewStraws ? STRAWS.few * (geometry.index.count / STRAWS.all) : Infinity);
   }
 
   /** Height of the drawing buffer in pixels: dust keeps its size on any screen. */
@@ -297,7 +320,7 @@ export class Effects {
       c.delay = this.random() * 0.22;
       c.life = 2.5 + this.random() * 0.3;
     }
-    for (let i = 0; i < 40; i++) this.glint(at, 1.8);
+    for (let i = this.share(RAISED.coins); i >= 1; i--) this.glint(at, 1.8);
   }
 
   /** For a viewer who prefers less motion: nothing flies about, but it is heard. */
@@ -326,6 +349,10 @@ export class Effects {
     }
   }
 
+  private share(count: number): number {
+    return count * (this.sparse ? RAISED.sparse : 1);
+  }
+
   private glint(at: Vector3, speed: number): void {
     const d = this.dustState[this.dustNext];
     this.dustNext = (this.dustNext + 1) % DUST;
@@ -336,6 +363,11 @@ export class Effects {
     d.life = d.size = 0.7 + this.random() * 1.1;
     this.dustLeft = Math.max(this.dustLeft, d.life);
     this.dust.visible = true;
+  }
+
+  /** Something flies, falls or sweeps. */
+  get isBusy(): boolean {
+    return this.broomTime >= 0 || this.coinsLeft > 0 || this.confettiLeft > 0 || this.dustLeft > 0;
   }
 
   tick(dt: number): void {
@@ -367,7 +399,7 @@ export class Effects {
     const size = MathUtils.smoothstep(p, 0, 0.12) * (1 - MathUtils.smoothstep(p, 0.88, 1));
     this.broom.scale.setScalar(Math.max(0.001, size));
     if (p > 0.12 && p < 0.85) {
-      for (let i = 0; i < 4; i++) {
+      for (this.raised += this.share(RAISED.broom) * dt; this.raised >= 1; this.raised--) {
         this.spot.set(x - (0.3 + this.random() * 0.8) * side, 0.12, this.broom.position.z + (this.random() - 0.5) * 1.6);
         this.glint(this.spot, 1.1);
       }

@@ -16,15 +16,21 @@ const SLACK = 0.04;
 /** The hand that holds the fan rests on the cloth behind this z, to the right of ACROSS. */
 const HAND = -2.55;
 const STEPS = 14;
+/** No more than this of a card that is going to be taken may be under it at first. */
+const HIDDEN = 0.2;
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /**
  * `lying`: the cards on the table, drawn at `scale`; `vary`: -1..1, so that it is not always the same spot; `hand`: another
- * hand holds the fan, and no card goes under it. Null if there is no free way.
+ * hand holds the fan, and no card goes under it; `taking`: until it is pushed, the player still has to see which cards it
+ * takes. Null if there is no free way.
  */
-export function slideFrom(target: Point, lying: readonly Point[], scale: number, vary: number, hand = false): Point | null {
+export function slideFrom(target: Point, lying: readonly Point[], scale: number, vary: number, hand = false, taking = false): Point | null {
   const touches = (a: Point, b: Point) => Math.abs(a.x - b.x) < (CARD_W + SLACK) * scale && Math.abs(a.z - b.z) < (CARD_H + SLACK) * scale;
+  /** Share of a card that one at x, z lies on. */
+  const hidden = (card: Point, x: number, z: number) =>
+    Math.max(0, 1 - Math.abs(card.x - x) / (CARD_W * scale)) * Math.max(0, 1 - Math.abs(card.z - z) / (CARD_H * scale));
   // What it comes to lie on in the end it may well go over
   const others = lying.filter((card) => !touches(card, target));
   const ease = Math.min(mix(target.x, EASE_X, 0.45) + 0.25 * vary, ACROSS);
@@ -33,7 +39,7 @@ export function slideFrom(target: Point, lying: readonly Point[], scale: number,
     const z = Math.max(BACK, target.z - back);
     for (const x of [ease, mix(target.x, ease, 0.5), target.x + (target.x > EASE_X ? -1.2 : 1.2), target.x + 0.2 * vary]) {
       const length = Math.hypot(target.x - x, target.z - z);
-      if (length < LEAST || length > MOST) continue;
+      if (length < LEAST || length > MOST || (taking && lying.some((card) => hidden(card, x, z) > HIDDEN))) continue;
       let free = true;
       for (let i = 0; i < STEPS && free; i++) {
         at.x = mix(x, target.x, i / STEPS);

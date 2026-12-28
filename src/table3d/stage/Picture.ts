@@ -6,17 +6,22 @@
 // The multisampled target is by far the dearest thing here. So nothing but
 // the scene is drawn into it, and there is only one.
 
-import { HalfFloatType, WebGLRenderTarget, type Camera, type Scene, type ShaderMaterial, type Vector2, type WebGLRenderer } from 'three';
+import {
+  HalfFloatType, RGBAFormat, RGBFormat, UnsignedInt101111Type, WebGLRenderTarget, type Camera, type Scene, type ShaderMaterial, type Vector2, type WebGLRenderer,
+} from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { enlargeMaterial } from './enlarge';
 import { Glow } from './Glow';
 import { gradeMaterial } from './grade';
+import { canPack, forgetSamples, forgetShadowColors, tryForgetting } from './samples';
 
 export interface PictureSpec {
   /** Multisampling of the scene. */
   samples: number;
   /** Bright spots glow. */
   bloom: boolean;
+  /** Light in four bytes for a pixel instead of eight: a little coarser in smooth dark shades. */
+  packed: boolean;
 }
 
 export interface PixelSize {
@@ -46,15 +51,21 @@ export class Picture {
     this.grades = [[true, true], [true, false], [false, true], [false, false]].map(([glows, last]) => ({
       glows, last, material: gradeMaterial(glows ? this.glow.textures : null, last),
     }));
+    tryForgetting(renderer);
+    forgetShadowColors(renderer);
   }
 
   /** Whether the scene is now drawn into a target of another kind. */
-  configure({ samples, bloom }: PictureSpec): boolean {
-    const changed = samples !== this.light.samples;
+  configure({ samples, bloom, packed }: PictureSpec): boolean {
+    const { light } = this;
+    const type = packed && canPack(this.renderer, samples) ? UnsignedInt101111Type : HalfFloatType;
+    const changed = samples !== light.samples || type !== light.texture.type;
     if (changed) {
-      this.light.samples = samples;
+      light.samples = samples;
+      light.texture.type = type;
+      light.texture.format = type === HalfFloatType ? RGBAFormat : RGBFormat;
       // Made again with the next picture
-      this.light.dispose();
+      light.dispose();
     }
     this.bloom = bloom;
     return changed;
@@ -71,6 +82,19 @@ export class Picture {
     this.glow.setAspect(drawn.width / drawn.height);
   }
 
+  /** With other samples, or a share of the scene's pixels, until the returned function is called (Measuring.ts). */
+  drawOtherwise({ samples, pixels = 1 }: { samples?: number; pixels?: number }): () => void {
+    const { light, bloom, renderer: { domElement: canvas } } = this;
+    const { width, height, samples: had } = light, packed = light.texture.type === UnsignedInt101111Type;
+    const share = Math.sqrt(pixels);
+    this.configure({ samples: samples ?? had, bloom, packed });
+    this.setSize({ width: Math.round(width * share), height: Math.round(height * share) }, canvas);
+    return () => {
+      this.configure({ samples: had, bloom, packed });
+      this.setSize({ width, height }, canvas);
+    };
+  }
+
   /** The glow comes and goes slowly; without `dt` at once, for the first picture. */
   settle(dt = Infinity): void {
     const wanted = this.bloom ? 1 : 0;
@@ -79,9 +103,10 @@ export class Picture {
   }
 
   render(time: number): void {
-    const { renderer } = this;
-    renderer.setRenderTarget(this.light);
+    const { renderer, light } = this;
+    renderer.setRenderTarget(light);
     renderer.render(this.scene, this.camera);
+    forgetSamples(renderer, light.samples);
     this.finish(time, this.glowing > 0, this.enlarges);
   }
 

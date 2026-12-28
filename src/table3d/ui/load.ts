@@ -157,4 +157,7 @@ export function canShowTable3D(): boolean {
  * by the time the 3D chunk is there the address may be another one, for
  * example after the choice of a game on the first visit.
  */
-export const asksForStats = typeof location !== 'undefined' && new URLSearchParams(location.search).has('stats');
+const stats = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('stats');
+export const asksForStats = stats !== null;
+/** `?stats=2`: also what each part of the picture costs (stage/Measuring.ts). */
+export const asksToMeasure = stats === '2';

@@ -16,12 +16,15 @@ import {
   SpotLight,
   type ColorRepresentation,
   type Texture,
+  type Vector3,
   type WebGLRenderer,
   type WebGLRenderTarget,
 } from 'three';
 import type { QualityLevel } from '../contract';
+import { SHADOW_ONLY } from '../space';
 import { rehearse } from '../stage/programs';
 import { QUALITY } from '../stage/quality';
+import { installSimplerLight } from './simplerLight';
 import { SHADOW_FAR, SHADOW_NEAR, installSoftShadows } from './softShadows';
 
 type Vec3 = readonly [number, number, number];
@@ -131,6 +134,7 @@ export class LightingRig {
 
   static async make(renderer: WebGLRenderer, quality: QualityLevel, recipe: LightingRecipe, accent: Color): Promise<LightingRig> {
     installSoftShadows();
+    installSimplerLight();
     return new LightingRig(await buildEnvironment(renderer, recipe.environment), quality, recipe, accent);
   }
 
@@ -143,6 +147,7 @@ export class LightingRig {
     shadow.bias = -0.00012;
     shadow.normalBias = 0.012;
     shadow.focus = SHADOW_ANGLE / recipe.key.angle;
+    shadow.camera.layers.enable(SHADOW_ONLY);
     this.setQuality(quality);
     const fill = new DirectionalLight(recipe.fill.color, recipe.fill.intensity);
     fill.position.fromArray(recipe.fill.position);
@@ -183,6 +188,11 @@ export class LightingRig {
     if (this.flashTarget < 0.004) this.flashTarget = this.flashLevel = 0;
     this.key.intensity = this.recipe.key.intensity * (1 + this.flashLevel * 0.13);
     for (const rim of this.rims) rim.light.intensity = rim.intensity * (1 + this.flashLevel * 1.2);
+  }
+
+  /** Where the light over the table comes from. */
+  get lamp(): Vector3 {
+    return this.key.position;
   }
 
   /** Installs the environment map; returns the function that takes it away again. */
