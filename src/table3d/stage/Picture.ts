@@ -10,6 +10,7 @@ import {
   HalfFloatType, RGBAFormat, RGBFormat, UnsignedInt101111Type, WebGLRenderTarget, type Camera, type Scene, type ShaderMaterial, type Vector2, type WebGLRenderer,
 } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { gpuCaughtUp } from '../venues/kit/pace';
 import { enlargeMaterial } from './enlarge';
 import { Glow } from './Glow';
 import { gradeMaterial } from './grade';
@@ -120,6 +121,11 @@ export class Picture {
     renderer.render(this.scene, this.camera);
     light.scissor.set(0, 0, width, height);
     light.scissorTest = false;
+  }
+
+  /** Resolves when the chip is done with all pictures so far. Not for those that are `packed`: they cannot be read. */
+  caughtUp(): Promise<void> {
+    return gpuCaughtUp(this.renderer, this.light);
   }
 
   /** Goes through all passes there may be, for their programs (programs.ts); nothing is to be seen of it. */

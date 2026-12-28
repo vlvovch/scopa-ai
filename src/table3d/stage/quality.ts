@@ -6,6 +6,7 @@
 
 import type { Trim } from '../characters/sculpt/simplify';
 import type { QualityLevel, QualitySetting } from '../contract';
+import { isOpen, known } from './aptitude';
 
 export interface QualitySpec {
   /** Pixels drawn for one of the page's, each way, in a window of any size. */
@@ -30,20 +31,35 @@ export const QUALITY: Record<QualityLevel, QualitySpec> = {
   high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, packed: false, shadowMapSize: 4096, detail: 1, trim: null },
 };
 
-/** First guess from what the browser says about the device. */
-function initialQuality(): QualityLevel {
+const isTouched = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+
+/** The best that can be expected, from what the browser says about the device. */
+function likelyBest(): QualityLevel {
   if (typeof navigator === 'undefined') return 'medium';
   const cores = navigator.hardwareConcurrency || 4;
   // In GB, and only Chrome tells. Without it, four cores may as well be the quick ones of an iPhone
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
-  const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+  const touch = isTouched();
   if (touch && cores <= 4 && memory <= 4) return 'low';
   if (touch || cores <= 6) return 'medium';
   return 'high';
 }
 
+/**
+ * Phones and tablets are made with chips of every kind, and only a quick one can
+ * draw medium. It has a second table made in no time once it has shown that; a slow
+ * one shall not have to make two. Most of Apple's are quick.
+ */
+function firstGuess(): QualityLevel {
+  const best = likelyBest();
+  return best === 'medium' && isTouched() && !navigator.vendor?.startsWith('Apple') ? 'low' : best;
+}
+
 /** The tier a setting starts with. */
-export const levelFor = (setting: QualitySetting): QualityLevel => (setting === 'auto' ? initialQuality() : setting);
+export const levelFor = (setting: QualitySetting): QualityLevel => (setting === 'auto' ? known()?.level ?? firstGuess() : setting);
+
+/** Whether the first table is to show if the device can do medium. A computer is not asked: there low would be seen, on a screen of that size. */
+export const isInDoubt = (): boolean => isTouched() && likelyBest() === 'medium' && isOpen();
 
 // -- pixels -----------------------------------------------------------------
 

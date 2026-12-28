@@ -4,16 +4,17 @@
 import { Object3D } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
-import type { QualitySetting, TableSnapshot } from './contract';
+import type { QualityLevel, QualitySetting, TableSnapshot } from './contract';
 import { Director } from './director/Director';
 import { CardSounds } from './sound/CardSounds';
 import { Speaker } from './speech/Speaker';
+import { known, learn, meet } from './stage/aptitude';
 import { acquireTableEngine, dismissTable, prepareTable, releaseEngine, type EngineOptions, type TableEngine } from './TableEngine';
 
 const world = vi.hoisted(() => ({
   /** What is being built: name -> let it finish, or fail. */
   building: new Map<string, { done: () => void; fail: () => void }>(),
-  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), start: vi.fn(), stop: vi.fn(), lost: () => {}, tier: null as ((level: string, hair?: string) => void) | null },
+  stage: { choose: vi.fn(), measure: vi.fn(), setFade: vi.fn(), start: vi.fn(), stop: vi.fn(), lost: () => {}, tier: null as ((level: string, hair?: string) => void) | null, examine: vi.fn<() => Promise<void>>(() => Promise.resolve()) },
   shown: vi.fn(),
   /** Goes on while the table is being made. */
   meanwhile: () => {},
@@ -21,7 +22,7 @@ const world = vi.hoisted(() => ({
   laid: [] as string[],
   /** Everything that was made, and for which tier; and the stage it is on. */
   made: [] as string[],
-  on: null as { simpleLight: boolean } | null,
+  on: null as { simpleLight: boolean; proven: string | null } | null,
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
   /** What the place was told to throw its shadows for; `resized` is what the stage tells after a change of its size. */
@@ -44,9 +45,12 @@ const built = vi.hoisted(() => <T,>(name: string, thing: T) => new Promise<T>((r
   world.building.set(name, { done: () => resolve(thing), fail: () => reject(new Error(name)) });
 }));
 
-vi.mock('./stage/Stage', () => ({
-  Stage: class {
-    quality = 'high';
+vi.mock('./stage/Stage', async () => {
+  const { levelFor } = await import('./stage/quality');
+  return { Stage: class {
+    quality: string = levelFor('auto');
+    proven = null;
+    examine = world.stage.examine;
     calm = false;
     renderer = {};
     camera = {};
@@ -62,9 +66,8 @@ vi.mock('./stage/Stage', () => ({
     constructor() {
       world.on = this;
     }
-    // On this device 'auto' is the highest
     choose = (setting: QualitySetting) => {
-      this.quality = setting === 'auto' ? 'high' : setting;
+      this.quality = levelFor(setting);
       world.stage.choose(setting);
     };
     measure = world.stage.measure;
@@ -87,8 +90,8 @@ vi.mock('./stage/Stage', () => ({
     preparePasses = () => Promise.resolve();
     warmUp = () => Promise.resolve();
     dispose = vi.fn();
-  },
-}));
+  } };
+});
 vi.mock('./ui/load', () => ({ asksToMeasure: true }));
 vi.mock('./stage/Measuring', () => ({ Measuring: class { hide = world.hideButton; dispose = vi.fn(); } }));
 vi.mock('./venues', () => ({
@@ -157,6 +160,8 @@ describe('TableEngine', () => {
     scene.then(() => { state.is = 'up'; }, () => { state.is = 'failed'; });
     return state;
   };
+  /** Nothing is known about the device. */
+  const forget = () => ['another chip', 'a chip'].forEach(meet);
   const attach = () => engine.attach({ appendChild: vi.fn(), clientWidth: 100, clientHeight: 100 } as unknown as HTMLElement);
 
   beforeEach(() => {
@@ -167,6 +172,9 @@ describe('TableEngine', () => {
     vi.stubGlobal('document', { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
     vi.stubGlobal('fetch', world.fetch);
+    // On this device 'auto' is the highest
+    vi.stubGlobal('navigator', { hardwareConcurrency: 10 });
+    forget();
     vi.spyOn(console, 'error').mockImplementation(() => {});
     world.building.clear();
     world.laid = [];
@@ -668,6 +676,178 @@ describe('TableEngine', () => {
       expect(next.is).toBe('up');
       expect(world.made.sort()).toEqual(['gemini low', 'lemon low', 'terrazza low']);
       expect(world.on!.simpleLight).toBe(true);
+    });
+  });
+
+  describe('on a phone, with \'auto\'', () => {
+    /** The chip says what a picture at medium takes, after so many seconds. */
+    const says = (level: QualityLevel, ms: number, sec = 0.2) =>
+      world.stage.examine.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(learn(level, ms)), sec * 1000)));
+    /** Everything that is made at a time, once. */
+    const made = () => {
+      const all = [...world.made].sort();
+      world.made = [];
+      return all;
+    };
+    const sceneAt = (level: QualityLevel) => [`furbo ${level}`, `osteria ${level}`, `redCheck ${level}`];
+
+    beforeEach(() => {
+      vi.stubGlobal('matchMedia', () => ({ matches: true }));
+      vi.stubGlobal('navigator', { hardwareConcurrency: 8, deviceMemory: 8, vendor: 'Google Inc.' });
+      releaseEngine(engine);
+      engine = acquireTableEngine();
+      says('low', 43);
+    });
+
+    it('is made once, for low, if the chip is slow, and not asked about again while the page is open', async () => {
+      const prepared = watch(prepareTable(options));
+      await finish('osteria', 'furbo');
+      expect(prepared.is).toBe('up');
+      expect(made()).toEqual(sceneAt('low'));
+      expect(world.stage.examine).toHaveBeenCalledOnce();
+      expect(acquireTableEngine(options)).toBe(engine);
+    });
+
+    it('is made anew for medium before anybody sees it if the chip is quick, cards and all', async () => {
+      says('medium', 12);
+      const prepared = watch(prepareTable(options));
+      const steps: number[] = [];
+      engine.onProgress((fraction) => steps.push(fraction));
+      await finish('osteria', 'furbo');
+      // The view that comes up now takes this one, too
+      expect(acquireTableEngine(options)).toBe(engine);
+      attach();
+      const scene = watch(engine.configure(options));
+      engine.update(round);
+      expect([prepared.is, scene.is, engine.isUp]).toEqual(['pending', 'pending', false]);
+      expect(world.shown).not.toHaveBeenCalled();
+      await finish('osteria', 'furbo');
+      expect([prepared.is, scene.is]).toEqual(['up', 'up']);
+      expect(made()).toEqual([...sceneAt('low'), ...sceneAt('medium')].sort());
+      expect(world.cards.made).toHaveBeenCalledTimes(2);
+      expect(world.shown).toHaveBeenCalledOnce();
+      expect(world.on!.simpleLight).toBe(false);
+      expect(steps).toEqual([...steps].sort((a, b) => a - b));
+      expect(world.stage.examine).toHaveBeenCalledOnce();
+    });
+
+    it('is asked about again at the next visit, but only while nobody waits', async () => {
+      learn('low', 43);
+      attach();
+      void engine.configure(options);
+      await finish('osteria', 'furbo');
+      expect(engine.isUp).toBe(true);
+      expect(world.stage.examine).not.toHaveBeenCalled();
+    });
+
+    it('does not wait for the opponent with that, and stops him if he would be made for nothing', async () => {
+      says('medium', 12);
+      attach();
+      const scene = watch(engine.configure(options));
+      await settle();
+      const first = world.building.get('furbo');
+      world.stopSculpting.mockImplementationOnce(() => first!.fail());
+      world.building.get('osteria')!.done();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(world.stage.examine).toHaveBeenCalledOnce();
+      expect(world.building.get('furbo')).not.toBe(first);
+      await finish('osteria', 'furbo');
+      expect(scene.is).toBe('up');
+      expect(made()).toEqual([...sceneAt('low'), ...sceneAt('medium')].sort());
+      expect(console.error).not.toHaveBeenCalled();
+    });
+
+    it('is made as it was taken for if the chip says nothing', async () => {
+      world.stage.examine.mockResolvedValue();
+      const prepared = watch(prepareTable(options));
+      await finish('osteria', 'furbo');
+      expect(prepared.is).toBe('up');
+      expect(made()).toEqual(sceneAt('low'));
+      expect(acquireTableEngine(options)).toBe(engine);
+    });
+
+    it('is what the player has chosen by hand, and nobody is asked; and with \'auto\' again somebody is', async () => {
+      says('medium', 12);
+      for (const quality of ['high', 'low'] as const) {
+        void prepareTable({ ...options, quality });
+        engine = acquireTableEngine();
+        await finish('osteria', 'furbo');
+        world.on!.proven = 'medium';
+        attach()();
+        expect(made()).toEqual(sceneAt(quality));
+      }
+      expect(world.stage.examine).not.toHaveBeenCalled();
+      expect(known()).toBeNull();
+      void prepareTable(options);
+      expect(gone()).toBe(true);
+      current();
+      await finish('osteria', 'furbo');
+      await finish('osteria', 'furbo');
+      expect(made()).toEqual([...sceneAt('low'), ...sceneAt('medium')].sort());
+    });
+
+    it('stops with everything else when it is not wanted any more', async () => {
+      says('medium', 12);
+      const prepared = watch(prepareTable(options));
+      await settle();
+      for (const name of ['osteria', 'furbo']) world.building.get(name)!.done();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(world.stage.examine).toHaveBeenCalledOnce();
+      dismissTable(false);
+      expect(gone()).toBe(true);
+      await settle();
+      expect(prepared.is).toBe('up');
+      expect(made()).toEqual(sceneAt('low'));
+      expect(console.error).not.toHaveBeenCalled();
+      current();
+    });
+  });
+
+  describe('after a match that was too much for the device', () => {
+    const play = async (setting: QualitySetting, proven: QualityLevel | null) => {
+      const leave = attach();
+      void engine.configure({ ...options, quality: setting });
+      await finish('osteria', 'furbo');
+      world.on!.proven = proven;
+      return leave;
+    };
+
+    it('the next table is made for a lower level, and this one stays as it is', async () => {
+      const leave = await play('auto', 'medium');
+      expect(known()).toBeNull();
+      leave();
+      expect(known()).toMatchObject({ level: 'medium', ms: null });
+      expect(world.stage.choose).toHaveBeenCalledOnce();
+      void prepareTable(options);
+      expect(gone()).toBe(true);
+      current();
+      await finish('osteria', 'furbo');
+      expect(world.made.slice(-3).every((name) => name.endsWith(' medium'))).toBe(true);
+    });
+
+    it('also if the page is only hidden, for the phone may never come back to it; if it does, the end of the match counts', async () => {
+      const leave = await play('auto', 'medium');
+      const turn = (hidden: boolean) => {
+        Object.assign(document, { hidden });
+        for (const [type, fn] of vi.mocked(document.addEventListener).mock.calls) if (type === 'visibilitychange') (fn as () => void)();
+      };
+      turn(true);
+      expect(known()?.level).toBe('medium');
+      turn(false);
+      expect(engine.isUp).toBe(true);
+      world.on!.proven = 'high';
+      leave();
+      expect(known()?.level).toBe('high');
+      expect(acquireTableEngine(options)).toBe(engine);
+    });
+
+    it('nothing is remembered of a level that was chosen by hand, nor if there is nothing new', async () => {
+      (await play('high', 'medium'))();
+      expect(known()).toBeNull();
+      (await play('auto', 'high'))();
+      expect(known()).toBeNull();
+      (await play('auto', null))();
+      expect(known()).toBeNull();
     });
   });
 

@@ -89,7 +89,7 @@ them natively (web storage inside the web view is not used for app data):
 
 | Data | Keys | Native store |
 |---|---|---|
-| Settings (without API keys), language, remembered game, chooser/notice markers, multiplayer sessions, nickname, spectator picks | `scopa-settings`, `scopa-language`, `selected-game`, `other-game-announced`, `scopa-mp-session`, `briscola-mp-session`, `mp-nickname`, `scopa-spectator-*`, `review-prompt` | **Preferences** (UserDefaults, group `ScopaAI`) |
+| Settings (without API keys), language, remembered game, chooser/notice markers, multiplayer sessions, nickname, spectator picks | `scopa-settings`, `scopa-language`, `selected-game`, `other-game-announced`, `scopa-mp-session`, `briscola-mp-session`, `mp-nickname`, `scopa-spectator-*`, `review-prompt`, `table3d-aptitude` | **Preferences** (UserDefaults, group `ScopaAI`) |
 | Game history / stats and the saved solo game | `scopa-game-stats`, `briscola-game-stats`, `scopa-game-state` | **Filesystem**, `Library/scopa-data/<key>.json` (backed up, not user-visible) |
 | User-supplied LLM API keys | fields of `scopa-settings` | **Keychain** (`SecureStorage` plugin), split out on write and merged back on read |
 

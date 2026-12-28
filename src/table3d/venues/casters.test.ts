@@ -24,7 +24,7 @@ vi.mock('three', async (original) => ({
     shadowMap = {};
     debug = {};
     setDrawingBufferSize = () => {};
-    getContext = () => ({});
+    getContext = () => ({ getExtension: () => null, getParameter: () => 'a chip' });
     dispose = () => {};
     forceContextLoss = () => {};
   },

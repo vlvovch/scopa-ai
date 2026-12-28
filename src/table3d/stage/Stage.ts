@@ -14,6 +14,8 @@ import {
 } from 'three';
 import type { QualityLevel, QualitySetting } from '../contract';
 import { fullLight, simplerLight } from '../venues/simplerLight';
+import { examine, meet } from './aptitude';
+import { chipOf } from './chip';
 import { framingFor } from './framing';
 import { Governor } from './Governor';
 import type { Moment } from './moment';
@@ -113,9 +115,6 @@ export class Stage {
 
   constructor(options: StageOptions = {}) {
     this.manual = options.manual ?? false;
-    const setting = options.quality ?? 'auto';
-    this.quality = levelFor(setting);
-    this.simpleLight = this.quality === 'low';
     this.renderer = new WebGLRenderer({
       antialias: false, // Picture's multisampled target does it
       depth: false, // and has the depth: the canvas only gets the finished picture
@@ -132,6 +131,10 @@ export class Stage {
     // Asking for errors waits for each program (programs.ts)
     this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.scene.background = new Color(0x120c0a);
+    meet(chipOf(this.renderer));
+    const setting = options.quality ?? 'auto';
+    this.quality = levelFor(setting);
+    this.simpleLight = this.quality === 'low';
     this.governor = this.governorFor(setting);
     this.picture = new Picture(this.renderer, this.scene, this.camera);
     this.picture.configure(QUALITY[this.quality]);
@@ -255,6 +258,47 @@ export class Stage {
     return this.picture.drawOtherwise(spec);
   }
 
+  /**
+   * Finds out whether the chip can do medium (aptitude.ts): draws what there is as at
+   * medium, as large as in the window, wherever the canvas is. Only in the dark:
+   * nobody sees that then. `opponent` may come while that goes on, and is left out,
+   * or the answer would depend on it.
+   */
+  async examine(opponent: () => Object3D | undefined): Promise<void> {
+    await this.preparePrograms();
+    const { picture, renderer } = this, { innerWidth, innerHeight } = window;
+    const ratio = pixelRatios('medium', NOTHING, innerWidth, innerHeight, screenRatio()).drawn;
+    const size = { width: Math.round(innerWidth * ratio), height: Math.round(innerHeight * ratio) };
+    const draw = () => {
+      // The first time, and again if a view has come up meanwhile, which has given it another size
+      if (this.drawn !== size) {
+        this.drawn = size;
+        picture.configure(QUALITY.medium);
+        picture.settle();
+        picture.setSize(size, this.canvas);
+      }
+      const left = opponent();
+      if (left) left.visible = false;
+      picture.render(this.time);
+      if (left) left.visible = true;
+    };
+    const isLost = () => renderer.getContext().isContextLost();
+    await examine(this.simpleLight ? 'low' : 'medium', draw, () => picture.caughtUp(), () => document.hidden || isLost());
+    if (isLost()) return;
+    this.setQuality(this.quality, this.savings);
+    picture.settle();
+    // All of it has been drawn into a target like that one already
+    this.untried = [];
+  }
+
+  /** The level that the match has shown to be right for this device; null if it has not. */
+  get proven(): QualityLevel | null {
+    const keepsUp = this.governor?.keepsUp ?? null;
+    // There is none below it, and whether there might be more it does not show
+    if (keepsUp === null || this.quality === 'low') return null;
+    return keepsUp ? this.quality : this.quality === 'high' ? 'medium' : 'low';
+  }
+
   onResize(fn: (width: number, height: number) => void): () => void {
     this.resizeListeners.add(fn);
     return () => this.resizeListeners.delete(fn);
@@ -361,13 +405,17 @@ export class Stage {
    * what does not show yet as well: the picture is black, so all of it is drawn.
    */
   async warmUp(): Promise<void> {
-    await Promise.all([this.preparePasses(), this.prepare(this.scene)]);
-    // Most have been started long before, by those who made what is in the scene
-    await programsReady(this.renderer);
+    await this.preparePrograms();
     const dark = this.picture.fade === 0;
     this.untried = dark ? [] : drawables(this.scene);
     if (dark) unveiled(this.scene, this.camera, () => this.render());
     else this.render();
+  }
+
+  private async preparePrograms(): Promise<void> {
+    await Promise.all([this.preparePasses(), this.prepare(this.scene)]);
+    // Most have been started long before, by those who made what is in the scene
+    await programsReady(this.renderer);
   }
 
   /**

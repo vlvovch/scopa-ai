@@ -24,9 +24,10 @@ import { PERSONAS } from './director/personas';
 import { CardSounds } from './sound/CardSounds';
 import { OPPONENT_SEAT } from './space';
 import { Speaker } from './speech/Speaker';
+import { known, learn } from './stage/aptitude';
 import type { Measuring } from './stage/Measuring';
 import { momentOf } from './stage/moment';
-import { levelFor } from './stage/quality';
+import { isInDoubt, levelFor } from './stage/quality';
 import { Stage } from './stage/Stage';
 import { asksToMeasure } from './ui/load';
 import { createTable, createVenue } from './venues';
@@ -106,8 +107,11 @@ export class TableEngine {
   /**
    * The tier that place, table and opponent were made for: what it says about their
    * geometry and their light stays when another one is chosen in the middle of a match.
+   * Null: nothing there is of any use.
    */
   private madeFor: QualityLevel | null = null;
+  /** The player had chosen that tier: nobody has asked what the device can do. */
+  private byHand = false;
   private readonly speaker = new Speaker();
   private readonly player = new Attendance(() => this.container);
   private readonly director: Director;
@@ -212,10 +216,8 @@ export class TableEngine {
     observer.observe(container);
     const visibility = () => {
       this.listen();
-      if (!document.hidden) return this.stage.start();
-      this.stage.stop();
-      // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
-      this.director.hush();
+      if (document.hidden) this.rest();
+      else this.stage.start();
     };
     document.addEventListener('visibilitychange', visibility);
     visibility();
@@ -226,8 +228,7 @@ export class TableEngine {
       if (this.container !== container) return;
       this.container = null;
       this.listen();
-      this.stage.stop();
-      this.director.hush();
+      this.rest();
       this.cards?.cancelPointer();
       this.stage.canvas.remove();
       this.measuring?.hide();
@@ -235,6 +236,20 @@ export class TableEngine {
       this.snapshot = null;
       this.linger(LINGER_MS.left);
     };
+  }
+
+  /** Nobody looks: perhaps not for long, but a phone may drop the page unasked. */
+  private rest(): void {
+    const { stage } = this, { proven } = stage;
+    stage.stop();
+    // Otherwise the line goes on unseen, or its rest is heard after the return (iOS)
+    this.director.hush();
+    // The next table is made for that level
+    if (proven && this.isAuto && this.madeFor === stage.quality && levelFor('auto') !== proven) learn(proven);
+  }
+
+  private get isAuto(): boolean {
+    return this.options?.quality === 'auto';
   }
 
   private linger(ms: number): void {
@@ -263,9 +278,10 @@ export class TableEngine {
     else if (!inMatch) this.linger(LINGER_MS.dismissed);
   }
 
-  /** Nobody looks, and the scene was made for another tier: opponent and place would keep their geometry and their light. */
+  /** Nobody looks, and the scene was made for another tier: opponent and place would keep their geometry and their light. Or it may have been. */
   isOutdated({ quality }: EngineOptions): boolean {
-    return !this.container && this.options !== null && levelFor(quality) !== (this.madeFor ?? this.stage.quality);
+    if (this.container || this.options === null) return false;
+    return levelFor(quality) !== (this.madeFor ?? this.stage.quality) || (this.byHand && quality === 'auto' && isInDoubt());
   }
 
   /** The scene that was asked for last is there, now and not only in a moment. */
@@ -303,11 +319,7 @@ export class TableEngine {
     else if (next.opponent !== prev.opponent || next.venue !== prev.venue) {
       // At once: the view that comes up now would show the scene before it as done
       this.setProgress(0);
-      // The next one need not wait for somebody nobody is going to see
-      if (this.making && this.making !== next.opponent) {
-        this.making = null;
-        stopSculpting();
-      }
+      if (this.making !== next.opponent) this.stopSeating();
       this.enqueue(() => this.recast());
     } else if (this.isCast()) {
       // Before the eyes of the player at once; a view that is only coming up waits for it
@@ -395,23 +407,7 @@ export class TableEngine {
   private async build(): Promise<void> {
     this.setProgress(0.05);
     void this.stage.preparePasses();
-    const options = this.options!;
-    this.cards = new CardTable({
-      stage: this.stage, deck: options.deck, manner: (snapshot) => this.director.mannerFor(snapshot), sounds: this.sounds,
-    });
-    this.cards.setActions(this.actions);
-    this.cards.setSpeed(SPEED_MULTIPLIER[options.speed]);
-    this.stage.scene.add(this.cards.object);
-    this.director.table = this.cards;
-    this.effects.cards = this.cards;
-    await Promise.all([this.cards.ready, this.effects.ready, this.cast()]);
-    if (this.disposed) return;
-    // The player may have chosen another one in the meantime
-    await this.cards.setDeck(this.options!.deck);
-    if (this.disposed) return;
-    await this.stage.warmUp();
-    await this.findVoice();
-    this.open();
+    await this.furnish();
   }
 
   /** Another opponent sits down (watch mode, a new game against someone else). */
@@ -420,9 +416,14 @@ export class TableEngine {
     if (this.isCast()) return this.relay();
     this.setLive(false);
     await new Promise((resolve) => window.setTimeout(resolve, 260));
-    if (this.disposed) return;
+    if (!this.disposed) await this.furnish();
+  }
+
+  /** Everything as it was asked for last, and up with the picture. */
+  private async furnish(): Promise<void> {
     await this.cast();
     if (this.disposed) return;
+    // The player may have chosen another one in the meantime
     await this.cards!.setDeck(this.options!.deck);
     if (this.disposed) return;
     await this.stage.warmUp();
@@ -502,38 +503,82 @@ export class TableEngine {
     });
   }
 
-  private async cast(): Promise<void> {
+  private async cast(from = 0.15): Promise<void> {
     const options = this.options!;
     const id = options.opponent;
     const accent = new Color(PERSONAS[id].accent);
     const venueId = this.venueFor(options);
     this.takeLevel();
     // The opponent is sculpted in workers while the venue is being photographed
-    const jobs: Array<Promise<void>> = [];
+    const jobs: Array<Promise<void>> = [], around = [this.layTable(), this.cards!.ready, this.effects.ready];
     if (this.venue?.id === venueId) this.venue.setAccent(accent);
-    else jobs.push(this.openVenue(venueId, accent));
+    else {
+      jobs.push(this.openVenue(venueId, accent));
+      around.push(jobs[0]);
+    }
     if (this.character?.id !== id) jobs.push(this.seat(id));
     // Only what has to be made counts: a place that stays is no progress
     let done = 0;
-    this.setProgress(0.15);
-    await Promise.all([this.layTable(), ...jobs.map((job) => job.then(() => this.setProgress(0.15 + (0.75 * ++done) / jobs.length)))]);
+    this.setProgress(from);
+    const [misjudged] = await Promise.all([
+      // He takes the longest, and may be made for nothing: so nobody waits for him with that
+      Promise.all(around).then(() => this.isMisjudged()),
+      ...jobs.map((job) => job.then(() => {
+        if (this.madeFor) this.setProgress(from + ((0.9 - from) * ++done) / jobs.length);
+      })),
+    ]);
     if (this.disposed) return;
+    if (misjudged) return this.cast(this.progressValue);
     // The cloth may have been changed while the rest was made
     await this.layTable();
     if (this.disposed) return;
     this.director.setCast(id, this.character, this.venue);
   }
 
-  /** If another tier has been chosen since the scene was made, nothing of it stays for the next opponent. */
+  /** Asks the chip, on a device that nobody knows, what it makes of all that is there already. If that is for the wrong level, it was for nothing. */
+  private async isMisjudged(): Promise<boolean> {
+    if (this.disposed || !this.isAuto || !isInDoubt()) return false;
+    // It has been asked at an earlier visit: nobody shall have to wait for the answer
+    if (this.container && known()) return false;
+    await this.stage.examine(() => this.character?.object);
+    this.byHand = false;
+    if (this.disposed || !this.isAuto || levelFor('auto') === this.madeFor) return false;
+    this.stage.choose('auto');
+    this.madeFor = null;
+    this.stopSeating();
+    return true;
+  }
+
+  /** If the tier is another one than when the scene was made, nothing of it stays. */
   private takeLevel(): void {
     const { quality } = this.stage;
     if (this.madeFor === quality) return;
+    this.byHand = !this.isAuto;
     this.removeVenue();
     this.removeCharacter();
     this.table?.dispose();
     this.table = this.cloth = null;
     this.madeFor = quality;
     this.stage.simpleLight = quality === 'low';
+    this.takeCards();
+  }
+
+  private takeCards(): void {
+    const { stage, options, cards: before } = this;
+    if (before) {
+      stage.scene.remove(before.object);
+      before.dispose();
+      // The new ones know nothing of the game yet
+      this.shown = null;
+    }
+    const cards = this.cards = new CardTable({
+      stage, deck: options!.deck, manner: (snapshot) => this.director.mannerFor(snapshot), sounds: this.sounds,
+    });
+    cards.setActions(this.actions);
+    cards.setSpeed(SPEED_MULTIPLIER[options!.speed]);
+    stage.scene.add(cards.object);
+    this.director.table = cards;
+    this.effects.cards = cards;
   }
 
   /** The simpler light reads the shadow map in few places, which only a small map forgives. */
@@ -585,6 +630,13 @@ export class TableEngine {
     this.stage.scene.add(character.object);
     void this.startPrograms(character.object);
     this.cards!.setOpponent(character);
+  }
+
+  /** Whoever comes next need not wait for somebody nobody is going to see. */
+  private stopSeating(): void {
+    if (!this.making) return;
+    this.making = null;
+    stopSculpting();
   }
 
   private removeVenue(): void {

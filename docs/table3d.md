@@ -103,6 +103,39 @@ enlarges it and keeps the edges crisp (`stage/enlarge.ts`). On an upright
 phone of 412 x 727 with 2.6 screen pixels to one of the page's, the tiers draw
 1.75, 2.25 and all of them.
 
+**What `auto` begins with.** What the browser tells (cores, memory, touch) does not
+say how quick the graphics chip is: of two phones with eight cores one takes five times
+as long for a picture as the other. The governor can take back pixels, glow and rate, but
+not the geometry and the light a table was made with. So on phones and tablets that may
+or may not be able to do `medium`, the chip itself is asked (`stage/aptitude.ts`):
+
+- The first table is made for `low`, on Apple's devices for `medium`. As soon as place,
+  table and cards are there, still in the dark and before the opponent is done, they are
+  drawn with medium's pixels, samples and glow for a quarter of a second
+  (`Stage.examine`, a fence after every picture or two, and always more work waiting, for
+  a chip that has a rest in between runs at a low speed). Without the opponent and with
+  the simple light that is less work than a whole picture at `medium`; how much less
+  was measured on an M4 only (`WHOLE`).
+- If the chip needs no more than 22 ms for such a picture, the table is made anew for
+  `medium` before anybody has seen it. One that was made for `medium` stays up to 32 ms,
+  or is made anew for `low`. The opponent for the wrong level is stopped halfway. On an
+  M4 all that takes 0.3 s longer, 0.5 s if the page is four times as slow, and only
+  with the first visit. A phone that stays at `low` waits no longer than before.
+- The match has the last word. If at its end the governor had to do without as many
+  pixels as it may, or draws fewer than 38 pictures a second, the next table is made
+  for one level less (`Governor.keepsUp`, `Stage.proven`; after a minute of play, when
+  the view goes or the page is hidden). The one on the screen never changes its level.
+- Computers begin as before, with `high` or `medium`, and are not asked, for `low`
+  would be seen on a large screen; but their matches count in the same way.
+
+What was learnt is kept under a key of its own, `table3d-aptitude`: it is no setting, and
+nobody sends it anywhere. It counts for the same chip and for 30 days. If the chip was too
+slow it is asked again with the next visit, but only while nobody waits for the table;
+what a match has shown is not asked again. If the chip says nothing (no graphics chip, a
+hidden page, a lost context), the table stays as it is, nothing is kept, and the governor
+does the rest. A level chosen by hand is neither asked about nor changed, and what its
+matches show does not count.
+
 **How many pictures are drawn** follows what the device can do, whatever the
 setting. Two files of `stage/` decide it:
 
@@ -204,6 +237,8 @@ to the simple light would show steps in a larger one.
   is another one than when the last match began. So the loading picture is up for some
   seconds, as before a first match, and the game waits. The other player waits as well,
   and the server's clock for a turn goes on. With the same level the table stays up.
+  What `auto` has learnt in the last match waits for the next table that is made, for
+  that nobody has to wait.
 - Whoever goes to the classic table and back in the middle of the match gets the new
   level in full as well: the table is loaded anew, with the loading picture, and the
   game waits meanwhile. Without a change of level the finished table comes back at once.
@@ -222,7 +257,7 @@ corner of the table, for testers (`stage/Readout.ts`): pictures a second drawn /
 asked for, and those of the screen (`44/45 fps of 90`); the tier and what is done
 without (`-glow`, `-px`, `-px2`, `-hair`, `-dust`); pixels drawn / of the screen for
 one of the page's, milliseconds of the page's own thread for a picture, and the
-graphics chip. If it draws as many as the screen has, it is just finding out what
+graphics chip, with what a picture at `medium` takes it if it was asked. If it draws as many as the screen has, it is just finding out what
 the device can do. It counts for as long as the page is open, also when the choice
 of a game has taken it out of the address (`asksForStats` in `ui/load.ts`), but a
 reload needs it again.

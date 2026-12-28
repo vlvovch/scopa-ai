@@ -5,12 +5,16 @@ import { BoxGeometry, Group, Light, Mesh, MeshBasicMaterial, MeshStandardMateria
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QualitySetting } from '../contract';
 import { SIMPLER } from '../venues/simplerLight';
+import { known, meet } from './aptitude';
 import { evenness, playOn } from './fakePhone';
+import { Picture } from './Picture';
 import { Stage, type FrameCallback } from './Stage';
 
 /** A picture of the scene: the names of the meshes in it, and how much of the target it covers. */
 interface Drawing {
   names: string[];
+  /** Pixels and samples of the target. */
+  size: string;
   lights: number;
   onePixel: boolean;
 }
@@ -26,7 +30,7 @@ vi.mock('three', async (original) => ({
     debug = {};
     properties = { get: () => ({}) };
     target: WebGLRenderTarget | null = null;
-    getContext = () => ({ isContextLost: () => false });
+    getContext = () => ({ isContextLost: () => false, getExtension: () => null, getParameter: () => 'a chip' });
     getRenderTarget = () => this.target;
     setRenderTarget = (target: WebGLRenderTarget | null) => (this.target = target);
     setDrawingBufferSize = () => {};
@@ -42,7 +46,8 @@ vi.mock('three', async (original) => ({
         if (node instanceof Light) lights++;
         if (node instanceof Mesh && !node.frustumCulled) names.push(node.name);
       });
-      drawings.push({ names, lights, onePixel: this.target!.scissorTest && this.target!.scissor.z === 1 });
+      const { width, height, samples } = this.target!;
+      drawings.push({ names, size: `${width}x${height}x${samples}`, lights, onePixel: this.target!.scissorTest && this.target!.scissor.z === 1 });
     }
   },
 }));
@@ -87,7 +92,7 @@ describe('Stage', () => {
 
     stage.setFade(1);
     stage.step(1 / 60);
-    expect(drawings.slice(1)).toEqual([{ names: [], lights: 1, onePixel: false }]);
+    expect(drawings.slice(1)).toMatchObject([{ names: [], lights: 1, onePixel: false }]);
   });
 
   it('does so again for a target with other samples, unseen and a few at a time: in one pixel, under the next pictures', async () => {
@@ -98,7 +103,7 @@ describe('Stage', () => {
     stage.choose('low');
     for (let i = 0; i < 10; i++) stage.step(1 / 60);
     const pictures = drawings.filter(({ onePixel }) => !onePixel);
-    expect(pictures).toEqual(Array(10).fill({ names: [], lights: 1, onePixel: false }));
+    expect(pictures).toMatchObject(Array(10).fill({ names: [], lights: 1, onePixel: false }));
     const ahead = drawings.filter(({ onePixel }) => onePixel);
     expect(Math.max(...ahead.map(({ names }) => names.length))).toBeLessThanOrEqual(4);
     // Each of them once, in the light of the picture. The lamp is off, and all that belongs to it
@@ -113,7 +118,7 @@ describe('Stage', () => {
   it('shows nothing of it at a table that is not dark when it is warmed', async () => {
     stage.setFade(0.5);
     await stage.warmUp();
-    expect(drawings.filter(({ onePixel }) => !onePixel)).toEqual([{ names: [], lights: 1, onePixel: false }]);
+    expect(drawings.filter(({ onePixel }) => !onePixel)).toMatchObject([{ names: [], lights: 1, onePixel: false }]);
   });
 
   it('lights things as whoever made them says, not as the tier says that is chosen in the middle of a game', async () => {
@@ -128,6 +133,76 @@ describe('Stage', () => {
     stage.simpleLight = false;
     await stage.prepare(cloth);
     expect(isSimple()).toBe(false);
+  });
+
+  describe('asks the chip whether it can do medium', () => {
+    const phone = { width: 411, height: 725 };
+    let ms: number;
+    /** What is drawn from now on takes the chip so long, and it says so. */
+    const caughtUp = () => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.stubGlobal('devicePixelRatio', 2.625);
+      vi.stubGlobal('window', { innerWidth: phone.width, innerHeight: phone.height });
+      vi.spyOn(Picture.prototype, 'caughtUp').mockImplementation(caughtUp);
+      ['another chip', 'a chip'].forEach(meet);
+      ms = 26;
+      stage.dispose();
+      stage = new Stage({ manual: true, quality: 'low' });
+      // As on the start screen: nobody sees it, so it is small
+      stage.resize(phone.width / 4, phone.height / 4);
+      stage.scene.add(new SpotLight(), coins);
+      stage.setFade(0);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it('with as many pixels and samples as at medium, without the opponent, and leaves everything as it was', async () => {
+      await stage.warmUp();
+      const [{ size: before }] = drawings;
+      const opponent = Object.assign(mesh('opponent'), { frustumCulled: false });
+      drawings.length = 0;
+      const asked = stage.examine(() => opponent);
+      // He is ready only now
+      stage.scene.add(opponent);
+      await vi.advanceTimersByTimeAsync(1000);
+      await asked;
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x4']));
+      expect(drawings.flatMap(({ names }) => names)).toEqual([]);
+      expect(known()).toMatchObject({ chip: 'a chip', level: 'low' });
+
+      // The same as before, and nothing has to be tried again under it
+      drawings.length = 0;
+      stage.setFade(1);
+      stage.step(1 / 60);
+      expect(drawings).toMatchObject([{ names: ['opponent'], size: before, onePixel: false }]);
+      expect(stage.quality).toBe('low');
+    });
+
+    it('goes on in the same size when a view comes up meanwhile, which has its own afterwards', async () => {
+      drawings.length = 0;
+      const asked = stage.examine(() => undefined);
+      await vi.advanceTimersByTimeAsync(100);
+      stage.resize(phone.width, phone.height);
+      await vi.advanceTimersByTimeAsync(1000);
+      await asked;
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x4']));
+      drawings.length = 0;
+      stage.render();
+      expect(drawings[0].size).toBe('719x1269x2');
+    });
+
+    it('says nothing about a device whose page is hidden', async () => {
+      const asked = stage.examine(() => undefined);
+      await vi.advanceTimersByTimeAsync(60);
+      vi.stubGlobal('document', { hidden: true });
+      await vi.advanceTimersByTimeAsync(1000);
+      await asked;
+      expect(known()).toBeNull();
+    });
   });
 
   describe('running', () => {
@@ -162,9 +237,9 @@ describe('Stage', () => {
         next(start + sec * 1000);
         return drawings.length > before;
       });
-      const { savings, rates } = running;
+      const { savings, rates, proven } = running;
       running.dispose();
-      return { ...played, savings, rates };
+      return { ...played, savings, rates, proven };
     };
     const millions = ({ drawnSize: { width, height } }: Stage) => (width * height) / 1e6;
 
@@ -203,6 +278,17 @@ describe('Stage', () => {
       expect(savings.pixels).toBeGreaterThan(0);
       expect(rates.asked).toBeCloseTo(45, 0);
       expect(evenness(at, 40, 60)).toEqual({ rate: expect.closeTo(45, 0), uneven: 0 });
+    });
+
+    it('knows after a while which level is right for the device: a lower one if it could not do with what it had', () => {
+      const proven = (cores: number, ms: number, seconds = 120) => play('auto', cores, 60, seconds, (stage) => ms * millions(stage)).proven;
+      expect(proven(6, 8)).toBe('medium');
+      expect(proven(6, 40)).toBe('low');
+      expect(proven(8, 6)).toBe('high');
+      expect(proven(8, 40)).toBe('medium');
+      expect(proven(6, 40, 30)).toBeNull();
+      // Below low there is nothing, and it does not show what is above it
+      expect(play('low', 6, 60, 120, () => 60).proven).toBeNull();
     });
 
     it('makes no new target for another rate', () => {

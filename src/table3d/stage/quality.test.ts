@@ -1,7 +1,51 @@
-import { describe, expect, it } from 'vitest';
-import { hairLevel, NOTHING, pixelRatios, type Saving } from './quality';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { learn, meet } from './aptitude';
+import { hairLevel, isInDoubt, levelFor, NOTHING, pixelRatios, type Saving } from './quality';
 
 const saves = (saving: Partial<Saving>): Saving => ({ ...NOTHING, ...saving });
+
+describe('levelFor', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A page on a device that nobody knows yet. */
+  const visit = (touch: boolean, navigator: { hardwareConcurrency?: number; deviceMemory?: number; vendor?: string }) => {
+    vi.stubGlobal('navigator', navigator);
+    vi.stubGlobal('matchMedia', () => ({ matches: touch }));
+    ['another chip', 'a chip'].forEach(meet);
+  };
+  const pixel7 = { hardwareConcurrency: 8, deviceMemory: 8, vendor: 'Google Inc.' };
+  const firefox = { hardwareConcurrency: 8, vendor: '' };
+  const iPhone = { hardwareConcurrency: 4, vendor: 'Apple Computer, Inc.' };
+
+  it('begins low on a phone of any kind but Apple\'s, and asks the chip of both whether that is right', () => {
+    for (const [device, level] of [[pixel7, 'low'], [firefox, 'low'], [iPhone, 'medium']] as const) {
+      visit(true, device);
+      expect([levelFor('auto'), isInDoubt()]).toEqual([level, true]);
+    }
+    // More than low it is never going to have
+    visit(true, { hardwareConcurrency: 4, deviceMemory: 3, vendor: 'Google Inc.' });
+    expect([levelFor('auto'), isInDoubt()]).toEqual(['low', false]);
+  });
+
+  it('believes a computer what it says, and asks nothing', () => {
+    for (const [cores, level] of [[10, 'high'], [8, 'high'], [6, 'medium'], [4, 'medium']] as const) {
+      visit(false, { hardwareConcurrency: cores });
+      expect([levelFor('auto'), isInDoubt()]).toEqual([level, false]);
+    }
+  });
+
+  it('goes by what was learnt about the chip, and only with \'auto\'', () => {
+    visit(true, pixel7);
+    learn('medium', 12);
+    expect([levelFor('auto'), isInDoubt()]).toEqual(['medium', false]);
+    learn('low');
+    expect([levelFor('auto'), isInDoubt()]).toEqual(['low', false]);
+    for (const level of ['low', 'medium', 'high'] as const) expect(levelFor(level)).toBe(level);
+    visit(false, { hardwareConcurrency: 10 });
+    learn('medium');
+    expect(levelFor('auto')).toBe('medium');
+  });
+});
 
 describe('pixelRatios', () => {
   const phone = (level: 'low' | 'medium' | 'high', pixels: Saving['pixels'] = 0) => pixelRatios(level, saves({ pixels }), 412, 727, 2.625);

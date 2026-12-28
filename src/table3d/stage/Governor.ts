@@ -154,6 +154,18 @@ export class Governor {
     if (sec > LONG.cool) this.quiet = Math.max(this.quiet, this.pause);
   }
 
+  /**
+   * Whether the device can do with what it was given: not if it needs the fewest pixels
+   * there are, or so few pictures that everybody sees single ones. Null as long as
+   * that cannot be said, because it is just being found out, or perhaps only the start was slow.
+   */
+  get keepsUp(): boolean | null {
+    if (this.age < PAUSE.start || this.trial || this.before || this.tries > 0) return null;
+    const { pixels, most } = this.saving, { pacer } = this;
+    // A screen that shows only 30 to save power is no slow chip
+    return pixels < 2 && pacer.rateFor(most) >= Math.min(SMOOTH, pacer.rateFor(NOTHING.most));
+  }
+
   /** Seconds since the last picture. */
   sample(dt: number, moment: Moment = 'still'): void {
     const festive = moment === 'festive';
