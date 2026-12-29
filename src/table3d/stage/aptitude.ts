@@ -74,10 +74,11 @@ const MAY_TAKE = 12;
 /**
  * What is drawn to find out has medium's pixels, samples and glow, but no opponent,
  * and a table made for low has a simpler light, too. So many times longer takes the
- * whole picture of medium. On an Apple M4 it was 1.7 times with Furbo and 1.45 with
- * Claude on a table made for low, 1.65 and 1.4 on one made for medium.
+ * whole picture of medium with Furbo, who is as much work as any. Tried on an Apple M4
+ * that had to draw every picture five times over, and so was about as slow as a phone
+ * that can just do it; on one that is slower still the answer is up to 15 % too low.
  */
-const WHOLE = { low: 1.6, medium: 1.5 };
+const WHOLE = { low: 1.8, medium: 1.7 };
 
 let asked = false;
 

@@ -101,7 +101,7 @@ gets more pixels for one of the page's than a large one, and the canvas always
 has the screen's own pixels: if the scene is drawn with fewer, the last pass
 enlarges it and keeps the edges crisp (`stage/enlarge.ts`). On an upright
 phone of 412 x 727 with 2.6 screen pixels to one of the page's, the tiers draw
-1.75, 2.25 and all of them.
+1.75, 2 and all of them.
 
 **What `auto` begins with.** What the browser tells (cores, memory, touch) does not
 say how quick the graphics chip is: of two phones with eight cores one takes five times
@@ -116,12 +116,14 @@ or may not be able to do `medium`, the chip itself is asked (`stage/aptitude.ts`
   a chip that has a rest in between runs at a low speed). Without the opponent and with
   the light of the level it was made for that is less work than a whole picture at
   `medium`; how much less was measured on an M4 only (`WHOLE`).
-- Up to 24 ms for such a picture the device gets `medium`, otherwise `low`, whatever that
+- Up to 12 ms for such a picture the device gets `medium`, otherwise `low`, whatever that
   first table was made for. If it was the wrong one the table is made anew before anybody
   has seen it, for its light, its backdrop and its cards are those of a level as much as
   the opponent, and that one is stopped halfway. Up to there
-  `medium` draws more pixels than `low` and as many pictures a second on a made-up phone
-  that gets hot in a long match, too (`MAY_TAKE`).
+  a made-up phone draws as many pictures a second at `medium` as at `low`, and still does,
+  no less sharp than `low`, once heat has made its chip 1.3 times slower (`MAY_TAKE`). A
+  phone with 60 or 90 pictures a second could take 15 or 16 ms, but how quick the screen
+  is nobody knows yet when the chip is asked.
 - A phone that stays at `low` waits about as long as before. A quick one that is not
   Apple's makes place, table and cards twice at the first visit. That takes about a third
   longer: 0.4 s on an M4, 0.6 to 1 s if the page is four times as slow. It is felt only if
@@ -130,7 +132,7 @@ or may not be able to do `medium`, the chip itself is asked (`stage/aptitude.ts`
   a large screen. A laptop that is a tablet as well is asked as a tablet only, and what
   it says then does not count for the laptop.
 
-What was learnt is kept under a key of its own, `table3d-aptitude`: it is no setting, and
+What was learnt is kept under a key of its own, `table3d-aptitude-2`: it is no setting, and
 nobody sends it anywhere. It counts for the same chip and for 30 days. If the chip was too
 slow it is asked again with the next visit, but only while nobody waits for the table: a
 new iPhone that has taken over the data of an old one, too, for Safari calls the chips of
@@ -142,7 +144,8 @@ A match changes nothing of that. To make the next table for one level less if th
 was at its limit at the end of a match was tried and left out: ten slow seconds were
 enough for that, whatever the reason, for the governor gives nothing back for five
 minutes; and a laptop that showed all of its 60 pictures at `high` ended at `low`. A
-made-up phone that needs no more than 24 ms never came to that limit, however hot it got.
+made-up phone that needed no more than was allowed then never came to that limit, however
+hot it got.
 
 **How many pictures are drawn** follows what the device can do, whatever the
 setting. Two files of `stage/` decide it:
@@ -185,9 +188,10 @@ What it gives up, one after the other, until that is enough:
 From the first step on there is half of the gold dust; if only the celebrations are
 too much for the device, that is the only step. A step that does not make the
 picture a tenth faster is taken back and not tried again: something else is slow
-then. The first step need not be worth so much: at `medium` the glow is about a tenth of
-the work, at `high` all of it a fifth (`extras` in `QUALITY`), and half of that is enough
-for it to stay.
+then. Where no more than a little can be expected, half of that is enough for it to stay:
+at `medium` the glow is about a tenth of the work (`extras` in `QUALITY`), and from 2
+pixels to 1.8 on a phone is a small step as well. Without that rule such a phone drew 30
+pictures a second in full instead of 45 with the next step.
 
 **A level chosen by hand** (low, medium, high) keeps what it shows: glow, shadows,
 hair, geometry. Pixels, rate and dust follow the device all the same. It had been
@@ -321,22 +325,23 @@ sees it on a second look.
 | | `low` | `medium` | `high` |
 |---|---|---|---|
 | pixels for one of the page's, in a large window | 1.25 | 1.75 | 2 |
-| on a phone, at most | 1.75 | 2.25 | 3 |
+| on a phone, at most | 1.75 | 2 | 3 |
 | samples of a pixel | 2 | 2 | 4 |
 | bytes for the light of a pixel | 4 | 4 | 8 |
-| glow | none | plain | fine |
+| glow | none | yes | yes |
 | shadow map | 1024 | 1024 | 4096 |
 | light (`Light`) | least | less | full |
 | triangles left out of figures, cards, Esperto's tubes | more | some | none |
 | weave and fibre on what is sculpted | no | yes | yes |
 | gold dust, and how finely things are meshed (`detail`) | 0.5 | 0.6 | 1 |
 | layers of Furbo's fur | 4 | 10 | 14 |
-| a picture with Furbo at 411 x 725 on an M4 | 1.4 ms | 2.5 ms | 8.4 ms |
+| a picture with Furbo at 411 x 725 on an M4 | 1.35 ms | 2.25 ms | 7.5 ms |
 
 - **Triangles.** Figures are meshed with cells of one size, as small as the
   finest detail wants them. `sculpt/simplify.ts` then moves points onto their
   neighbours as long as form, colours and shading stay within half a pixel
-  (`trim`: 0.006 at `low`, 0.0047 at `medium`, where the pixels are smaller), and makes
+  (`trim`: 0.006 at `low`, 0.0047 at `medium`, where the pixels are smaller, and 0.0028
+  there for the plates on the androids' hands, whose dark seams show every step), and makes
   a second, coarser form that only casts the shadow (`FigureMesh.shade`; layer
   `SHADOW_ONLY` in `space.ts`, which the lamp sees and the camera does not). It takes a
   tenth to a fifth of the sculpting time, in the workers: with Furbo a first table at
@@ -356,11 +361,16 @@ sees it on a second look.
   (`venues/casters.ts`, at every level), nor are colours written with them. That is
   decided once for a window, by `Stage.viewAtRest()` and not by where the camera is
   just then: at the end of a round it moves in, and under a summary aside.
-- **Glow.** The first of its five layers costs the most, for it has to read a good
-  part of the picture (`stage/Glow.ts`). The plain one has half as many rows and reads an
-  eighth as often, which saves a sixth of a picture at `medium`. Tiny moving glints, in an
-  eye or on Esperto's scales, light up in it somewhat more often, up to a third, so
-  `high` has the fine one.
+- **Glow.** One for all levels. The first of its five layers costs the most, for it has to
+  read a good part of the picture (`stage/Glow.ts`). It has 180 rows, like the second, and
+  reads the picture 25 times for each of its pixels. What counts is that these readings lie
+  side by side, each on the corner of four pixels: with gaps between them a string light
+  goes on and off when the camera moves. So it flickers no more than one with 360 rows and
+  49 readings did, and a picture at `high` takes 14 % less time than with that one.
+- **The cards' own shadow.** Cards of few triangles have a second, simpler form that casts
+  their shadow with a depth material of its own. three.js turns the side of such a
+  material round with every picture unless `shadowSide` is set, and the shadow flickers
+  (`cards/cardMeshes.test.ts`).
 - **Samples and bytes.** The scene's light is kept in four bytes for a pixel
   instead of eight, and the chip is told that nobody will read the samples and the
   depth of a finished picture (`stage/samples.ts`, at every level). three.js says so

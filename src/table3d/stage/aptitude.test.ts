@@ -61,7 +61,7 @@ async function ask(page: Aptitude, made: 'low' | 'medium', chip: ReturnType<type
 
 describe('a chip that is asked', () => {
   // Without the opponent, and on a table made for low, a picture is less work than what is asked for
-  const onLow = (ms: number) => ms / 1.6, onMedium = (ms: number) => ms / 1.5;
+  const onLow = (ms: number) => ms / 1.8, onMedium = (ms: number) => ms / 1.7;
 
   it('gets medium if it is quick, and low if it is like the Mali-G710 that needs 17 ms for a picture at medium', async () => {
     expect(await ask(await load(), 'low', madeUpChip(onLow(17)))).toMatchObject({ level: 'low', ms: expect.closeTo(17, 0) });
@@ -80,12 +80,12 @@ describe('a chip that is asked', () => {
   it('has an answer however slow it is', async () => {
     for (let ms = 20; ms <= 500; ms += 4) {
       kept.clear();
-      expect(await ask(await load(), 'medium', madeUpChip(ms)), `${ms} ms`).toMatchObject({ level: 'low', ms: expect.closeTo(ms * 1.5, -1) });
+      expect(await ask(await load(), 'medium', madeUpChip(ms)), `${ms} ms`).toMatchObject({ level: 'low', ms: expect.closeTo(ms * 1.7, -1) });
     }
   });
 
   it('is heard out quickly, and never has much before it', async () => {
-    for (const [ms, most] of [[2, 100], [7, 100], [26, 350], [60, 500], [200, 1450]]) {
+    for (const [ms, most] of [[2, 100], [6, 100], [26, 350], [60, 500], [200, 1450]]) {
       const chip = madeUpChip(ms);
       expect((await ask(await load(), 'low', chip)).took).toBeLessThan(most);
       expect(chip.longest).toBeLessThanOrEqual(Math.max(35, 2 * ms));
@@ -94,7 +94,7 @@ describe('a chip that is asked', () => {
 
   it('is not misjudged because it runs at a low speed at first', async () => {
     // Eight times as slow after a rest, and quicker with every picture
-    const wakes = madeUpChip((n) => 7 * Math.max(1, 8 - n));
+    const wakes = madeUpChip((n) => 6 * Math.max(1, 8 - n));
     expect((await ask(await load(), 'low', wakes)).level).toBe('medium');
   });
 
@@ -131,7 +131,7 @@ describe('a chip that is asked', () => {
   it('is asked once if it is quick, and again with every visit if it was not', async () => {
     let page = await load();
     expect(page.isOpen()).toBe(true);
-    await ask(page, 'low', madeUpChip(7));
+    await ask(page, 'low', madeUpChip(6));
     expect(page.isOpen()).toBe(false);
     expect((await load()).isOpen()).toBe(false);
 
