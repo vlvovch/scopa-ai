@@ -27,6 +27,8 @@ export interface GatherPlan {
   held?: boolean;
   /** Cards that stay on the table; the packet is lifted over them. */
   others: readonly Point[];
+  /** The cards of earlier scopas, across the pile: the packet passes over them too, and over the pile. */
+  across?: readonly Pose[];
   /** Until the hand lies on the first card. */
   reach: number;
   /** From then on until the packet lies on the pile, at most. */
@@ -35,7 +37,7 @@ export interface GatherPlan {
   relish: number;
   /** Any number: no two are quite the same. */
   seed: number;
-  /** A scopa: the first card is held up here before it is laid across the pile. */
+  /** A scopa: the first card is held up here before it is tucked in under the others, across the pile. */
   show?: Pose | null;
 }
 
@@ -51,11 +53,13 @@ export interface GatherHand {
   side: number;
   /** 1 = the thumb is under the edge. */
   clasp: number;
+  /** 1 = it lies on the outer end of a scopa's card, and pushes that in under the others. */
+  pushes: number;
   /** False once it has let go. */
   holds: boolean;
 }
 
-export const gatherHand = (): GatherHand => ({ card: new Pose(), press: 1, touch: 0, side: 0, clasp: 0, holds: false });
+export const gatherHand = (): GatherHand => ({ card: new Pose(), press: 1, touch: 0, side: 0, clasp: 0, pushes: 0, holds: false });
 
 /** The opponent draws nothing further back: the hand with the cards rests there. (For the middle of a card of scale 1.) */
 const EDGE: Record<Seat, number> = { cpu: -1.95, human: 3.3 };
@@ -73,10 +77,23 @@ const DRAG = 0.07;
 const AIR = 0.008;
 /** Height at which the packet passes over cards that stay. */
 const HOVER = 0.2;
-/** Seconds it takes to hold up the card of a scopa: up, there, and down across the pile. */
+/** From so far away it rises over the pile and what sticks out of it. */
+const CLIMB = 1.2;
+/** Beside a card that is no further away, nothing rises steeply enough. */
+const NEXT_TO = 0.05;
+/** Seconds it takes to hold up the card of a scopa: up, there, and down beside the pile. */
 const RISE = 0.32;
-const LINGER = 0.26;
-const LAY = 0.34;
+const LINGER = 0.2;
+const LAY = 0.26;
+/** And to push it in under the others: to set off, and for each unit of the way. */
+const TUCK = { least: 0.18, each: 0.07 } as const;
+/** Pushed, a card lies under the fingertips at its outer end; they keep so far away from the pile, for scale 1. */
+const TIPS = 0.84;
+const FINGERS = 0.16;
+/** So far from the pile a card is laid down beside it: past its crooked edges, for scale 1. */
+const BESIDE = 0.13;
+/** So far it moves away from the others, the way its face looks, before it turns back. */
+const SLIPS = 1.1;
 
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
@@ -119,6 +136,18 @@ interface Rider {
   x: number;
   y: number;
   turn: number;
+  /** How far it is at first from what lies at the pile. */
+  from: number[];
+}
+
+/** Something that lies at the pile already. */
+interface Lying {
+  x: number;
+  z: number;
+  halfX: number;
+  halfZ: number;
+  /** Height at which the middle of a card lies on it. */
+  y: number;
 }
 
 export class Gather {
@@ -129,8 +158,9 @@ export class Gather {
   readonly start: number;
   readonly leaves: number;
   readonly lands: number;
-  /** A scopa's card is taken up, and lies across the pile. */
+  /** A scopa's card is taken up / lies beside the pile / has been pushed in under the others. */
   readonly shows: number;
+  readonly down: number;
   readonly laid: number;
   /** The hand lets go, of a scopa's card if there is one. */
   lets: number;
@@ -152,6 +182,14 @@ export class Gather {
   private readonly above: number = 0;
   /** Height of the lowest place on the pile. */
   private readonly pileY: number;
+  private readonly lying: readonly Lying[];
+  /** Where a scopa's card is laid down before it is pushed in. */
+  private readonly beside: Point;
+  /** How far the packet, or a card, reaches to either side of its middle: reachOut(). */
+  private halfX = 0;
+  private halfZ = 0;
+  /** Whether the packet was lifted over what lies at the pile when it was last asked for. */
+  private raised = false;
   /** The first card is not part of the packet that goes to the pile. */
   private readonly apart: boolean;
 
@@ -180,8 +218,11 @@ export class Gather {
     const tips = mix(this.turns, this.lands, LETS);
     // The others are tipped onto the pile, the upper card stays in the hand
     this.shows = tips;
-    this.laid = this.apart ? this.shows + RISE + LINGER + LAY : this.lands;
-    this.lets = this.apart ? this.laid - 0.42 * LAY : tips;
+    const last = rest[this.order[0]];
+    this.beside = this.besidePile(last, pile);
+    this.down = this.apart ? this.shows + RISE + LINGER + LAY : this.lands;
+    this.laid = this.apart ? this.down + TUCK.least + TUCK.each * Math.hypot(last.position.x - this.beside.x, last.position.z - this.beside.z) : this.lands;
+    this.lets = this.apart ? this.laid : tips;
     this.lift = mix(0.8, 1, relish) * between(random, 0.9, 1.1);
 
     // Every card costs a moment, and a little speed
@@ -193,7 +234,7 @@ export class Gather {
     }));
     this.going = new Progress([...beats, { at: this.leaves, value: exit, flow: 0.9 }, { at: this.lands, value: length, flow: 0.35 }]);
 
-    this.riders = cards.map(() => ({ rank: 0, touched: 0, caught: 0, x: 0, y: 0, turn: 0 }));
+    this.riders = cards.map(() => ({ rank: 0, touched: 0, caught: 0, x: 0, y: 0, turn: 0, from: [] }));
     this.order.forEach((card, rank) => {
       const rider = this.riders[card];
       rider.rank = rank;
@@ -212,8 +253,45 @@ export class Gather {
     this.turnsOver = seat === 'cpu' ? -1 : 1;
     this.yaw = { from: yawOf(cards[this.order[0]]), to: yawOf(goal) };
     this.pileScale = goal.scale;
-    this.above = cards[this.order[0]].position.y - this.packet(this.start, other, true).position.y;
     this.pileY = Math.min(...rest.filter((_, i) => !(this.apart && i === plan.first)).map((pose) => pose.position.y));
+    this.lying = this.liesThere(goal);
+    cards.forEach((card, i) => {
+      this.reachOut(0, card);
+      this.riders[i].from = this.lying.map((lying) => this.awayFrom(lying, card.position));
+    });
+    this.above = cards[this.order[0]].position.y - this.packet(this.start, other, true).position.y;
+    // Where the outer end goes under the others, too, the card slides the last bit by itself
+    while (this.apart && this.lets > this.down && this.fingersUnder(this.lets, pile)) this.lets -= 0.01;
+  }
+
+  /**
+   * Where the card of a scopa has room beside the pile, to be pushed in from
+   * there. If it will stick out over the end of the pile, it comes from there;
+   * else from the side its owner's hand is on, for which the opponent's passes
+   * under the whole pile: on the other side there is no room on the table.
+   */
+  private besidePile({ position: { x, z }, scale }: Pose, pile: Point): Point {
+    const room = ((CARD_W + CARD_H) / 2 + BESIDE) * scale;
+    const beyond = z - pile.z;
+    if (Math.abs(beyond) > (CARD_H / 4) * scale) return { x, z: pile.z + Math.sign(beyond) * room };
+    return { x: pile.x + (this.seat === 'cpu' ? -room : room), z };
+  }
+
+  /** Whether the fingertips that push the card of a scopa would get under the others. */
+  private fingersUnder(time: number, pile: Point): boolean {
+    const { position, quaternion, scale } = this.shown(time, other);
+    v.set(0, TIPS * scale, 0).applyQuaternion(quaternion).add(position);
+    return Math.abs(v.x - pile.x) < (CARD_W / 2 + FINGERS) * scale && Math.abs(v.z - pile.z) < (CARD_H / 2 + FINGERS) * scale;
+  }
+
+  /** The pile, and the scopas that stick out of it: crosswise, so their length is their width. */
+  private liesThere({ position: { x, z }, scale }: Pose): Lying[] {
+    const { plan: { across = [] }, pileY } = this;
+    const [halfW, halfH] = [(CARD_W / 2) * scale, (CARD_H / 2) * scale];
+    return [
+      { x, z, halfX: halfW, halfZ: halfH, y: pileY },
+      ...across.map(({ position }) => ({ x: position.x, z: position.z, halfX: halfH, halfZ: halfW, y: Math.min(pileY, position.y + CARD_T * scale) })),
+    ];
   }
 
   /** When the packet comes over a card that lies on its way. */
@@ -289,9 +367,53 @@ export class Gather {
       y = Math.max(y, mix(low, top, smooth((u - 0.45) / 0.4)) + overhang(out.quaternion, out.scale), AIR + this.hangs(time, out));
     }
     out.position.set(spot.x, y, spot.z);
+    this.reachOut(this.looseness(time), out);
+    // The card of a scopa stays in the hand; those over it lie down where it was
+    const passes = this.passes(out, low, this.hangs(time, out) - (this.apart ? CARD_T * smooth(u) : 0), this.riders[this.order[0]], time);
+    this.raised = passes > low + 0.03;
+    out.position.y = Math.max(y, passes);
     out.bend = 0.05 * Math.sin(Math.PI * u) * (over < 0.5 ? 1 : -1);
     out.held = 0;
     return out;
+  }
+
+  /** `loose`: how much its cards stick out to the sides, 0 for the card itself. */
+  private reachOut(loose: number, { quaternion, scale }: Pose): void {
+    v.set(1, 0, 0).applyQuaternion(quaternion);
+    const { x: ax, z: az } = v;
+    v.set(0, 1, 0).applyQuaternion(quaternion);
+    let [across, along] = [CARD_W / 2, CARD_H / 2];
+    for (const { x, y } of this.riders) {
+      across = Math.max(across, CARD_W / 2 + loose * Math.abs(x));
+      along = Math.max(along, CARD_H / 2 + loose * Math.abs(y));
+    }
+    this.halfX = scale * (Math.abs(ax) * across + Math.abs(v.x) * along);
+    this.halfZ = scale * (Math.abs(az) * across + Math.abs(v.z) * along);
+  }
+
+  private awayFrom({ x, z, halfX, halfZ }: Lying, at: Point): number {
+    return Math.max(Math.abs(at.x - x) - halfX - this.halfX, Math.abs(at.z - z) - halfZ - this.halfZ);
+  }
+
+  /**
+   * How high a card has to be for it, and what is `hangs` below its middle, to
+   * pass over the pile and its scopas; `low` without them. The nearer it was
+   * when it was caught, the steeper it rises. reachOut() comes first.
+   */
+  private passes({ position }: Pose, low: number, hangs: number, { from, caught }: Rider, time: number): number {
+    const since = time - caught;
+    let height = low;
+    this.lying.forEach((lying, i) => {
+      const climbs = smooth(1 - this.awayFrom(lying, position) / clamp(from[i], NEXT_TO, CLIMB)) * (from[i] < NEXT_TO ? smooth(since / 0.15) : 1);
+      height = Math.max(height, mix(low, lying.y + hangs, climbs));
+    });
+    return height;
+  }
+
+  /** The same for one card by itself. */
+  private keepAbove(out: Pose, rider: Rider, time: number): void {
+    this.reachOut(0, out);
+    out.position.y = this.passes(out, out.position.y, overhang(out.quaternion, out.scale), rider, time);
   }
 
   /** How far the lowest corner of the whole packet is below the centre of its upper card. */
@@ -318,16 +440,18 @@ export class Gather {
 
   /** The card of a scopa on its way through the light. */
   private shown(time: number, out: Pose): Pose {
-    const { plan: { rest, show }, shows, laid } = this;
+    const { plan: { rest, show }, shows, down, laid, beside } = this;
     const up = clamp01((time - shows) / RISE);
-    const falls = laid - LAY;
+    const falls = down - LAY;
     if (time < falls) {
-      // Turned over with the others, it swings on a little and then back up
+      // Turned over with the others, which lie on its back by now: out from under them first, then up and back
       this.packet(shows + DRAG * (1 - Math.exp(-(time - shows) / DRAG)), out);
-      const k = carry(Math.pow(up, 0.8));
-      out.position.lerp(show!.position, k);
-      out.position.y += 0.45 * Math.sin(Math.PI * Math.pow(up, 0.7));
-      out.quaternion.slerp(show!.quaternion, smooth(up * 1.15));
+      v.set(0, 0, SLIPS * Math.sin(Math.PI * Math.pow(up, 0.6))).applyQuaternion(out.quaternion);
+      v.y /= 2;
+      const k = carry(Math.pow(up, 0.65));
+      out.position.lerp(show!.position, k).add(v);
+      out.quaternion.slerp(show!.quaternion, smooth((up - 0.2) / 0.8));
+      this.keepAbove(out, this.riders[this.order[0]], time);
       // Held out a little further: look
       const offer = smooth((time - shows - RISE) / LINGER);
       out.position.y += 0.07 * offer;
@@ -342,16 +466,20 @@ export class Gather {
     out.copy(show!);
     out.position.y += 0.07;
     out.position.z += 0.05;
-    // Low over the table, clear of the hand with the fan, and down with a slap
+    // Clear of the hand with the fan, and down with a slap beside the pile, as high as it will lie in it
     const across = smooth(Math.pow(u, 0.85));
-    out.position.x = mix(out.position.x, goal.position.x, across);
-    out.position.z = mix(out.position.z, goal.position.z, across);
+    out.position.x = mix(out.position.x, beside.x, across);
+    out.position.z = mix(out.position.z, beside.z, across);
     out.position.y = mix(out.position.y, goal.position.y, Math.pow(u, 1.15));
     out.quaternion.slerp(goal.quaternion, smooth(u * 1.35));
     out.scale = mix(out.scale, goal.scale, across);
     out.position.y = Math.max(out.position.y, goal.position.y - 0.004 + overhang(out.quaternion, out.scale) * (1 - u * u * u));
     out.held = show!.held * (1 - across);
     out.bend = show!.bend * (1 - across);
+    // Then flat along the table, under the cards it has taken and over all that was there before
+    const pushed = smooth((time - down) / (laid - down));
+    out.position.x += (goal.position.x - beside.x) * pushed;
+    out.position.z += (goal.position.z - beside.z) * pushed;
     return out;
   }
 
@@ -360,9 +488,12 @@ export class Gather {
     return this.riders[card].caught;
   }
 
-  /** Whether the cards are being drawn over the cloth, and not over others that stay. */
+  /** Whether the cards are being drawn over the cloth, and not over others that stay; or the card of a scopa is pushed in. */
   rubs(time: number): boolean {
-    return time >= this.start && time < this.leaves && this.hovers(this.going.value(time)) < 0.03;
+    if (this.apart && time >= this.down && time < this.laid) return true;
+    if (time < this.start || time >= this.leaves || this.hovers(this.going.value(time)) >= 0.03) return false;
+    this.packet(time, other);
+    return !this.raised;
   }
 
   /** Until when a card is on its way. */
@@ -392,6 +523,8 @@ export class Gather {
       out.position.lerpVectors(from.position, v.copy(out.position), grabbed);
       out.quaternion.copy(q.copy(from.quaternion).slerp(out.quaternion, grabbed));
       out.scale = mix(from.scale, out.scale, grabbed);
+      // One that has lain beside the pile does not go through it either
+      this.keepAbove(out, rider, time);
     }
     // Each finds its own place on the pile
     const home = smooth((time - lands + 0.12) / 0.12);
@@ -404,21 +537,25 @@ export class Gather {
 
   /** Where the opponent's hand is at this moment. */
   hand(time: number, out: GatherHand): GatherHand {
-    const { plan: { held }, start, turns, shows, lets } = this;
+    const { plan: { held }, start, turns, shows, down, lets } = this;
     const showing = this.apart && time >= shows;
     out.holds = time < lets;
-    // Having let go it swings on for a moment
-    const at = out.holds ? time : lets + DRAG * (1 - Math.exp(-(time - lets) / DRAG));
+    // Having let go it swings on for a moment; having pushed a card in, it stops
+    const at = out.holds ? time : showing ? lets : lets + DRAG * (1 - Math.exp(-(time - lets) / DRAG));
     if (showing) this.shown(at, out.card);
     else this.packet(at, out.card);
-    out.press = showing ? 1 - smooth((time - shows - 0.08) / 0.18) : held ? smooth(time / Math.max(0.01, start)) : 1;
+    // It drops the card of a scopa the last bit, and comes down on its outer end to push it
+    out.pushes = showing ? smooth((time - down + 0.12) / 0.16) : 0;
+    out.press = showing ? 1 - smooth((time - shows - 0.08) / 0.18) + out.pushes : held ? smooth(time / Math.max(0.01, start)) : 1;
     out.clasp = showing ? 0 : smooth((at - turns + 0.12) / 0.12);
     const { position } = out.card;
     // Far away only the fingertips get there
-    out.touch = clamp(0.3 + 0.28 * (Math.hypot(position.x + 0.6, position.z - OPPONENT_SEAT.z) - 3.4), 0.36, 0.84) * out.card.scale;
+    out.touch = (showing ? TIPS : clamp(0.3 + 0.28 * (Math.hypot(position.x + 0.6, position.z - OPPONENT_SEAT.z) - 3.4), 0.36, 0.84)) * out.card.scale;
     this.way.point(Math.min(this.going.value(at), this.way.exit), spot);
     this.packet(at, other, true);
     out.side = (this.armAt(spot) - yawOf(other)) * (showing ? 1 - smooth((time - shows) / 0.2) : 1);
+    // Halfway between the arm and the card
+    if (out.pushes > 0) out.side += 0.5 * out.pushes * (this.armAt(position) - yawOf(out.card));
     return out;
   }
 }

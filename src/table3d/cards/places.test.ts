@@ -86,6 +86,14 @@ describe('placementOf', () => {
     expect(placeOf(s, 'cups-9')).toEqual({ zone: 'scopa', seat: 'human', index: 3, nth: 0 });
   });
 
+  it('lays it under what it has taken, on all that was won before', () => {
+    const won = cards('swords-4 cups-4 coins-10 cups-2 clubs-5 swords-3 cups-1 clubs-1');
+    const s = snapshot({ table: [], piles: { human: { cards: [], scopaCards: [] }, cpu: { cards: won, scopaCards: [won[2]] } } });
+    const order = won.map(({ id }) => ({ id, place: placeOf(s, id) as { index: number } })).sort((a, b) => a.place.index - b.place.index);
+    expect(order.map(({ id }) => id).join(' ')).toBe('swords-4 cups-4 coins-10 cups-2 clubs-5 swords-3 cups-1 clubs-1');
+    expect(order.map(({ place }) => place.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
   it('does not count the trump among the anonymous cards of the deck', () => {
     const placement = placementOf(snapshot({ game: 'briscola', table: [], trump: card('cups-7'), deckCount: 34 }));
     expect(placement.deckCount).toBe(33);

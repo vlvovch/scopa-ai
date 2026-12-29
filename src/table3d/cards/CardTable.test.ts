@@ -230,8 +230,46 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
     table.update(captured('cpu', true));
     run(2.6);
     expect(onPile('cpu')).toHaveLength(3);
-    const mark = [...drawn.values()].filter(({ at, up }) => up > 0.99 && Math.abs(at.x - pile.cpu.x) > 0.3 && Math.abs(at.x - pile.cpu.x) < 1);
+    const { x, z } = scopaPose(layoutFor(ASPECT, 'scopa'), 'cpu', 3, 0, PLAYED.id);
+    const mark = [...drawn.values()].filter(({ at, up }) => up > 0.99 && Math.hypot(at.x - x, at.z - z) < 0.01);
     expect(mark).toHaveLength(1);
+    // It lies under what it has taken
+    expect(onPile('cpu').filter(({ at }) => at.y > mark[0].at.y)).toHaveLength(LYING.length);
+  });
+
+  it('has the card of a scopa glow while it is held up, and no longer once it lies in the pile', () => {
+    table.update(moving('cpu'));
+    run(0.6);
+    table.update(captured('cpu', true));
+    const { gather } = collect.mock.lastCall![0];
+    const glow = () => Math.max(...[...drawn.values()].map((card) => card.glow));
+    run(gather.down);
+    expect(glow()).toBeGreaterThan(0.5);
+    run(gather.laid - gather.down + 0.05);
+    expect(glow()).toBeLessThan(0.4);
+  });
+
+  it('keeps the scopas of the opponent clear of the cards on the table, however many there are', () => {
+    // None of them is among many()
+    const cards = ['coins-9', 'coins-4', 'coins-5'].map(card);
+    const won = { ...start.piles, cpu: { cards, scopaCards: [cards[0]] } };
+    table.update({ ...start, table: [], hands: { human: [], cpu: [] }, piles: won });
+    run(2);
+    const across = () => table.getStacks().find((stack) => stack.across)!;
+    const { x } = across().top;
+    for (const count of [4, 6, 8, 12, 5, 0, 3]) {
+      table.update({ ...many(count), roundKey: 'r1', hands: { human: [], cpu: [] }, piles: won });
+      run(1);
+      const { top, scale } = across();
+      for (const { at, up, scale: size } of drawn.values()) {
+        if (up < 0.99 || at.y > 0.05 || Math.hypot(at.x - top.x, at.z - top.z) < 0.01) continue;
+        const gap = Math.max(Math.abs(at.x - top.x) - (CARD_H * scale + CARD_W * size) / 2, Math.abs(at.z - top.z) - (CARD_W * scale + CARD_H * size) / 2);
+        expect(gap, `${count} cards`).toBeGreaterThan(0);
+      }
+      // Once there have been more than six they come back when the table has been cleared
+      if (count !== 5 && count <= 6) expect(top.x).toBeCloseTo(x, 6);
+      if (count === 8 && height > width) expect(top.x).toBeGreaterThan(x + 0.1);
+    }
   });
 
   it('tells the coins of a sette bello where the stacks are, and how large', () => {
@@ -288,6 +326,18 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
     table.update(state);
     run(1);
     expect(playedAs(reveal(state)).manner).toBe(manner);
+  });
+
+  it('lets it lay its card down where no scopa of its pile is in the way', () => {
+    const cards = ['coins-9', 'coins-4', 'coins-5'].map(card);
+    const state = { ...many(2), piles: { ...start.piles, cpu: { cards, scopaCards: [cards[0]] } } };
+    table.update(state);
+    run(1);
+    const mark = table.getStacks().find(({ across }) => across)!;
+    // On a phone it would touch the scopa where it usually comes to lie on this one
+    const { target: { x, z }, scale = 1 } = playedAs(reveal(state, [state.table[1]]));
+    const gap = Math.max(Math.abs(x - mark.top.x) - (CARD_H * mark.scale + CARD_W * scale) / 2, Math.abs(z - mark.top.z) - (CARD_W * mark.scale + CARD_H * scale) / 2);
+    expect(gap).toBeGreaterThan(-0.01);
   });
 
   it('lets it throw its card also on one that lies too far away to be taken', () => {

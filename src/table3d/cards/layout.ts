@@ -75,6 +75,8 @@ export interface SlotGrid {
   lines: readonly number[];
   /** Its cards had to become much smaller than the stacks: as soon as there are few enough again, the table leaves it. */
   small?: boolean;
+  /** So much further out than usual the opponent's scopas lie beside it, for cards of scale 1. */
+  scopasOut?: number;
 }
 
 export interface Slot {
@@ -324,13 +326,20 @@ const STACK_RISES = 0.35;
 const TURNED_OUT = 0.03;
 /**
  * The card of a scopa lies across the pile, its head end out in the open, for
- * cards of scale 1. The opponent's sticks out towards the player: beside its
- * pile there is the far row. The player's sticks out to the right, below the
- * near row, past the label (which reaches out of a pile that the window cuts),
- * but not as far as "Your turn": for that the pile lies a little further out
- * than it would have to.
+ * cards of scale 1. The opponent's lies under the end of the pile that is
+ * nearer to the player, only just far enough in to be held by it, and sticks
+ * out to the left, as far as the far row lets it: the pile and the window hide
+ * a part of it, but one sees whose picture it is. The next one lies a little
+ * further out and nearer, so that the edges of those before it look out from
+ * under it, on the side where the window cuts nothing. The player's
+ * sticks out to the right, below the near row, past the label (which reaches
+ * out of a pile that the window cuts), but not as far as "Your turn": for that
+ * the pile lies a little further out than it would have to.
  */
-const CPU_SCOPA = { x: 0.42, z: { whole: 1.25, cut: 1.45 } } as const;
+const CPU_SCOPA = { x: -0.5, z: 1.25 } as const;
+const CPU_NEXT = { x: 0.08, z: 0.05 } as const;
+/** The rows leave free what lies up to here in front of the pile, and up to half a card further. */
+const CPU_ROOM = { whole: 1.25, cut: 1.45 } as const;
 const HUMAN_SCOPA_X = { whole: 0.42, cut: 1 } as const;
 const HUMAN_OUT = 0.3;
 /** Spacing of the columns, in card widths: at most; and at least, with up to five side by side, or more. */
@@ -421,9 +430,19 @@ function tallGrid(view: View, wanted: number, size: Size, taken: readonly Taken[
   return best;
 }
 
-function tallGrids(view: View, wanted: number, stacks: Record<Place, Taken>, cpuScopa: Offset, front: number): SlotGrid[] {
+/** How far to the side the first of the opponent's scopas lies beside these rows: as far in as four of them have room, however crookedly they are laid down. */
+function besideRows({ cols, pitch, scale, lines }: SlotGrid, pile: StackSpot): number {
+  const room = 2 * STACK_GAP;
+  const back = pile.z + (CPU_SCOPA.z - CARD_W / 2) * pile.scale - room;
+  const front = pile.z + (CPU_SCOPA.z + 3 * CPU_NEXT.z + CARD_W / 2) * pile.scale + room;
+  if (!lines.some((z) => z + (CARD_H * scale) / 2 > back && z - (CARD_H * scale) / 2 < front)) return CPU_SCOPA.x;
+  const ends = ((cols - 1) * pitch + CARD_W * scale) / 2 + room;
+  return Math.max(CPU_SCOPA.x, (ends - pile.x) / pile.scale + CARD_H / 2);
+}
+
+function tallGrids(view: View, wanted: number, stacks: Record<Place, Taken>, room: number, front: number): SlotGrid[] {
   const { z, scale } = stacks.farRight;
-  const scopas = { ...stacks.farRight, front: z + (cpuScopa.z + CARD_W / 2) * scale + STACK_GAP };
+  const scopas = { ...stacks.farRight, front: z + (room + CARD_W / 2) * scale + STACK_GAP };
   const farRow = (grid: SlotGrid) => grid.scale / halfWidthAt(view, grid.lines[0]);
   const grids: SlotGrid[] = [];
   let least = 1;
@@ -453,8 +472,7 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const around = (far: number, near: number) => {
     const stack = (place: Place) => (isFar(place) ? inCorner(view, STACK.far * scale, far, place, nearEdge) : inCorner(view, STACK.near * scale, near, place, nearEdge));
     const stacks = { farLeft: stack('farLeft'), farRight: stack('farRight'), nearLeft: stack('nearLeft'), nearRight: stack('nearRight') };
-    const cpuScopa = { x: CPU_SCOPA.x, z: mix(CPU_SCOPA.z.whole, CPU_SCOPA.z.cut, far) };
-    return { stacks, cpuScopa, grids: tallGrids(view, scale, stacks, cpuScopa, front) };
+    return { stacks, grids: tallGrids(view, scale, stacks, mix(CPU_ROOM.whole, CPU_ROOM.cut, far), front) };
   };
   // The window cuts them off only as far as that helps the cards between them; in Briscola there are none
   const best = around(1, 1).grids;
@@ -465,8 +483,11 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   };
   const far = briscola ? 0 : needed(UP_TO_EIGHT, 0, (out) => around(out, 1));
   const near = briscola ? 0 : needed(UP_TO_SIX, HUMAN_OUT, (out) => around(far, out));
-  const { stacks, cpuScopa, grids } = around(far, near);
+  const { stacks, grids } = around(far, near);
   const own = stacks.nearLeft;
+  // They stay where they are up to six cards on the table; more are rare after a scopa, and then they move out
+  const scopaX = grids.map((grid) => besideRows(grid, stacks.farRight));
+  const usual = Math.max(...scopaX.slice(0, UP_TO_SIX));
   // Briscola leaves the middle free, so the deck and its trump come closer there, between the piles; it is high, and the far one is behind it
   const deckZ = Math.min((stacks.farRight.front + stacks.nearLeft.back) / 2, stacks.nearLeft.back - scale * (CARD_H / 2) - STACK_GAP) + STACK_RISES;
   const sideX = Math.min(DECK_X, inView(view, deckZ, scale) - (CARD_W * scale) / 2);
@@ -476,14 +497,14 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   return {
     view,
     wide: false,
-    grids,
+    grids: grids.map((grid, i) => ({ ...grid, scopasOut: Math.max(0, scopaX[i] - usual) })),
     deck: briscola
       ? { human: { x: sideX, z: deckZ, yaw: -0.02, scale }, cpu: { x: -sideX, z: deckZ, yaw: 0.02, scale } }
       : { human: stacks.nearRight, cpu: stacks.farLeft },
     pile: {
       human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, (near - HUMAN_OUT) / (1 - HUMAN_OUT)), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: -0.1, z: 0 } },
       // Its scopas and the far row are close by, so the label keeps to the far end
-      cpu: { ...stacks.farRight, scopa: cpuScopa, next: { x: 0, z: -0.17 }, label: briscola ? undefined : { x: 0, z: -0.7 } },
+      cpu: { ...stacks.farRight, scopa: { x: usual, z: CPU_SCOPA.z }, next: CPU_NEXT, label: briscola ? undefined : { x: 0, z: -0.7 } },
     },
     trick: { z: middle, scale, aside: Math.max(0, trickHalf - trumpEnds) },
     hand,
@@ -540,21 +561,25 @@ const upperEdge = ({ z, scale }: { z: number; scale: number }) => z - (CARD_H / 
 /** The opponent throws a card there: laid down, it would go the rest of the way without the hand. */
 export const beyondReach = (pose: { z: number; scale: number }) => upperEdge(pose) > ARM_ENDS + 0.25;
 
-/** A card that takes others comes to rest partly on the first of them. */
-export function takingPose(target: LyingPose, seat: Seat, id: string): LyingPose {
+/**
+ * A card that takes others comes to rest partly on the first of them: a little
+ * to its right (`side` 1) and nearer to whoever plays it (`end` 1), or to the
+ * other side of it.
+ */
+export function takingPose(target: LyingPose, seat: Seat, id: string, side: 1 | -1 = 1, end: 1 | -1 = 1): LyingPose {
   const [a, , c] = jitterOf(id);
   const { scale } = target;
-  const off = 0.42 * scale;
+  const off = 0.42 * scale * end;
   let z = target.z + (seat === 'human' ? off : -off);
   // Where the arm ends sooner, the card lies further up on the other one; but not on a card behind it, then it is thrown
   const reached = Math.min(z, ARM_ENDS + (CARD_H / 2) * scale);
   if (seat === 'cpu' && target.z - reached < (CARD_H / 2) * scale) z = reached;
   return {
     ...target,
-    x: target.x + (0.2 + a * 0.05) * scale,
+    x: target.x + (0.2 * side + a * 0.05) * scale,
     y: target.y + CARD_T * 1.6 * scale,
     z,
-    yaw: -0.07 + c * 0.04,
+    yaw: -0.07 * side + c * 0.04,
   };
 }
 
@@ -615,12 +640,13 @@ export function pilePose(layout: TableLayout, seat: Seat, index: number, id: str
   };
 }
 
-/** The card of a scopa: face up across the pile, sticking out like a tally. */
-export function scopaPose(layout: TableLayout, seat: Seat, index: number, nth: number, id: string): LyingPose {
+/** The card of a scopa: face up across the pile, sticking out like a tally. `grid`: how the cards on the table lie, which it keeps clear of. */
+export function scopaPose(layout: TableLayout, seat: Seat, index: number, nth: number, id: string, grid: SlotGrid = layout.grids[0]): LyingPose {
   const { x, z, scopa, next, scale } = layout.pile[seat];
   const [a, , c] = jitterOf(id);
+  const out = seat === 'cpu' ? grid.scopasOut ?? 0 : 0;
   return {
-    x: x + (scopa.x + (nth % 4) * next.x + a * 0.05) * scale,
+    x: x + (scopa.x + out + (nth % 4) * next.x + a * 0.05) * scale,
     y: stackY(index, scale),
     z: z + (scopa.z + (nth % 4) * next.z) * scale,
     // The opponent holds it by its upper end and comes from the left

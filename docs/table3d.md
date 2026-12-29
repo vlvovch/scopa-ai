@@ -634,9 +634,22 @@ sideways. All this takes room on a phone held upright, so:
 - Briscola leaves the middle of the table free, so nothing is cut there. The
   deck and its trump lie at the side, halfway between the piles.
 - What a pile won in a scopa lies across it, face up, its head end out on the
-  cloth: the player's to the right of the pile, the opponent's in front of
-  it, where neither covers a card on the table. On a phone the player's ends
-  before "Your turn".
+  cloth, where it covers no card on the table. The player's sticks out to the
+  right of the pile, and on a phone ends before "Your turn". The opponent's
+  lies under the near end of its pile and sticks out to the left, inwards,
+  because on a phone the window cuts the pile on the right. The pile covers a
+  strip of it, about a sixth: so 55 to 60 % of its picture are seen on a phone,
+  the head among them (`CPU_SCOPA`; further in, under the middle of the pile's
+  end, it would be 45 %). Each further one lies a little nearer to the player
+  and further out (`CPU_NEXT`), over those before it, of which an edge looks out
+  on the left.
+- How far in they lie goes by the far row. Up to six cards on the table there is
+  one place for all arrangements, so that no scopa moves without need. From the
+  seventh on the far row needs the room, and they slide out in the moment in
+  which the cards on the table move up (`SlotGrid.scopasOut`, worked out by
+  `besideRows`); once the table has been cleared they come back. That is rare,
+  because a scopa clears the table. The cards on the table never give way to
+  them.
 
 | Cards on the table | 1 to 3 | 4 to 6: far, near | 7, 8: far, near | 9, 10: far, near | Piles: far, near |
 |---|---|---|---|---|---|
@@ -960,10 +973,11 @@ grid. While it draws cards along it rises over the deck and the piles
 around the player's side of them (`TURNS` in `TailSweep.ts`), or it would lie
 across itself. From one hold to the next (hat, glasses, card) it catches up in
 about 0.2 s (`Tail.pin`). `slide` needs a free way over the cloth
-(`cards/slideWay.ts`), not under the hand with the fan, and
-otherwise becomes `lay`. `slide` and `show` take longer, and so does every card
-that takes others, so the games must ask for `turnMs('move')` when that step
-begins, not before.
+(`cards/slideWay.ts`), not under the hand with the fan nor over a scopa, and a
+place to begin that is not right beside one, for the card comes down there turned
+a little (`ASKEW`); otherwise it becomes `lay`. `slide` and `show` take longer,
+and so does every card that takes others, so the games must ask for
+`turnMs('move')` when that step begins, not before.
 
 A card that takes others has a way of its own in each manner (`TAKING` in
 `playPath.ts`): out of the fan it turns its face to the player at once, held by its
@@ -998,7 +1012,9 @@ to the others. What keeps them apart:
   what it carries and for the head that comes down with it: out to its own side
   and back (`ROOM` in `Humanoid.ts`), until the head is up again.
 - Cards dealt at that moment swing out towards the player, around the head
-  (`AROUND` in `cards/motion.ts`).
+  (`AROUND` in `cards/motion.ts`). After a scopa of its own the opponent is bent
+  over its pile for longer than the game waits, and too low for that: then the
+  first card leaves the deck when the head is on its way up (`CardTable.stoops`).
 - The other hand goes to the chin, to think, only when the body is upright
   again: before, its way there leads through the fan (`moveHands`).
 
@@ -1065,9 +1081,42 @@ the more of the other cards it hides.
 
 `cards/gather.ts` lays out one movement for the cards and for the hand on them.
 The hand turns the packet well past its edge before it lets go; at a scopa it
-tips the others onto the pile, keeps the card that was played, holds it out
-over the table and lays it across the pile. At instant speed and in a hidden
-tab `CardTable.update` performs nothing: the cards are simply where they belong.
+tips the others onto the pile, keeps the card that was played and holds it out
+over the table. Then it lays it down beside the pile and pushes it in under the
+others, across the pile. So the card lies face up under those it has taken and on
+everything won before, as at a real table, and in the order in which the games
+list the cards.
+
+It is laid down flat, at the height at which it will lie in the pile (`beside`,
+`down`), and moves along at that height until it is there (`laid`): a card that
+is pushed between the layers goes through none. If it will stick out over the
+end of the pile, it comes from there: so on a phone the opponent's comes from the
+front. Else it comes from the side its owner's hand is on: the player's from the
+right, where it will stick out, and in a wide window the opponent's from the left,
+through under the whole pile until it looks out on the right. There it could come
+neither from the right, over the edge of the table and farther than the arm
+reaches, nor from the front, where the deck may lie. The fingertips lie on the
+card's outer end meanwhile (`GatherHand.pushes`), as does the end of Esperto's
+tail, and keep away from the pile (`FINGERS`): where the outer end goes under the
+others, too, the card slides the last bit by itself (`lets`). From taking the card
+up until it lies there it is about a second.
+
+On the way the cards keep clear of those that stay on the table, of the pile and
+of its scopas, but not of the deck: in a wide window what the player takes from
+the row's end next to the deck is drawn through its edge. The packet passes above
+the cards that stay (`others`), above the pile and above the scopas that stick
+out of it (`across`), which lie right where the hand draws it: `Gather.passes`
+says how high it has to be, with all its corners, and it begins to rise more than
+a card's width before. The card of a scopa has the others on its back when the hand has
+turned them over, so it first slides out from under them (`SLIPS`) and then turns
+back. A card that takes others comes to rest on a side of the first of them
+where no stack and no scopa is in the way (`CardTable.takingPose`).
+`cards/gather.test.ts` measures all this card against card, with low and high
+piles, also from one moment to the next, for a card that sinks through another one
+cuts none of its edges; `cards/throughCards.test.ts` with hands and arms.
+
+At instant speed and in a hidden tab `CardTable.update` performs nothing: the
+cards are simply where they belong.
 
 ### Sound
 

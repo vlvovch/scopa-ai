@@ -38,6 +38,35 @@ function capture(aspect: number, seat: Seat, count: number, taken: readonly numb
   };
 }
 
+const OUTLINE = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [(a * CARD_W) / 2, (b * CARD_H) / 2]);
+
+/** How far the edges of one card go through the inside of another one. */
+function edgesThrough(card: Pose, other: Pose): number {
+  const back = other.quaternion.clone().invert();
+  const corners = OUTLINE.map(([x, y]) => new Vector3(x * card.scale, y * card.scale, 0).applyQuaternion(card.quaternion).add(card.position).sub(other.position).applyQuaternion(back));
+  return Math.max(0, ...corners.map((a, i) => {
+    const b = corners[(i + 1) % 4];
+    if (a.z * b.z >= 0) return 0;
+    const at = a.clone().lerp(b, a.z / (a.z - b.z));
+    return Math.min((CARD_W / 2) * other.scale - Math.abs(at.x), (CARD_H / 2) * other.scale - Math.abs(at.y), Math.max(Math.abs(a.z), Math.abs(b.z)));
+  }));
+}
+const through = (a: Pose, b: Pose) => Math.max(edgesThrough(a, b), edgesThrough(b, a));
+
+const SPOTS = [-0.5, 0, 0.5].flatMap((a) => [-0.5, -0.25, 0, 0.25, 0.5].map((b) => new Vector3(a * CARD_W, b * CARD_H, 0)));
+/** Places all over one card, seen from another one: +z is in front of its face. */
+const spotsFrom = (card: Pose, other: Pose) => {
+  const back = other.quaternion.clone().invert();
+  return SPOTS.map((spot) => spot.clone().multiplyScalar(card.scale).applyQuaternion(card.quaternion).add(card.position).sub(other.position).applyQuaternion(back));
+};
+/** How far from its edge a card went through the other one, from one moment to the next: two that lie flat do not cut each other even then. */
+const wentThrough = (was: Vector3[], is: Vector3[], { scale }: Pose) => Math.max(0, ...was.map((a, i) => {
+  const b = is[i];
+  if (a.z * b.z >= 0) return 0;
+  const at = a.clone().lerp(b, a.z / (a.z - b.z));
+  return Math.min((CARD_W / 2) * scale - Math.abs(at.x), (CARD_H / 2) * scale - Math.abs(at.y));
+}));
+
 /** One card alone, neighbours, the ends of the table, and everything. */
 const CAPTURES: [count: number, taken: number[]][] = [
   [1, [0]], [4, [0]], [4, [3]], [5, [1, 2]], [5, [0, 4]], [8, [7]], [8, [0, 5, 7]], [8, [0, 1, 2, 3, 4, 5, 6, 7]], [10, [2, 4, 6, 9]],
@@ -197,7 +226,7 @@ describe('Gather', () => {
     });
   });
 
-  it('holds up the card of a scopa and lays it across the pile', () => {
+  it('holds up the card of a scopa before it lays it across the pile', () => {
     for (const aspect of Object.values(WINDOWS)) {
       const show = lying({ x: -1.6, y: 2.1, z: -2.1, yaw: 0, scale: 1, faceUp: true });
       show.quaternion.identity();
@@ -205,7 +234,7 @@ describe('Gather', () => {
       const across = lying(scopaPose(layoutFor(aspect, 'scopa'), 'cpu', 6, 0, 'coins-7'));
       const gather = new Gather({ ...plan, rest: [across, ...plan.rest.slice(1)] });
       expect(gather.laid).toBeGreaterThan(gather.lands);
-      expect(gather.lets).toBeLessThan(gather.laid);
+      expect(gather.lets).toBeLessThanOrEqual(gather.laid);
       let highest = 0;
       for (let t = 0; t < gather.laid; t += 0.01) highest = Math.max(highest, gather.card(0, t, pose).position.y);
       expect(highest).toBeGreaterThan(2.1);
@@ -213,6 +242,108 @@ describe('Gather', () => {
       expect(pose.position.distanceTo(across.position)).toBeLessThan(0.02);
       expect(pose.quaternion.angleTo(across.quaternion)).toBeLessThan(1e-3);
     }
+  });
+
+  /** The pile has `below` cards, the last of them scopas or not. */
+  const onto = (aspect: number, seat: Seat, count: number, taken: readonly number[], below: number, scopas: number, scopa: boolean) => {
+    const layout = layoutFor(aspect, 'scopa');
+    const grid = layout.grids.find(({ rows, cols }) => rows * cols >= count) ?? layout.grids[layout.grids.length - 1];
+    const plan = capture(aspect, seat, count, taken);
+    const across = Array.from({ length: scopas }, (_, nth) => lying(scopaPose(layout, seat, below - scopas + nth, nth, `clubs-${nth + 1}`, grid)));
+    // About where CardTable.highPose() has it
+    const show = new Pose();
+    const { eye, forward } = layout.view;
+    show.position.copy(plan.cards[0].position).lerp(new Vector3(...eye), 0.3).multiply(new Vector3(0.5, 1, 1)).add(new Vector3(0, 0.35, 0));
+    if (seat === 'cpu') show.position.set(0.4, 1.32, -1.1);
+    show.quaternion.setFromEuler(new Euler(Math.asin(forward[1]) - 0.25, 0, 0.06));
+    const rest = plan.cards.map((_, i) => (
+      scopa && i === 0 ? lying(scopaPose(layout, seat, below, scopas, 'coins-7', grid)) : lying(pilePose(layout, seat, below + i, `swords-${i}`))
+    ));
+    const top = lying(pilePose(layout, seat, below - scopas - 1, 'cups-9'));
+    return { plan: { ...plan, rest, across, show: scopa ? show : null }, there: [top, ...across] };
+  };
+  it.each([['a capture', false], ['a scopa', true]])('takes %s to the pile over the scopas that stick out of it, not through them, nor through the pile', (_, scopa) => {
+    for (const aspect of [411 / 725, 390 / 844, 768 / 1024, WINDOWS.wide]) for (const seat of SEATS) for (const [count, taken] of CAPTURES) {
+      for (const [below, scopas] of [[4, 1], [26, 4]]) {
+        const { plan, there } = onto(aspect, seat, count, taken, below, scopas, scopa);
+        const gather = new Gather(plan);
+        for (let t = gather.start; t <= Math.max(gather.lands, gather.laid); t += 1 / 60) plan.cards.forEach((_, i) => {
+          gather.card(i, t, pose);
+          const lowest = pose.position.y - overhang(pose.quaternion, pose.scale);
+          for (const card of there) if (lowest < card.position.y) expect(through(pose, card), `${seat}, ${taken.length} of ${count}, ${scopas} scopas, card ${i}`).toBeLessThan(0.03);
+        });
+      }
+    }
+  });
+
+  /** Every scopa with few and with many cards in the pile, the first to the fifth, in all windows. */
+  const everyScopa = (check: (gather: Gather, plan: GatherPlan, there: Pose[], what: string) => void) => {
+    for (const [width, height] of [[411, 725], [360, 640], [390, 844], [768, 1024], [1000, 1000], [1280, 720], [844, 390]]) {
+      for (const seat of SEATS) for (const [count, taken] of [CAPTURES[0], CAPTURES[2], CAPTURES[4], CAPTURES[7]]) for (const [below, scopas] of [[0, 0], [4, 1], [9, 2], [14, 3], [30, 4]]) {
+        const { plan, there } = onto(width / height, seat, count, taken, below, scopas, true);
+        check(new Gather(plan), plan, below > 0 ? there : [], `${width} x ${height}, ${seat}, ${taken.length} of ${count} onto ${below} with ${scopas} scopas`);
+      }
+    }
+  };
+
+  it('lays the card of a scopa under those it has taken, and takes it through none of them on its way', () => {
+    everyScopa((gather, plan, there, what) => {
+      gather.card(0, gather.laid, pose);
+      for (const card of there) expect(pose.position.y - card.position.y, what).toBeGreaterThan(0.9 * CARD_T * card.scale);
+      for (let i = 1; i < plan.cards.length; i++) expect(plan.rest[i].position.y - pose.position.y, what).toBeGreaterThan(0.9 * CARD_T * pose.scale);
+      let deepest = 0;
+      let was: Vector3[][] = [];
+      for (let t = gather.shows; t <= gather.laid; t += 1 / 120) {
+        gather.card(0, t, pose);
+        const others = [...there, ...plan.cards.slice(1).map((_, i) => gather.card(i + 1, t, new Pose()))];
+        // Out of reach of each other: nothing to measure
+        const is = others.map((card) => (card.position.distanceTo(pose.position) > 1.25 * (card.scale + pose.scale) ? [] : spotsFrom(pose, card)));
+        others.forEach((card, i) => {
+          if (is[i].length > 0) deepest = Math.max(deepest, through(pose, card), was[i]?.length ? wentThrough(was[i], is[i], card) : 0);
+        });
+        was = is;
+      }
+      expect(deepest, what).toBeLessThan(0.03);
+    });
+  });
+
+  it('pushes it in flat from beside the pile, at the height at which it will lie there', () => {
+    everyScopa((gather, plan, _, what) => {
+      const overlaps = (card: Pose, other: Pose) => {
+        // The one lies along, the other across
+        const room = ((CARD_W + CARD_H) / 2) * card.scale;
+        return Math.min(room - Math.abs(card.position.x - other.position.x), room - Math.abs(card.position.z - other.position.z));
+      };
+      gather.card(0, gather.down, pose);
+      for (let i = 1; i < plan.cards.length; i++) expect(overlaps(pose, plan.rest[i]), what).toBeLessThan(0);
+      let last = pose.position.clone();
+      for (let t = gather.down; t <= gather.laid; t += 1 / 120) {
+        gather.card(0, t, pose);
+        expect(pose.position.y, what).toBeCloseTo(plan.rest[0].position.y, 6);
+        expect(pose.quaternion.angleTo(plan.rest[0].quaternion), what).toBeLessThan(1e-3);
+        // Calmly: no faster than it is carried
+        expect(pose.position.distanceTo(last), what).toBeLessThan(0.11);
+        last = pose.position.clone();
+      }
+      // The others lie there by then
+      expect(gather.lands, what).toBeLessThanOrEqual(gather.down);
+    });
+  });
+
+  it('has the opponent\'s fingertips on its outer end, which never get under the others', () => {
+    const hand = gatherHand(), tips = new Vector3();
+    everyScopa((gather, plan, _, what) => {
+      if (plan.seat === 'human') return;
+      expect(gather.lets, what).toBeGreaterThan(gather.down);
+      for (let t = gather.down + 0.05; t < gather.laid + 0.1; t += 1 / 60) {
+        const { card, touch, press, holds } = gather.hand(t, hand);
+        expect(press, what).toBeCloseTo(1, 6);
+        if (holds) expect(card.position.distanceTo(gather.card(0, t, pose).position), what).toBeLessThan(1e-6);
+        tips.set(0, touch, 0).applyQuaternion(card.quaternion).add(card.position);
+        const { position: { x, z }, scale } = plan.rest[1];
+        expect(Math.max(Math.abs(tips.x - x) - (CARD_W / 2) * scale, Math.abs(tips.z - z) - (CARD_H / 2) * scale), what).toBeGreaterThan(0.1);
+      }
+    });
   });
 
   it('leads with a card that lies on another one', () => {

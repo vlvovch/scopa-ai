@@ -11,7 +11,6 @@
 
 import { Euler, Group, Matrix4, Object3D, Quaternion, Vector3, type BufferGeometry, type MeshPhysicalMaterial, type MeshStandardMaterial, type Mesh, type SkinnedMesh } from 'three';
 import type { Act, Mood } from '../../contract';
-import type { Pose as CardPose } from '../../cards/motion';
 import { CARD_H } from '../../space';
 import { QUALITY } from '../../stage/quality';
 import type { Character, CharacterOptions, CollectPlan, Lips, PlayCardPlan } from '../Character';
@@ -497,11 +496,11 @@ export class Snake implements Character {
     }
     this.grip = wants ? Math.min(1, this.grip + dt * 3.2 * this.haste) : 0;
     const { weight } = play.state;
-    // Hooked over a card it goes where the card goes
-    tail.mind(sweep.active ? 1 - sweep.hooked : 0, dt);
+    // With a card by itself it goes where the card goes
+    tail.mind(sweep.active ? 1 - sweep.single : 0, dt);
     if (sweep.active) {
       sweep.loop(tail.pinned);
-      if (sweep.hooked > 0) this.holdUp(sweep.card, sweep.hooked);
+      if (sweep.single > 0) this.holdUp(sweep);
       tail.pin(sweep.weight, dt, sweep);
     } else if (play.active && play.state.gone) {
       // Off the card, or carried on by the throw: the tip farther than what is behind it
@@ -553,13 +552,14 @@ export class Snake implements Character {
     }
   }
 
-  /** From around the packet to the upper edge of the card on it. */
-  private holdUp({ position, quaternion, scale }: CardPose, hooked: number): void {
+  /** From around the packet to the upper end of the card on it: over the edge, or flat on its face. */
+  private holdUp({ card: { position, quaternion, scale }, touch, single, hooked }: TailSweep): void {
     const { pinned } = this.tail;
     const way = v2.set(1, 0, 0).applyQuaternion(quaternion).x;
     for (let i = 0; i < ARC_POINTS; i++) {
-      const [x, y, z] = ON_CARD[i];
-      pinned[i].lerp(v1.set(x * way, y + beyond(scale), z).applyQuaternion(quaternion).add(position).sub(this.object.position), hooked);
+      const a = FLAT_ON_CARD[i], b = ON_CARD[i];
+      v1.set(b[0] * way * hooked, mix(touch + a[1] - FLAT_ON_CARD[0][1], b[1] + beyond(scale), hooked), mix(a[2], b[2], hooked));
+      pinned[i].lerp(v1.applyQuaternion(quaternion).add(position).sub(this.object.position), single);
     }
   }
 

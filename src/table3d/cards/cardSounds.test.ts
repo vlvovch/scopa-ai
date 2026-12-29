@@ -12,7 +12,7 @@ import type { SoundName } from '../sound/kit';
 import { moveMs, TURN_MS_3D } from '../timing';
 import { CardTable } from './CardTable';
 import type { PointerRay } from './input';
-import { layoutFor } from './layout';
+import { layoutFor, scopaPose } from './layout';
 import type { Pose } from './motion';
 
 const drawn = vi.hoisted(() => new Map<number, { at: Vector3; up: number }>());
@@ -373,13 +373,29 @@ describe('the cards', () => {
       expect(heavy.loud).toBeGreaterThan(1.2 * light.loud);
     });
 
-    it('leave the card of a scopa to be laid across the pile at the end', () => {
-      take(TABLE, true);
+    it('leave the card of a scopa for the end: it is slapped down beside the pile, and one hears it being pushed in', () => {
+      make({ ...midGame, canAct: false, play: { seat: 'human', card: HUMAN[0], captured: TABLE, phase: 'moving' } }, TURN_MS_3D.playerMove / 1000);
+      table.update(capture(TABLE, true));
+      const { x, z } = scopaPose(layoutFor(WIDTH / HEIGHT, 'scopa'), 'human', 0, 0, HUMAN[0].id);
+      /** How far it still is from its place, while it lies flat on the cloth. */
+      const beside: Array<{ at: number; far: number }> = [];
+      for (let left = 3; left > 0; left -= FRAME) {
+        run(FRAME);
+        const flat = [...drawn.values()].find(({ up, at }) => up > 0.9999 && at.y < 0.05);
+        if (flat && only('packet').length > 0) beside.push({ at: time, far: Math.hypot(flat.at.x - x, flat.at.z - z) });
+      }
       expect(only('packet')).toHaveLength(1);
       const [slap, ...others] = only('smack');
       expect(others).toHaveLength(0);
       expect(slap).toBe(heard[heard.length - 1]);
       expect(slap.at).toBeGreaterThan(only('packet')[0].at + 0.3);
+      expect(beside[0].far).toBeGreaterThan(0.5);
+      expect(Math.abs(slap.at - beside[0].at)).toBeLessThan(2.1 * FRAME);
+      const there = beside.find(({ far }) => far < 0.01)!.at;
+      const pushed = rubbed.filter(({ at, speed }) => at > slap.at && speed > 1);
+      expect(pushed.length).toBeGreaterThan(8);
+      expect(pushed[pushed.length - 1].at).toBeLessThan(there + 1.1 * FRAME);
+      expect(rubbed[rubbed.length - 1].speed).toBe(0);
     });
 
     it('are not heard any more when something else happens', () => {

@@ -3,7 +3,7 @@ import type { Seat, TableSnapshot } from '../contract';
 import { CARD_H, CARD_W, OPPONENT_SEAT, TABLE } from '../space';
 import { framingFor } from '../stage/framing';
 import {
-  ARM_ENDS, beyondReach, deckPose, handPose, layoutFor, type LyingPose, pilePose, project, scopaPose, stackY, tablePose, type TableLayout,
+  ARM_ENDS, beyondReach, deckPose, handPose, layoutFor, type LyingPose, pilePose, project, scopaPose, type SlotGrid, stackY, tablePose, type TableLayout,
   TableSlots, takingPose, trickPose, trumpPose,
 } from './layout';
 
@@ -41,12 +41,14 @@ function overlap(a: LyingPose, b: LyingPose): number {
   return least;
 }
 
-function lay(layout: TableLayout, count: number): LyingPose[] {
+function tableWith(layout: TableLayout, count: number): { grid: SlotGrid; poses: LyingPose[] } {
   const slots = new TableSlots(layout.grids);
   const ids = DECK.slice(0, count);
   slots.assign(ids);
-  return ids.map((id) => tablePose(slots.grid, slots.slotOf(id)!, id));
+  return { grid: slots.grid, poses: ids.map((id) => tablePose(slots.grid, slots.slotOf(id)!, id)) };
 }
+
+const lay = (layout: TableLayout, count: number): LyingPose[] => tableWith(layout, count).poses;
 
 function expectVisible(layout: TableLayout, pose: LyingPose, slack = 0, beside = slack) {
   for (const [x, z] of corners(pose)) {
@@ -89,12 +91,13 @@ describe('cards on the table', () => {
   it.each(Object.keys(WINDOWS) as (keyof typeof WINDOWS)[])('stay clear of the deck, the piles and the hand (%s)', (name) => {
     const layout = layoutFor(WINDOWS[name], 'scopa');
     const around = SEATS.flatMap((seat) => [deckPose(layout, seat, 0, false), pilePose(layout, seat, 0, 'coins-1')]);
-    const scopas = SEATS.flatMap((seat) => [0, 1, 2, 3].map((nth) => scopaPose(layout, seat, 0, nth, `cups-${nth}`)));
     const hand = handPose(layout, 1, 3);
     const { tan } = layout.view;
     const handTop = 0.5 - (0.5 * (hand.y + (CARD_H * hand.scale) / 2)) / (layout.hand.depth * tan);
     for (let count = 1; count <= 14; count++) {
-      for (const pose of lay(layout, count)) {
+      const { grid, poses } = tableWith(layout, count);
+      const scopas = SEATS.flatMap((seat) => [0, 1, 2, 3].map((nth) => scopaPose(layout, seat, 0, nth, `cups-${nth}`, grid)));
+      for (const pose of poses) {
         // After a scopa there are never so many again
         for (const other of count <= 10 ? [...around, ...scopas] : around) expect(overlap(pose, other), `${count} cards`).toBeLessThanOrEqual(0.02);
         for (const [x, z] of corners(pose)) expect(project(layout.view, x, 0, z).y).toBeLessThan(handTop);
@@ -345,6 +348,72 @@ describe('the cards of one pack', () => {
       for (let count = 1; count <= 8; count++) {
         for (const card of lay(layout, count)) expect(covered(box, seen(layout, card, width, height)), `${seat}, ${count} cards`).toBeLessThan(1);
       }
+    }
+  });
+});
+
+describe('the scopas of the opponent in a tall window', () => {
+  const TALL = Array.from({ length: 17 }, (_, i) => 360 + 40 * i).flatMap((width) => (
+    [640, 700, 727, 800, 844, 900, 932, 1000].filter((height) => height >= width).map((height) => [width, height] as const)
+  ));
+  const four = (layout: TableLayout, id: string, grid?: SlotGrid) => [0, 1, 2, 3].map((nth) => scopaPose(layout, 'cpu', 0, nth, id, grid));
+
+  it('touch no card on the table, however many lie there', () => {
+    for (const [width, height] of TALL) {
+      const layout = layoutFor(width / height, 'scopa');
+      for (const grid of layout.grids) for (const suit of ['coins', 'cups', 'swords', 'clubs']) {
+        const scopas = four(layout, `${suit}-9`, grid);
+        for (let place = 0; place < grid.rows * grid.cols; place++) {
+          const card = tablePose(grid, { row: Math.floor(place / grid.cols), col: place % grid.cols }, `${suit}-${(place % 10) + 1}`);
+          for (const scopa of scopas) expect(overlap(scopa, card), `${width} x ${height}, ${grid.rows} x ${grid.cols}`).toBeLessThan(0);
+        }
+      }
+    }
+  });
+
+  it('show whose picture they are: with up to six cards on the table they lie well inside the window, and stay in their place', () => {
+    for (const [width, height] of TALL) {
+      const layout = layoutFor(width / height, 'scopa');
+      const places = [1, 4, 6].map((count) => four(layout, 'cups-9', tableWith(layout, count).grid));
+      expect(places[1]).toEqual(places[0]);
+      expect(places[2]).toEqual(places[0]);
+      places[0].forEach(({ x, y, z, scale }, nth) => {
+        const [head, foot] = [-1, 1].map((end) => project(layout.view, x + (end * CARD_H * scale) / 2, y, z).x);
+        expect(head).toBeGreaterThan(0.5);
+        expect((Math.min(1, foot) - head) / (foot - head), `${width} x ${height}, ${nth + 1}`).toBeGreaterThan(nth < 2 ? 0.6 : 0.5);
+      });
+    }
+  });
+
+  it('show more than half of their picture on phones, under the cards they have taken', () => {
+    for (const [width, height] of [[411, 725], [360, 640], [390, 844]]) {
+      const layout = layoutFor(width / height, 'scopa');
+      const { x, y, z, scale } = scopaPose(layout, 'cpu', 4, 0, 'clubs-9');
+      const above = pilePose(layout, 'cpu', 7, 'cups-2');
+      const [ex, ey, ez] = layout.view.eye;
+      const towardsEye = (above.y - y) / (ey - y);
+      let seen = 0, all = 0;
+      // Its picture lies inside a white edge; the card lies across
+      for (let a = -0.43; a < 0.44; a += 0.02) for (let b = -0.39; b < 0.4; b += 0.02) {
+        const px = x + a * CARD_H * scale, pz = z + b * CARD_W * scale;
+        const covered = Math.abs(px + (ex - px) * towardsEye - above.x) < (CARD_W * scale) / 2 && Math.abs(pz + (ez - pz) * towardsEye - above.z) < (CARD_H * scale) / 2;
+        all++;
+        if (!covered && project(layout.view, px, y, pz).x < 1) seen++;
+      }
+      expect(seen / all, `${width} x ${height}`).toBeGreaterThan(0.54);
+    }
+  });
+
+  it('lie under the end of the pile, the later ones on top, with an edge of each in view', () => {
+    for (const [width, height] of TALL) {
+      const layout = layoutFor(width / height, 'scopa');
+      const pile = pilePose(layout, 'cpu', 0, 'cups-9');
+      const scopas = four(layout, 'cups-9');
+      scopas.forEach((scopa, nth) => {
+        // With more than an edge of it: the fourth, too, with a seventh of its width
+        expect(overlap(scopa, pile)).toBeGreaterThan(0.14 * CARD_W * scopa.scale);
+        if (nth > 0) expect((scopa.x - scopas[nth - 1].x) / scopa.scale).toBeGreaterThan(0.05);
+      });
     }
   });
 });

@@ -1,6 +1,7 @@
 // Taking cards with a tail: its end lies in a loop behind the packet and
 // draws it over the cloth; at the pile the loop rises under the packet's edge
-// and tips it over. A scopa's card is hooked by its upper edge and held up.
+// and tips it over. A scopa's card is hooked by its upper edge and held up;
+// then the tail lies flat on that end of it and pushes it in.
 // The way is the cards' own (cards/gather.ts).
 
 import { Vector3 } from 'three';
@@ -50,7 +51,8 @@ export class TailSweep {
   readonly at = new Vector3();
   /** How firmly the tail's end is tied to its place, 0..1. */
   weight = 0;
-  /** 0 = lies around the packet, 1 = hooked over the edge of a card (`card`). */
+  /** 0 = lies around the packet, 1 = has only a card (`card`), by its upper end: hooked over the edge, or lying on it as far in as `touch`. */
+  single = 0;
   hooked = 0;
   readonly card = this.now.card;
 
@@ -71,7 +73,7 @@ export class TailSweep {
 
   cancel(): void {
     this.gather = null;
-    this.weight = this.hooked = 0;
+    this.weight = this.single = this.hooked = 0;
   }
 
   update(dt: number): void {
@@ -90,6 +92,11 @@ export class TailSweep {
     this.at.copy(next.card.position).sub(this.seat);
     this.weight = this.there || gather.start <= 0 ? 1 : smooth(time / gather.start);
     this.hooked = 1 - now.press;
+    this.single = this.hooked + now.pushes;
+  }
+
+  get touch(): number {
+    return this.now.touch;
   }
 
   /** The places of the tail's end around the packet, seat space, from the tip on. */

@@ -58,6 +58,11 @@ export interface Stack {
 
 /** Just above a stack of so many cards. */
 const topOf = (cards: number, scale: number) => stackY(cards, scale) + 0.02;
+/** Whether a card that lies straight on the table is in the way of a stack, or the other way round. */
+const touches = ({ top, scale, across }: Stack, card: LyingPose) => {
+  const [halfX, halfZ] = across ? [CARD_H / 2, CARD_W / 2] : [CARD_W / 2, CARD_H / 2];
+  return Math.abs(top.x - card.x) < halfX * scale + (CARD_W / 2) * card.scale && Math.abs(top.z - card.z) < halfZ * scale + (CARD_H / 2) * card.scale;
+};
 const DECK_SIZE = 40;
 /** A few more than the deck, in case a snapshot has cards nobody has accounted for. */
 const CAPACITY = DECK_SIZE + 8;
@@ -81,6 +86,9 @@ const IN_REACH = { arrived: 0.5, facing: 0.5 } as const;
 const DROP_PATIENCE = 0.25;
 /** A card that was let go is heard when it is this close to its place in the hand (units), and after so many seconds in any case. */
 const HOME = { near: 0.2, within: 0.6 } as const;
+
+/** So many seconds after the opponent has let go of a scopa's card its head is on its way up. */
+const SITS_UP = 0.12;
 
 const seconds = (ms: number) => ms / 1000;
 
@@ -353,7 +361,7 @@ export class CardTable implements InputTarget {
         lying(pilePose(layout, where.seat, where.index, body.id!), rest);
         break;
       case 'scopa':
-        lying(scopaPose(layout, where.seat, where.index, where.nth, body.id!), rest);
+        lying(scopaPose(layout, where.seat, where.index, where.nth, body.id!, this.slots.grid), rest);
         break;
       case 'trick':
         lying(trickPose(layout, where.seat, where.follows, dealer, body.id!), rest);
@@ -386,9 +394,16 @@ export class CardTable implements InputTarget {
     if (snapshot.trick) return trickPose(layout, play.seat, snapshot.trick.lead !== null, snapshot.dealer, id);
     if (play.captured.length > 0) {
       const places = play.captured.map((card) => this.tablePose(card.id));
-      return takingPose(places[firstToTake(places, layout.pile[play.seat])], play.seat, id);
+      return this.takingPose(places[firstToTake(places, layout.pile[play.seat])], play.seat, id);
     }
     return this.tablePose(id);
+  }
+
+  /** Partly on the first card it takes, on a side where there is no stack of cards and no scopa sticking out of one. */
+  private takingPose(target: LyingPose, seat: Seat, id: string): LyingPose {
+    const stacks = this.getStacks().filter(({ top, scale, across }) => across || top.y > topOf(0, scale));
+    const ways = ([[1, 1], [-1, 1], [1, -1]] as const).map(([side, end]) => takingPose(target, seat, id, side, end));
+    return ways.find((pose) => !stacks.some((stack) => touches(stack, pose))) ?? ways[0];
   }
 
   /** Writes where a card belongs right now, moving hands and highlights included. */
@@ -705,6 +720,7 @@ export class CardTable implements InputTarget {
     const order = [...this.bodies].filter((body) => body.where.zone !== 'away')
       .sort((a, b) => Number(b.where.zone === 'deck') - Number(a.where.zone === 'deck') || a.motion.pose.position.y - b.motion.pose.position.y);
     const scattered = order.filter(({ where }) => where.zone !== 'deck');
+    this.stoops = 0;
     order.forEach((body, i) => {
       const loose = body.where.zone !== 'deck';
       body.id = null;
@@ -786,7 +802,7 @@ export class CardTable implements InputTarget {
       }
     }
 
-    if (dealt.length > 0) this.deal(dealt, wait);
+    if (dealt.length > 0) this.deal(dealt, Math.max(wait, (this.stoops - this.time) / this.speed));
   }
 
   private shift(body: Body): void {
@@ -894,7 +910,8 @@ export class CardTable implements InputTarget {
     const target = this.landingPose(body.id!);
     const lying = this.bodies.filter(({ where }) => where.zone === 'table' || where.zone === 'trick').map(({ rest }) => rest.position);
     const taking = snapshot.play!.captured.length > 0;
-    const start = slideFrom(target, lying, target.scale, vary(), opponent.holdsFan, taking);
+    const scopas = this.bodies.filter(({ where }) => where.zone === 'scopa').map(({ rest }) => rest.position);
+    const start = slideFrom(target, lying, target.scale, vary(), opponent.holdsFan, taking, scopas);
     let manner = this.manner?.(snapshot) ?? 'lay';
     // Not over the cards that lie there
     if (manner === 'slide' && !start) manner = 'lay';
@@ -1085,6 +1102,8 @@ export class CardTable implements InputTarget {
   }
 
   private lastTaker: Seat | null = null;
+  /** Until then the opponent is bent over its pile with the card of a scopa, longer than the game waits: no card is dealt through its head. */
+  private stoops = 0;
   /** The card on top of those that are being gathered. */
   private leading: Body | null = null;
   /** Seconds until the opponent reaches for the trick it has won; below 0 its hand is there. */
@@ -1094,7 +1113,8 @@ export class CardTable implements InputTarget {
 
   /**
    * Cards won: they are gathered under a hand, turned over and dropped on
-   * the pile (gather.ts); the card of a scopa is held up and laid across it.
+   * the pile (gather.ts); the card of a scopa is held up, and then pushed in
+   * under the others, across the pile.
    * Returns how long that keeps the table busy.
    */
   private takeCards(seat: Seat, moves: Move[]): number {
@@ -1109,7 +1129,7 @@ export class CardTable implements InputTarget {
       // The game skipped the way to the table
       if (body.id !== play?.card.id || caught.length === 0) return lying(trickPose(layout, from.seat, false, dealer, body.id!), new Pose());
       const { position: { x, y, z }, scale } = caught[firstToTake(caught.map((pose) => ({ x: pose.position.x, z: pose.position.z, scale: pose.scale })), pile)];
-      return lying(takingPose({ x, y, z, yaw: 0, scale, faceUp: true }, seat, body.id!), new Pose());
+      return lying(this.takingPose({ x, y, z, yaw: 0, scale, faceUp: true }, seat, body.id!), new Pose());
     });
     const skipped = moves.some(({ from }) => from.zone === 'hand');
     for (const { body } of moves) {
@@ -1132,12 +1152,16 @@ export class CardTable implements InputTarget {
       first: first < 0 ? undefined : first,
       held: first >= 0 && !thrown,
       others: this.bodies.filter(({ where }) => where.zone === 'table').map(({ rest }) => rest.position),
+      across: this.bodies.filter((body) => body.where.zone === 'scopa' && body.where.seat === seat && !moves.some((move) => move.body === body)).map(({ rest }) => rest),
       sec: (isTrick ? 0.72 : seconds(TURN_MS_3D.capture) * 0.96) - reach,
       relish: isTrick ? 0 : clamp01(0.28 * (moves.length - 2) + (settebello ? 0.45 : 0) + 0.2 * Math.random()),
       seed: Math.random(),
       show: marked ? this.highPose(seat, lay[first]) : null,
     });
-    if (seat === 'cpu' && !this.still) this.opponent?.collect({ gather, pace: speed, stacks: this.getStacks() });
+    if (seat === 'cpu' && !this.still) {
+      this.opponent?.collect({ gather, pace: speed, stacks: this.getStacks() });
+      if (marked) this.stoops = this.time + (gather.lets + SITS_UP) * speed;
+    }
     this.untilReach = Infinity;
 
     const { order } = gather;
@@ -1159,14 +1183,17 @@ export class CardTable implements InputTarget {
           run: () => {
             body.wantedShine = 1;
           },
+        }, {
+          at: gather.down,
+          run: () => {
+            body.wantedShine = 0;
+          },
         });
       }
       cues.push({
         at: gather.endOf(i),
         run: () => {
-          body.wantedShine = 0;
-          if (held) body.motion.nudge(0.6, 0.4);
-          else if (i === order[order.length - 1]) this.jostle(seat, place);
+          if (i === order[order.length - 1]) this.jostle(seat, place);
         },
       });
       let time = 0;
@@ -1217,8 +1244,8 @@ export class CardTable implements InputTarget {
     if (card !== order[0]) sound(gather.caughtAt(card), 'join', {});
     if (held) {
       sound(gather.shows, 'join', {});
-      // Laid across the pile with a slap
-      sound(gather.laid, 'smack', { loud: 0.7 });
+      // Laid down beside the pile with a slap; then one hears it rub (Gather.rubs)
+      sound(gather.down, 'smack', { loud: 0.7 });
     } else if (card === order[order.length - 1]) {
       // One card more or less is heard: louder, and deeper
       const cards = order.length - (gather.laid > gather.lands ? 1 : 0);

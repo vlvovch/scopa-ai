@@ -5,7 +5,7 @@
 import { Box3, Euler, Matrix4, MeshBasicMaterial, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Gather } from '../../cards/gather';
-import { deckPose, layoutFor, type LyingPose, pilePose, tablePose, trickPose } from '../../cards/layout';
+import { deckPose, layoutFor, type LyingPose, pilePose, scopaPose, tablePose, trickPose } from '../../cards/layout';
 import { Pose } from '../../cards/motion';
 import { CARD_H, CARD_W, CHARACTER, OPPONENT_SEAT } from '../../space';
 import type { PlayManner } from '../Character';
@@ -120,6 +120,40 @@ describe.each(Object.entries(SHAPES))('Esperto\'s tail on a %s table', (_, aspec
     // Straight through the back of the deck it would be 0.6
     expect(inStacks).toBeLessThan(0.1);
   });
+});
+
+it.each(Object.entries(SHAPES))('pushes the card of a scopa under the others with the end of its tail on it (%s)', (_, aspect) => {
+  const { skeleton, mesh, snake } = sit();
+  const layout = layoutFor(aspect, 'scopa');
+  const show = new Pose();
+  show.position.set(0.4, 1.32, -1.1);
+  const taken = [0, 1].map((col) => lying(tablePose(layout.grids[1], { row: 0, col }, `cups-${col + 1}`)));
+  const gather = new Gather({
+    seat: 'cpu', reach: 0.13, sec: 1.2, relish: 0.4, seed: 0.4, others: [], first: 0, held: true, show,
+    cards: [taken[0], ...taken], rest: [lying(scopaPose(layout, 'cpu', 5, 0, 'coins-7')), ...[6, 7].map((i) => lying(pilePose(layout, 'cpu', i, `${i}`)))],
+  });
+  snake.update(DT);
+  snake.collect({ gather, pace: 1 });
+  const pile = under(pilePose(layout, 'cpu', 7, '7')), at = new Vector3(), card = new Pose();
+  const { position, skinIndex } = mesh.geometry.attributes, tail = skeleton.indexOf('tail0');
+  const skin = Array.from({ length: position.count }, (_, v) => v).filter((v) => skinIndex.getX(v) >= tail && skinIndex.getX(v) < tail + TAIL_AT.length && v % 3 === 0);
+  let inPile = 0, touches = Infinity;
+  for (let time = DT; time < gather.laid + 0.4; time += DT) {
+    snake.update(DT);
+    if (time < gather.down) continue;
+    const pushes = time > gather.down + 0.06 && time < gather.lets;
+    gather.card(0, time, card);
+    let nearest = Infinity;
+    for (const v of skin) {
+      mesh.getVertexPosition(v, at).add(snake.object.position);
+      if (pile.containsPoint(at)) inPile = Math.max(inPile, pile.max.y - at.y);
+      nearest = Math.min(nearest, at.distanceTo(card.position));
+    }
+    if (pushes) touches = Math.min(touches, (CARD_H / 2) * card.scale - nearest);
+  }
+  expect(inPile).toBeLessThan(0.01);
+  // All the time some way in from the edge
+  expect(touches).toBeGreaterThan(0.05);
 });
 
 /** The largest step the tail takes from one frame to the next, from the first call on. */

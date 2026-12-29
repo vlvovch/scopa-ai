@@ -45,7 +45,7 @@ vi.mock('./cardMeshes', () => ({
 
 const PLANS = { furbo: SEATED, scimmietta: SCIMMIETTA, maschera: MASCHERA, claude: CLAUDE, gemini: GEMINI, openrouter: OPENROUTER, apple: APPLE };
 const MANNERS: PlayManner[] = ['lay', 'slide', 'toss', 'snap', 'show'];
-const WIDTH = 1280, HEIGHT = 720;
+const WINDOWS = { computer: [1280, 720], phone: [411, 725], tablet: [768, 1024] } as const;
 
 const card = (id: string): TableCard => {
   const [suit, value] = id.split('-');
@@ -53,6 +53,11 @@ const card = (id: string): TableCard => {
 };
 const HAND = ['swords-6', 'coins-4', 'cups-1'].map(card);
 const LYING = ['cups-3', 'swords-3', 'clubs-9'].map(card);
+/** A high pile. */
+const WON = [
+  'cups-8', 'clubs-8', 'coins-6', 'swords-10', 'swords-1', 'clubs-1', 'cups-5', 'coins-5', 'clubs-2', 'coins-2', 'swords-7', 'clubs-7', 'coins-9', 'swords-9',
+  'cups-2', 'coins-8', 'swords-8', 'cups-10',
+].map(card);
 
 const start: TableSnapshot = {
   game: 'scopa', roundKey: 'r1', phase: 'playing', dealStage: null, dealer: 'cpu', turn: 'cpu', deckCount: 24, trump: null,
@@ -62,7 +67,8 @@ const start: TableSnapshot = {
   scores: { human: 0, cpu: 0 }, targetScore: 11, roundResult: null,
 };
 
-function seated(plan: BodyPlan, { manner = 'lay' as PlayManner, cards = HAND, frame = 1 / 60 } = {}) {
+function seated(plan: BodyPlan, { manner = 'lay' as PlayManner, cards = HAND, frame = 1 / 60, window = 'computer' as keyof typeof WINDOWS, piles = start.piles } = {}) {
+  const [width, height] = WINDOWS[window];
   drawn.clear();
   const spec = { id: 'furbo', plan, parts: () => [], resting: {}, temper: {
     energy: 1, bounce: 0.4, tempo: 1, curiosity: 1, blinkEvery: 3.6, headShare: 0.72, restless: 0.7, thinking: 'chin',
@@ -72,13 +78,13 @@ function seated(plan: BodyPlan, { manner = 'lay' as PlayManner, cards = HAND, fr
   figure.object.position.copy(OPPONENT_SEAT);
   figure.object.updateMatrixWorld(true);
 
-  const { position, target, fov } = framingFor(WIDTH / HEIGHT);
-  const camera = new PerspectiveCamera(fov, WIDTH / HEIGHT);
+  const { position, target, fov } = framingFor(width / height);
+  const camera = new PerspectiveCamera(fov, width / height);
   camera.position.fromArray(position);
   camera.lookAt(...target);
   camera.updateMatrixWorld(true);
   const stage = {
-    size: { width: WIDTH, height: HEIGHT, aspect: WIDTH / HEIGHT }, quality: 'low', camera,
+    size: { width, height, aspect: width / height }, quality: 'low', camera,
     canvas: { style: {}, addEventListener() {}, removeEventListener() {} },
     renderer: { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } },
     onResize: () => () => {}, toScreen: () => null,
@@ -86,7 +92,7 @@ function seated(plan: BodyPlan, { manner = 'lay' as PlayManner, cards = HAND, fr
   const table = new CardTable({ stage: stage as unknown as Stage, deck: 'napoletane', manner: () => manner, seed: () => 0.4 });
   table.setOpponent(figure);
 
-  let time = 0, now: TableSnapshot = { ...start, hands: { human: [], cpu: cards } };
+  let time = 0, now: TableSnapshot = { ...start, piles, hands: { human: [], cpu: cards } };
   const change = (news: Partial<TableSnapshot>) => table.update(now = { ...now, ...news });
   const run = (seconds: number, each: () => void = () => {}) => {
     for (const end = time + seconds; time < end;) {
@@ -266,6 +272,44 @@ describe.each(Object.entries(PLANS))('nothing goes through the cards of %s', (_,
     worst.expectClear();
   });
 
+  it.each([
+    ['two cards', 2, 'phone'], ['all there are', 3, 'phone'], ['two cards', 2, 'computer'], ['all there are', 3, 'computer'], ['one card', 1, 'tablet'],
+  ] as const)(
+    'while it takes %s to a pile with scopas that stick out of it (%s taken, on a %s)', (_, count, window) => {
+      const pile = { cards: WON, scopaCards: [WON[8], WON[11], WON[14], WON[17]] };
+      const { run, change, lines } = seated(plan, { window, piles: { ...start.piles, cpu: pile } });
+      const worst = new Worst(lines);
+      const [mine, ...rest] = HAND, captured = LYING.slice(0, count);
+      change({ play: { seat: 'cpu', card: mine, captured, phase: 'reveal' } });
+      run(0.9);
+      change({ play: { seat: 'cpu', card: mine, captured, phase: 'moving' } });
+      run(0.6);
+      change({
+        play: { seat: 'cpu', card: mine, captured, phase: 'capturing' }, hands: { human: [], cpu: rest }, table: LYING.slice(count),
+        piles: { ...start.piles, cpu: { cards: [...WON, mine, ...captured], scopaCards: [...pile.scopaCards, ...(count === LYING.length ? [mine] : [])] } },
+      });
+      run(2.4, worst.look);
+      worst.expectClear();
+      expect(worst.cards).toBeLessThan(0.03);
+    },
+  );
+
+  it('while it pushes one into its place beside a scopa of its own', () => {
+    // It would like to put it down far to its left, where the scopa sticks out
+    vi.mocked(Math.random).mockReturnValue(0.95);
+    const { run, change, lines } = seated(plan, { manner: 'slide', window: 'phone', piles: { ...start.piles, cpu: { cards: WON, scopaCards: [WON[13]] } } });
+    change({ table: [card('clubs-3')] });
+    run(1);
+    const worst = new Worst(lines);
+    change({ play: { seat: 'cpu', card: HAND[1], captured: [], phase: 'reveal' } });
+    run(0.6, worst.look);
+    change({ play: { seat: 'cpu', card: HAND[1], captured: [], phase: 'moving' } });
+    run(0.8, worst.look);
+    vi.mocked(Math.random).mockReturnValue(0.5);
+    worst.expectClear();
+    expect(worst.cards).toBeLessThan(0.03);
+  });
+
   it('when it draws one more and starts to think while the arm still comes home', () => {
     const { run, change, figure, lines } = seated(plan);
     const worst = new Worst(lines);
@@ -303,6 +347,22 @@ describe.each(Object.entries(PLANS))('nothing goes through the cards of %s', (_,
     run(1.5, look);
     // Heads are about as large as this, of some only the hair and the hat are larger
     expect(near).toBeGreaterThan(0.6);
+  });
+
+  it.each(['phone', 'computer'] as const)('nor through its head when the next cards are dealt after a scopa, while it still bends over its pile (%s)', (window) => {
+    const { run, change, figure } = seated(plan, { window, cards: HAND.slice(0, 1) });
+    const play = { seat: 'cpu' as const, card: HAND[0], captured: LYING };
+    change({ play: { ...play, phase: 'reveal' } });
+    run(0.6);
+    change({ play: { ...play, phase: 'moving' } });
+    run(moveMs() / 1000);
+    change({ play: { ...play, phase: 'capturing' }, hands: { human: [], cpu: [] }, table: [], piles: { ...start.piles, cpu: { cards: [HAND[0], ...LYING], scopaCards: [HAND[0]] } } });
+    run(1.75);
+    let near = Infinity;
+    const hands = { human: ['cups-7', 'clubs-1', 'swords-10'].map(card), cpu: ['cups-5', 'clubs-2', 'swords-9'].map(card) };
+    change({ play: null, phase: 'dealing', dealStage: 'hands', hands, deckCount: 18 });
+    run(1.2, () => void (near = Math.min(near, nearest(figure))));
+    expect(near).toBeGreaterThan(0.9);
   });
 
   it('when it draws one more', () => {

@@ -36,6 +36,20 @@ describe('slideFrom', () => {
     expect(slideFrom({ x: 0, z: 0 }, [taken], 1, 0)).not.toBeNull();
   });
 
+  it('puts nothing down on a scopa, nor right beside it, and pushes nothing over it', () => {
+    const scopa = { x: 2.6, z: -0.5 };
+    const apart = (at: Point) => Math.max(Math.abs(at.x - scopa.x), Math.abs(at.z - scopa.z)) - (CARD_W + CARD_H) / 2;
+    let other = 0;
+    for (const vary of [-1, 0, 0.6, 1]) for (const target of [{ x: 0.9, z: 0.9 }, { x: 2.2, z: 1.15 }, { x: -0.9, z: 0.9 }]) for (const lying of [[], [{ x: target.x - 1.4, z: 0.9 }]]) {
+      const from = slideFrom(target, lying, 1, vary, false, false, [scopa]);
+      if (JSON.stringify(from) !== JSON.stringify(slideFrom(target, lying, 1, vary))) other++;
+      if (!from) continue;
+      expect(apart(from)).toBeGreaterThan(0.2);
+      for (let t = 0; t < 1; t += 0.01) expect(apart({ x: from.x + (target.x - from.x) * t, z: from.z + (target.z - from.z) * t })).toBeGreaterThan(-0.02);
+    }
+    expect(other).toBeGreaterThan(5);
+  });
+
   it('keeps out from under the hand that holds the fan', () => {
     const target = { x: 1.4, z: -0.9 };
     /** Whether some part of the way is where that hand rests. */
