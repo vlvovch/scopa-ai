@@ -10,7 +10,7 @@
 
 import type { SculptResult } from './job';
 
-/** Both in world units. The figure's pixels are about 0.012 wide at the lowest quality on a phone, and 0.009 at medium. */
+/** Both in world units. The figure's pixels are about 0.012 wide at the lowest quality on a phone, and 0.0105 at medium. */
 export interface Trim {
   /** How far the surface may be off. 0: it stays as it is. */
   error: number;
