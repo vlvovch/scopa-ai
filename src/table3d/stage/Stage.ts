@@ -167,7 +167,7 @@ export class Stage {
   private governorFor(setting: QualitySetting): Governor | null {
     if (this.manual) return null;
     // The lowest tier has no extras, but a little hair
-    const hair = setting === 'auto', extras = hair && QUALITY[levelFor(setting)].bloom;
+    const hair = setting === 'auto', extras = hair ? QUALITY[levelFor(setting)].extras : 0;
     return new Governor({
       save: (saving) => this.save(saving),
       pixels: (saving) => this.ratios(saving).drawn ** 2,
@@ -194,7 +194,7 @@ export class Stage {
     this.savings = saving;
     this.pacer.most = saving.most;
     const { samples, bloom, packed } = QUALITY[level];
-    const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false, packed } : { samples, bloom, packed });
+    const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: null, packed } : { samples, bloom, packed });
     if (changes) this.untried = drawables(this.scene);
     this.resize(this.width, this.height);
     this.tellTiers();

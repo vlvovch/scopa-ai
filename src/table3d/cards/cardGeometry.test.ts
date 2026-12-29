@@ -6,7 +6,7 @@ describe('a card', () => {
   const fine = createCardGeometry(), coarse = createCardGeometry(COARSE), shadow = createCardGeometry(COARSE, false);
   const triangles = (geometry: typeof fine) => geometry.getIndex()!.count / 3;
 
-  it('has far fewer triangles at the lowest quality, and its shadow fewer still: there are forty', () => {
+  it('has far fewer triangles where they are saved, and its shadow fewer still: there are forty', () => {
     expect(triangles(coarse)).toBeLessThan(triangles(fine) * 0.4);
     expect(triangles(shadow)).toBeLessThan(triangles(coarse) * 0.75);
     expect(Array.from(shadow.getAttribute('part').array)).not.toContain(PART.edge);

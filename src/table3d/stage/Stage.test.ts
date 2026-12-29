@@ -174,7 +174,7 @@ describe('Stage', () => {
       stage.scene.add(opponent);
       await vi.advanceTimersByTimeAsync(1000);
       await asked;
-      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x4']));
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x2']));
       expect(drawings.flatMap(({ names }) => names)).toEqual([]);
       expect(known()).toMatchObject({ chip: 'a chip', level: 'low' });
 
@@ -193,7 +193,7 @@ describe('Stage', () => {
       stage.resize(phone.width, phone.height);
       await vi.advanceTimersByTimeAsync(1000);
       await asked;
-      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x4']));
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x2']));
       drawings.length = 0;
       stage.render();
       expect(drawings[0].size).toBe('719x1269x2');
@@ -287,6 +287,12 @@ describe('Stage', () => {
       expect(hair).toEqual(['medium', 'none']);
       play('auto', 8, 60, 120, slow);
       expect(hair).toEqual(['high', 'medium', 'none']);
+    });
+
+    it('does without the glow of medium for good, though that saves no more than a tenth, and at high the same would not count', () => {
+      const cost = (stage: Stage) => (stage.savings.extras ? 23 : 25) * millions(stage) / 1.6;
+      expect(play('auto', 6, 60, 60, cost).savings.extras).toBe(true);
+      expect(play('auto', 8, 60, 60, cost).savings.extras).toBe(false);
     });
 
     it('keeps what a level chosen by hand shows, and lowers sharpness and rate', () => {

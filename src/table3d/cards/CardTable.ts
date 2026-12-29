@@ -228,7 +228,7 @@ export class CardTable implements InputTarget {
       CAPACITY,
       QUALITY[stage.quality].detail >= 1 && capabilities.maxTextureSize >= 4096,
       Math.min(stage.quality === 'low' ? 4 : 16, capabilities.getMaxAnisotropy()),
-      stage.quality === 'low',
+      QUALITY[stage.quality].trim !== null,
     );
     this.object = this.meshes.object;
     for (let i = 0; i < CAPACITY; i++) {

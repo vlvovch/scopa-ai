@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readComputed, touchComputed, writeComputed } from '../../../platform/computedCache';
 import { runJob, type SculptResult } from './job';
 import { codeOf, forgetWaiting, keepSculptures, rememberSculpture, sculptureKey } from './keep';
+import { QUALITY } from '../../stage/quality';
 import { packResults, unpackResults } from './pack';
 import { ellipsoid, limb, sphere, type Vec3 } from './sdf';
 import type { SculptPart } from './sculptor';
@@ -296,6 +297,12 @@ describe('the name of a sculpture', () => {
       name({ binding: { ...spine, segments: [{ ...spine.segments[0], bone: 1 }] } }),
     ];
     expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('is another one for every way to leave triangles out: nobody gets the figure of another tier, or one from before', () => {
+    const { low, medium, high } = QUALITY, cell = (detail: number) => 0.1 / Math.sqrt(detail);
+    const tiers = [low, medium, high, { ...medium, trim: null }, { ...medium, trim: low.trim }, { ...medium, trim: { ...medium.trim!, shadow: 0.02 } }];
+    expect(new Set(tiers.map(({ detail, trim }) => name({ cell: cell(detail), trim }))).size).toBe(tiers.length);
   });
 
   it('takes the code from the name of the built worker, and is not to be had without', () => {

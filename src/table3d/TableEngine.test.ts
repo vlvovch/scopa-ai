@@ -668,6 +668,13 @@ describe('TableEngine', () => {
       expect(world.on!.light).toBe('least');
     });
 
+    it('is the same with a match that began at medium, which has that filter, too', async () => {
+      await play('medium', 'high');
+      expect(world.on!.light).toBe('less');
+      expect(world.setVenueQuality).toHaveBeenLastCalledWith('medium');
+      expect(world.setCharacterQuality).toHaveBeenLastCalledWith('high');
+    });
+
     it('is that of all that is to be seen when somebody else sits down in it, at the same place too', async () => {
       attach();
       void engine.configure({ ...options, opponent: 'claude', quality: 'medium' });

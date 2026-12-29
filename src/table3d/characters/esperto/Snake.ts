@@ -591,7 +591,7 @@ export class Snake implements Character {
   }
 }
 
-/** At low quality his body is as round as its pixels show. */
+/** With fewer triangles (`trim` in stage/quality.ts) his body is as round as its pixels show. */
 const COARSE_TUBES = 0.62;
 
 /** Sculpts the parts (off the main thread) and puts the snake together. */
@@ -604,7 +604,7 @@ export async function createSnake(options: CharacterOptions): Promise<Snake> {
   const scaly = skinMaterial(options.quality), plain = surfaceMaterial(options.quality);
   headScales(sculpture.face, HEAD, headScaleStrength);
   const meshes = [
-    { name: 'body', geometry: snakeTubes(skeleton, options.quality === 'low' ? COARSE_TUBES : 1), material: scaly },
+    { name: 'body', geometry: snakeTubes(skeleton, QUALITY[options.quality].trim ? COARSE_TUBES : 1), material: scaly },
     { name: 'face', geometry: sculpture.face, material: scaly },
     { name: 'wear', geometry: sculpture.wear, material: plain },
   ].map(({ name, geometry, material }) => {

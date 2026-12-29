@@ -14,6 +14,9 @@ import type { Pose } from './motion';
 
 vi.mock('./cardMeshes', () => ({
   CardMeshes: class {
+    constructor(...[, , , coarse]: unknown[]) {
+      made.coarse = coarse;
+    }
     object = new Object3D();
     setDeck = () => Promise.resolve();
     write = vi.fn((index: number, pose: Pose, look: { face: number; glow: number; mark: number; visible: boolean }) => {
@@ -27,6 +30,7 @@ vi.mock('./cardMeshes', () => ({
   },
 }));
 
+const made = vi.hoisted(() => ({ coarse: null as unknown }));
 /** As in cardMeshes.ts. */
 const GLOW_REACH = 0.42;
 /** `halo`: the height of its lowest edge. */
@@ -56,6 +60,17 @@ const captured = (seat: Seat, scopa = false): TableSnapshot => ({
   table: scopa ? [] : [LYING[2]],
   play: { seat, card: PLAYED, captured: scopa ? LYING : TAKEN, phase: 'capturing' },
   piles: { ...start.piles, [seat]: { cards: [PLAYED, ...(scopa ? LYING : TAKEN)], scopaCards: scopa ? [PLAYED] : [] } },
+});
+
+it.each([['low', true], ['medium', true], ['high', false]])('has its cards made of few triangles or of many (%s)', (quality, coarse) => {
+  const stage = {
+    size: { width: 411, height: 725, aspect: 411 / 725 }, quality, camera: new PerspectiveCamera(),
+    canvas: { style: {}, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    renderer: { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } },
+    onResize: () => () => {}, toScreen: () => null,
+  };
+  new CardTable({ stage: stage as unknown as Stage, deck: 'napoletane' });
+  expect(made.coarse).toBe(coarse);
 });
 
 /** The second is the phone of the player who asks for all this, the third a longer one. */

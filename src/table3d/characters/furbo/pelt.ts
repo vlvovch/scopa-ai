@@ -561,7 +561,8 @@ export class Pelt implements Fur {
   setQuality(level: HairLevel): void {
     const layers = LAYERS[level];
     this.layers.value = Math.max(2, layers);
-    this.halves.value = level === 'low';
+    // The other tiers have two samples, and so has the highest when it goes without its extras
+    this.halves.value = level !== 'high';
     for (const { hair, skin, geometry } of this.patches) {
       hair.forEach((mesh) => (mesh.visible = layers > 0));
       geometry.instanceCount = Math.max(2, layers);

@@ -14,7 +14,7 @@ export interface CardSteps {
 }
 
 const FINE: CardSteps = { corner: 6, length: 8, width: 4 };
-/** For the lowest quality. It bends along its length only. */
+/** Where triangles are saved (`trim` in stage/quality.ts). It bends along its length only. */
 export const COARSE: CardSteps = { corner: 4, length: 6, width: 1 };
 
 /** `rim`: with the edge between the two faces; its shadow does without. */

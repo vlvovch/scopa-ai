@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { learn, meet } from './aptitude';
-import { hairLevel, isInDoubt, levelFor, NOTHING, pixelRatios, type Saving } from './quality';
+import { hairLevel, isInDoubt, levelFor, NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
 
 const saves = (saving: Partial<Saving>): Saving => ({ ...NOTHING, ...saving });
 
@@ -50,6 +50,26 @@ describe('levelFor', () => {
     expect(levelFor('auto')).toBe('medium');
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     expect([levelFor('auto'), isInDoubt()]).toEqual(['high', false]);
+  });
+});
+
+describe('QUALITY', () => {
+  const { low, medium, high } = QUALITY;
+
+  it('spares medium what hardly anybody sees, and high nothing', () => {
+    expect(medium).toMatchObject({ samples: 2, packed: true, shadowMapSize: 1024, light: 'less', bloom: 'plain' });
+    expect(high).toMatchObject({ samples: 4, packed: false, shadowMapSize: 4096, light: 'full', bloom: 'fine', trim: null });
+    // Finer than low all the same
+    expect(medium.trim!.error).toBeLessThan(low.trim!.error);
+    expect(medium.detail).toBeGreaterThan(low.detail);
+  });
+
+  it('has the small shadow map wherever its short filter is: in a larger one that shows steps', () => {
+    for (const { light, shadowMapSize } of [low, medium, high]) expect(shadowMapSize <= 1024).toBe(light !== 'full');
+  });
+
+  it('knows of extras to do without wherever there is a glow, and only there', () => {
+    for (const { bloom, extras } of [low, medium, high]) expect(extras > 0).toBe(bloom !== null);
   });
 });
 

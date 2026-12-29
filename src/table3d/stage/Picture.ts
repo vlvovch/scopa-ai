@@ -12,15 +12,15 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { gpuCaughtUp } from '../venues/kit/pace';
 import { enlargeMaterial } from './enlarge';
-import { Glow } from './Glow';
+import { Glow, type GlowKind } from './Glow';
 import { gradeMaterial } from './grade';
 import { canPack, forgetSamples, forgetShadowColors, tryForgetting } from './samples';
 
 export interface PictureSpec {
   /** Multisampling of the scene. */
   samples: number;
-  /** Bright spots glow. */
-  bloom: boolean;
+  /** How bright spots glow, if they do. */
+  bloom: GlowKind | null;
   /** Light in four bytes for a pixel instead of eight: a little coarser in smooth dark shades. */
   packed: boolean;
 }
@@ -45,7 +45,7 @@ export class Picture {
   /** By whether there is a glow, and whether they write to the canvas. */
   private readonly grades: { glows: boolean; last: boolean; material: ShaderMaterial }[];
   private enlarges = false;
-  private bloom = false;
+  private bloom: GlowKind | null = null;
   private glowing = 0;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, private readonly camera: Camera) {
@@ -56,7 +56,7 @@ export class Picture {
     forgetShadowColors(renderer);
   }
 
-  /** Whether the scene is now drawn into a target of another kind. */
+  /** Whether the scene is now drawn into a target of another kind. setSize() has to follow. */
   configure({ samples, bloom, packed }: PictureSpec): boolean {
     const { light } = this;
     const type = packed && canPack(this.renderer, samples) ? UnsignedInt101111Type : HalfFloatType;
@@ -69,6 +69,8 @@ export class Picture {
       light.dispose();
     }
     this.bloom = bloom;
+    // One that goes stays as it is until it is gone
+    if (bloom) this.glow.kind = bloom;
     return changed;
   }
 
@@ -123,9 +125,9 @@ export class Picture {
     light.scissorTest = false;
   }
 
-  /** Resolves when the chip is done with all pictures so far. Not for those that are `packed`: they cannot be read. */
+  /** Resolves when the chip is done with all pictures so far. They have to have a glow: that can be read, light that is `packed` cannot. */
   caughtUp(): Promise<void> {
-    return gpuCaughtUp(this.renderer, this.light);
+    return gpuCaughtUp(this.renderer, this.glow.last);
   }
 
   /** Goes through all passes there may be, for their programs (programs.ts); nothing is to be seen of it. */

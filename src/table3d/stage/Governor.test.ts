@@ -3,7 +3,7 @@ import { evenness, playOn } from './fakePhone';
 import { Governor } from './Governor';
 import type { Moment } from './moment';
 import { Pacer } from './Pacer';
-import { NOTHING, pixelRatios, type Saving } from './quality';
+import { NOTHING, pixelRatios, QUALITY, type Saving } from './quality';
 
 type Level = 'low' | 'medium';
 
@@ -23,7 +23,7 @@ interface Phone {
 
 /** A scopa every fifty seconds: three seconds that take half as much again. */
 const celebrates = (sec: number) => sec > 20 && sec % 50 < 3;
-const SHARE = { pixels: 0.7, extras: 0.18, hair: 0.07 };
+const SHARE = { pixels: 0.7, extras: 0.1, hair: 0.07 };
 
 function play({ screen, ms, level = 'low', auto = false, share = SHARE, heat, misses = () => false }: Phone, seconds: number, options: { each?: (governor: Governor, sec: number) => void; festive?: (sec: number) => boolean; moves?: (sec: number) => boolean } = {}) {
   const { festive = () => false, moves = () => false } = options;
@@ -48,7 +48,7 @@ function play({ screen, ms, level = 'low', auto = false, share = SHARE, heat, mi
       times = next;
       due = 0;
     },
-  }, pacer, { extras: auto && level !== 'low', hair: auto });
+  }, pacer, { extras: auto ? QUALITY[level].extras : 0, hair: auto });
   const cost = (sec: number) => {
     let work = 1 - share.pixels * (1 - pixels(saving) / pixels(NOTHING));
     if (saving.extras) work *= 1 - share.extras;
@@ -125,8 +125,8 @@ describe('Governor', () => {
         const later = <T extends { sec: number }>(changes: T[]) => changes.filter(({ sec }) => sec > 30).length;
         expect(later(rates), name).toBeLessThanOrEqual(3);
         expect(later(looks), name).toBeLessThanOrEqual(2);
-        expect(uneven(at), name).toBeLessThan(0.1);
-        expect(busy, name).toBeLessThan(0.98);
+        expect(uneven(at), name).toBeLessThan(0.11);
+        expect(busy, name).toBeLessThan(0.99);
       }
     }, 120_000);
 
@@ -158,6 +158,16 @@ describe('Governor', () => {
     expect(slow.looks[0].saving).toMatchObject({ extras: true, pixels: 0, hair: false });
     expect(slow.looks[slow.looks.length - 1].saving).toMatchObject({ pixels: 2, hair: true });
     expect(slow.looks.filter(({ saving }) => saving.hair)).toHaveLength(1);
+  });
+
+  it('does without the glow for good, though that is worth only a tenth', () => {
+    for (const screen of [60, 90, 120]) {
+      for (const ms of [20, 25, 32, 40]) {
+        const { saved } = play({ screen, ms, level: 'medium', auto: true }, 300);
+        const glow = saved.map(({ saving }) => saving.extras).filter((off, i, all) => off !== (i > 0 && all[i - 1]));
+        expect(glow, `${screen} a second, ${ms} ms`).toEqual([true]);
+      }
+    }
   });
 
   it('has no glow to give up at the lowest quality, but a little hair', () => {
@@ -370,8 +380,8 @@ describe('Governor', () => {
         const moves = (sec: number) => sec % 4 > 1.5;
         const { strains, saving } = play({ ...computer, ms: 18 }, 1200, { moves });
         expect(strains.length).toBeGreaterThan(2);
-        expect(strains.length).toBeLessThanOrEqual(6);
-        expect(strains.every(({ to, from }) => to - from < 0.5)).toBe(true);
+        expect(strains.length).toBeLessThanOrEqual(7);
+        expect(strains.every(({ to, from }) => to - from < 0.8)).toBe(true);
         expect(strains[strains.length - 1].to).toBeLessThan(70);
         expect(saving.extras).toBe(true);
       });
@@ -400,7 +410,7 @@ describe('Governor', () => {
   });
 
   it('takes a few long gaps for returns from the background', () => {
-    const governor = new Governor({ save: () => expect.unreachable(), pixels: () => 1, strain: () => expect.unreachable() }, new Pacer(), { extras: true, hair: true });
+    const governor = new Governor({ save: () => expect.unreachable(), pixels: () => 1, strain: () => expect.unreachable() }, new Pacer(), { extras: 0.1, hair: true });
     for (let i = 0; i < 20; i++) {
       governor.sample(30);
       governor.sample(1);

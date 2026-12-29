@@ -260,15 +260,14 @@ describe('on the figure', () => {
     fur.dispose();
   });
 
-  it('shows no quarters of a pixel with the two samples of the lowest quality, and elsewhere as many shades as there are', async () => {
+  it('shows no quarters of a pixel where that has two samples, and elsewhere as many shades as there are', async () => {
     const { fur, hair } = await dressed('high');
     const uniforms: Record<string, { value: unknown }> = {};
     (hair[0].material as ReturnType<typeof peltMaterial>).onBeforeCompile({ vertexShader: '', fragmentShader: '', uniforms } as never, {} as WebGLRenderer);
-    const halves = (['low', 'medium', 'high'] as const).map((level) => {
+    for (const level of ['low', 'medium', 'high'] as const) {
       fur.setQuality(level);
-      return uniforms.halves.value;
-    });
-    expect(halves).toEqual([true, false, false]);
+      expect(uniforms.halves.value).toBe(QUALITY[level].samples < 4);
+    }
     fur.dispose();
   });
 

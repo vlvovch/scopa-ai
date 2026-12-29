@@ -13,8 +13,8 @@ type Context = WebGL2RenderingContext;
 
 /**
  * Those that may be told, and whether of the colours too. Not on Apple's chips:
- * a picture takes an M4 5 % longer at medium and high quality if it has to
- * forget its colours. The depth costs nothing.
+ * a picture with four samples takes an M4 5 % longer if it has to forget its
+ * colours. The depth costs nothing.
  */
 const trusted = new WeakMap<WebGLRenderer, { colors: boolean }>();
 

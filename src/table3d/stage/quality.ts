@@ -6,6 +6,7 @@
 
 import type { Trim } from '../characters/sculpt/simplify';
 import type { QualityLevel, QualitySetting } from '../contract';
+import type { GlowKind } from './Glow';
 import { isOpen, known } from './aptitude';
 
 /**
@@ -23,21 +24,24 @@ export interface QualitySpec {
   small: { pixelRatio: number; megapixels: number };
   /** Multisampling of the scene. */
   samples: number;
-  bloom: boolean;
+  /** The glow around bright spots (Glow.ts). */
+  bloom: GlowKind | null;
+  /** Share of the work that goes with what can be done without first (Saving.extras): measured on an M4. */
+  extras: number;
   /** Light in four bytes for a pixel instead of eight. */
   packed: boolean;
   shadowMapSize: number;
   light: Light;
   /** Geometry and particle budgets scale with this (0..1). */
   detail: number;
-  /** Figures lose the triangles that say nothing (characters/sculpt/simplify.ts). */
+  /** Triangles that say nothing are left out: of the figures by so much (characters/sculpt/simplify.ts), of cards and Esperto's tubes from the start. */
   trim: Trim | null;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
-  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: false, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
-  medium: { pixelRatio: 1.75, small: { pixelRatio: 2.25, megapixels: 1.6 }, samples: 4, bloom: true, packed: false, shadowMapSize: 2048, light: 'full', detail: 0.6, trim: null },
-  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
+  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: null, extras: 0, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
+  medium: { pixelRatio: 1.75, small: { pixelRatio: 2.25, megapixels: 1.6 }, samples: 2, bloom: 'plain', extras: 0.1, packed: true, shadowMapSize: 1024, light: 'less', detail: 0.6, trim: { error: 0.0047, shadow: 0.012 } },
+  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: 'fine', extras: 0.2, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
 };
 
 const isTouched = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
@@ -76,7 +80,7 @@ export const isInDoubt = (): boolean => isUnclear() && isOpen();
 
 /** What is done without on a device that is too slow (Governor). */
 export interface Saving {
-  /** Glow, half of the multisampling, the finer shadows, some of the layers of hair: hardly anybody sees that. Only 'auto' gives it up. */
+  /** The glow, and at the highest tier half of the multisampling, the finer shadows and some of the layers of hair: hardly anybody sees that. Only 'auto' gives it up. */
   extras: boolean;
   /** 1: fewer pixels, but cards that are still sharp; 2: the fewest they can be read with. */
   pixels: 0 | 1 | 2;

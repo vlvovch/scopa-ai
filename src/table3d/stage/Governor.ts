@@ -40,12 +40,12 @@ const FEW = { rate: 31.5, rest: 1.03, more: 1.2 };
 const ALL = 0.95;
 /** Less than now, for the pacer. */
 const LOWER = 0.95;
-/** A step has to make the picture this much faster, or it is taken back: something else is slow then. */
+/** A step has to make the picture this much faster, or it is taken back: something else is slow then. Of the extras half of what they are worth will do. */
 const WORTH = 1.1;
 /** Pixels are about this share of the work. If it cannot be enough to draw fewer, that is not tried. */
 const PIXELS = 0.7;
-/** And so much of it goes with the extras, and with the hair. */
-const SHARE = { extras: 0.2, hair: 0.08 };
+/** And so much of it goes with the hair. */
+const HAIR = 0.08;
 /** The pixels come back with a lower rate if the chip can do so many times what is asked of it then. */
 const ROOM = 1.35;
 /** Nothing is given back unless there is so much more room than is needed: it might have to go again. */
@@ -55,7 +55,7 @@ const SURE = 1.15;
  * then; and no step alone makes it quicker than `step`. For such a one `sure`
  * times what is needed will do: it cannot have been slow for want of a little.
  */
-const RECOVERED = { by: 1.25, step: 1.5, sure: 1.05 };
+const RECOVERED = { by: 1.25, step: 1.4, sure: 1.05 };
 
 /** Seconds that do not count: while a match gets going, after a step, before the chip is watched (it takes a moment to run at full speed). */
 const GRACE = { scene: 3, step: 1, lead: 0.5 };
@@ -105,8 +105,8 @@ export class Governor {
   private taken: Step[] = [];
   /** What has not made the picture faster: it is not slow because of that. */
   private readonly useless = new Set<Part>();
-  /** The step that has yet to prove its worth, the rate before it, and how much faster it can make the picture at most. */
-  private trial: { part: Part; undo: Partial<Saving>; rate: number; most: number } | null = null;
+  /** The step that has yet to prove its worth, the rate before it, and how much faster it has to make the picture, and can at most. */
+  private trial: { part: Part; undo: Partial<Saving>; rate: number; worth: number; most: number } | null = null;
   /** The chip is drawing so many times what is seen, to show whether it could do without saving. */
   private strained = 1;
   /** So many times more that may be tried, as soon as the table is still; and for how long it has been. */
@@ -135,8 +135,12 @@ export class Governor {
   /** Pictures a second of the screen that the gaps are of. */
   private screen = 0;
 
-  /** `may`: whether the extras and the hair may go. Otherwise what is shown stays, and only sharpness, rate and dust give way. */
-  constructor(private readonly drawing: Drawing, private readonly pacer: Pacer, private readonly may: { extras: boolean; hair: boolean }) {}
+  /**
+   * `may`: whether the hair may go, and the extras, by the share of the work that goes
+   * with them: 0 if they stay. If neither may, what is shown stays, and only sharpness,
+   * rate and dust give way.
+   */
+  constructor(private readonly drawing: Drawing, private readonly pacer: Pacer, private readonly may: { extras: number; hair: boolean }) {}
 
   /** The scene is another one. What the device can do without is known already. */
   restart(): void {
@@ -252,7 +256,7 @@ export class Governor {
     if (trial) {
       const gain = rate / trial.rate;
       // Where the screen can show no more, a gain cannot be seen either
-      if (gain >= WORTH || this.isEnough(rate)) {
+      if (gain >= trial.worth || this.isEnough(rate)) {
         // If it seems to be more the chip has got quicker meanwhile, and that is not the step's merit
         const own = Math.min(gain, trial.most);
         this.taken.push({ undo: trial.undo, gain: own });
@@ -327,7 +331,8 @@ export class Governor {
     if (!part || !saving) return this.slower(rate);
     const { pixels } = this.drawing;
     const most = part === 'pixels' ? pixels(this.saving) / pixels({ ...this.saving, ...saving }) : RECOVERED.step;
-    this.trial = { part, undo: { [part]: this.saving[part] }, rate, most };
+    const worth = part === 'extras' ? 1 / (1 - this.may.extras / 2) : WORTH;
+    this.trial = { part, undo: { [part]: this.saving[part] }, rate, worth, most };
     this.save({ ...saving, sparks: true });
     this.sound(GRACE.step);
   }
@@ -336,7 +341,7 @@ export class Governor {
   private nextPart(rate: number): [Part, Partial<Saving>] | null {
     const { saving, drawing, useless, may } = this;
     const { now, next, least } = this.rates();
-    if (may.extras && !saving.extras && !useless.has('extras')) return ['extras', { extras: true }];
+    if (may.extras > 0 && !saving.extras && !useless.has('extras')) return ['extras', { extras: true }];
     // Before there are fewer than that everything is tried
     const few = now < FEW.rate;
     if (!useless.has('pixels')) {
@@ -442,9 +447,9 @@ export class Governor {
 
   /** How much work a picture is now, as a share of one with nothing saved. */
   private get work(): number {
-    const { saving, drawing } = this, { extras, hair } = SHARE;
+    const { saving, drawing, may } = this;
     const pixels = 1 - PIXELS * (1 - drawing.pixels(saving) / drawing.pixels({ ...saving, pixels: 0 }));
-    return pixels * (saving.extras ? 1 - extras : 1) * (saving.hair ? 1 - hair : 1);
+    return pixels * (saving.extras ? 1 - may.extras : 1) * (saving.hair ? 1 - HAIR : 1);
   }
 
   /** Who can do `rate` with what is saved now could do without saving anything. */

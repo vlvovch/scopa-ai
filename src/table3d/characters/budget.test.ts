@@ -40,23 +40,27 @@ async function triangles(id: PersonaId, quality: QualityLevel) {
   return sum;
 }
 
-/** Triangles in the picture, and in the shadow map. One and the same form does both above the lowest quality. */
-const LOW: Record<PersonaId, readonly [number, number]> = {
+/** Triangles in the picture, and in the shadow map. At high quality one and the same form does both. */
+type Budget = readonly [seen: number, shadow: number];
+const LOW: Record<PersonaId, Budget> = {
   scimmietta: [58_000, 20_000], furbo: [43_000, 15_000], esperto: [20_000, 6200], claude: [90_000, 13_500], gemini: [78_000, 13_000],
   gpt: [88_000, 14_500], openrouter: [78_000, 14_500], apple: [80_000, 12_000], maschera: [63_000, 29_000],
 };
+/** The one with the most, the one whose skin is drawn once for every layer of fur, and those with the least and the most in the shadow. */
+const MEDIUM: Partial<Record<PersonaId, Budget>> = {
+  claude: [107_000, 13_500], furbo: [55_000, 15_000], esperto: [25_000, 6200], maschera: [78_000, 29_500],
+};
 
-describe('a figure at the lowest quality', () => {
-  it.each(Object.entries(LOW))('%s has no more than %j triangles', async (id, [seen, shadow]) => {
-    const sum = await triangles(id as PersonaId, 'low');
+describe.each([['low', LOW], ['medium', MEDIUM]] as const)('a figure at %s quality', (quality, budgets) => {
+  it.each(Object.entries(budgets))('%s has no more than %j triangles', async (id, [seen, shadow]) => {
+    const sum = await triangles(id as PersonaId, quality);
     expect(sum.seen).toBeLessThan(seen);
     expect(sum.shadow).toBeLessThan(shadow);
   }, 60_000);
 });
 
-describe('a figure at the other tiers', () => {
-  // The one with the most
-  it.each([['medium', 135_000], ['high', 230_000]] as const)('at %s has no more than %i triangles', async (quality, most) => {
-    expect((await triangles('claude', quality)).seen).toBeLessThan(most);
+describe('a figure at high quality', () => {
+  it('has no more than 230 000 triangles', async () => {
+    expect((await triangles('claude', 'high')).seen).toBeLessThan(230_000);
   }, 60_000);
 });

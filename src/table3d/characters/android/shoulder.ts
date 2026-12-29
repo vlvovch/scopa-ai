@@ -49,7 +49,7 @@ export function addBearings({ meshes: { body }, skeleton, spec: { plan } }: Huma
   const size = ballRadius(plan, look);
   const [x, y, z] = shoulderEnd(plan, look).at;
   const { geometry } = body;
-  // One geometry has one kind of number for everybody's bones: at low quality they are bytes
+  // One geometry has one kind of number for everybody's bones: in a figure with fewer triangles they are bytes
   const { normalized } = geometry.getAttribute('skinWeight');
   const rings = ([['L', 1], ['R', -1]] as const).flatMap(([side, sign]) => (look.bearing ?? bearing(look)).map(({ outline, surface }) => {
     const ring: BufferGeometry = new LatheGeometry(outline.map(([radius, height]) => new Vector2(radius * size, height * size)), SIDES);

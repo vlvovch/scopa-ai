@@ -134,7 +134,8 @@ export class CardMeshes {
   private printing: Promise<void> = Promise.resolve();
   private disposed = false;
 
-  constructor(readonly capacity: number, private readonly fine: boolean, private readonly anisotropy: number, low = false) {
+  /** `fine`: the pictures of the cards; `coarse`: their form. */
+  constructor(readonly capacity: number, private readonly fine: boolean, private readonly anisotropy: number, coarse = false) {
     this.uniforms = {
       uFaces: { value: null },
       uBack: { value: null },
@@ -149,7 +150,7 @@ export class CardMeshes {
     this.mark = dynamic(1);
     this.shadow = dynamic(4);
 
-    const geometry = createCardGeometry(low ? COARSE : undefined);
+    const geometry = createCardGeometry(coarse ? COARSE : undefined);
     geometry.setAttribute('aFace', this.face);
     geometry.setAttribute('aState', this.state);
     geometry.setAttribute('aMark', this.mark);
@@ -157,7 +158,7 @@ export class CardMeshes {
     this.cards = new InstancedMesh(geometry, this.material, capacity);
     this.cards.receiveShadow = true;
     const depth = createCardDepthMaterial();
-    if (low) this.caster = this.makeCaster(depth);
+    if (coarse) this.caster = this.makeCaster(depth);
     const caster = this.caster ?? this.cards;
     caster.customDepthMaterial = depth;
     caster.castShadow = true;

@@ -1,7 +1,7 @@
 // How often the chip has to fill a picture: the scene once, and then as few
 // passes over all of it as the tier needs.
 
-import { HalfFloatType, PerspectiveCamera, Scene, UnsignedInt101111Type, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { HalfFloatType, PerspectiveCamera, RGBAFormat, Scene, UnsignedInt101111Type, type ShaderMaterial, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { QualityLevel } from '../contract';
 import { Picture } from './Picture';
@@ -10,7 +10,7 @@ import { QUALITY } from './quality';
 /** A chip that knows what it is told; `keeps`: a picture is still there after its samples have been forgotten. */
 function renderer({ keeps = true, packs = [4, 2, 1], name = 'Mali-G710' } = {}) {
   let clear = [0, 0, 0, 1], drawn: number[] = clear, target: WebGLRenderTarget | null = null;
-  const passes: { what: string; target: WebGLRenderTarget | null }[] = [], forgotten: number[][] = [];
+  const passes: { what: string; target: WebGLRenderTarget | null; size: string; shader: string }[] = [], forgotten: number[][] = [];
   const known: Record<string, unknown> = {
     isContextLost: () => false,
     getExtension: () => ({}),
@@ -28,7 +28,10 @@ function renderer({ keeps = true, packs = [4, 2, 1], name = 'Mali-G710' } = {}) 
     renderer: {
       getContext: () => gl, resetState: vi.fn(), shadowMap: {}, domElement: { width: 1000, height: 2000 }, autoClear: true,
       setRenderTarget: (to: WebGLRenderTarget | null) => (target = to), getRenderTarget: () => target,
-      render: (root: object) => passes.push({ what: root instanceof Scene ? 'scene' : 'screen', target }),
+      render: (root: object) => passes.push({
+        what: root instanceof Scene ? 'scene' : 'screen', target, size: `${target?.width}x${target?.height}`,
+        shader: ((root as { material?: ShaderMaterial }).material?.fragmentShader ?? ''),
+      }),
     } as unknown as WebGLRenderer,
   };
 }
@@ -55,12 +58,44 @@ describe('a picture', () => {
     }
   });
 
-  it('has light in four bytes at low quality only, and only where the chip can', () => {
+  it('has light in four bytes at low and medium quality, and only where the chip can', () => {
     const type = (level: QualityLevel, packs?: number[]) => pictureAt(level, renderer({ packs })).passes[0].target!.texture.type;
     expect(type('low')).toBe(UnsignedInt101111Type);
     expect(type('low', [])).toBe(HalfFloatType);
-    expect(type('medium')).toBe(HalfFloatType);
+    expect(type('medium')).toBe(UnsignedInt101111Type);
     expect(type('high')).toBe(HalfFloatType);
+  });
+
+  it('can be waited for where the light itself cannot be read back', async () => {
+    const chip = renderer(), read = vi.fn<(from: WebGLRenderTarget) => Promise<void>>(() => Promise.resolve());
+    Object.assign(chip.renderer, { readRenderTargetPixelsAsync: read });
+    await pictureAt('medium', chip).picture.caughtUp();
+    const { texture } = read.mock.calls[0][0];
+    expect([texture.type, texture.format]).toEqual([HalfFloatType, RGBAFormat]);
+  });
+
+  it('takes the first layer of the glow from more of the picture at high quality, and all others alike', () => {
+    const glow = (level: QualityLevel) => pictureAt(level).passes.slice(1, 6);
+    const [medium, high] = [glow('medium'), glow('high')];
+    expect(medium.map(({ size }) => size)).toEqual(['90x180', '90x180', '45x90', '23x45', '11x23']);
+    expect(high.map(({ size }) => size)).toEqual(['180x360', '90x180', '45x90', '23x45', '11x23']);
+    expect(medium[0].shader).toContain('x = -2; x <= 2;');
+    expect(high[0].shader).toContain('x = -3; x <= 3;');
+    expect(medium.slice(1).map(({ shader }) => shader)).toEqual(high.slice(1).map(({ shader }) => shader));
+  });
+
+  it('keeps its glow as it is while that goes', () => {
+    const { picture, passes } = pictureAt('high');
+    picture.configure({ ...QUALITY.high, bloom: null });
+    picture.setSize({ width: 700, height: 1400 }, { width: 1000, height: 2000 });
+    passes.length = 0;
+    picture.settle(0.1);
+    picture.render(0);
+    expect(passes[1].size).toBe('180x360');
+    picture.settle();
+    passes.length = 0;
+    picture.render(0);
+    expect(passes.map(({ what }) => what)).toEqual(['scene', 'screen', 'screen']);
   });
 
   it('forgets its samples once they are made into pixels, unless the browser would lose the picture', () => {
