@@ -57,8 +57,8 @@ describe('QUALITY', () => {
   const { low, medium, high } = QUALITY;
 
   it('spares medium what hardly anybody sees, and high nothing', () => {
-    expect(medium).toMatchObject({ samples: 2, packed: true, shadowMapSize: 1024, light: 'less', bloom: 'plain' });
-    expect(high).toMatchObject({ samples: 4, packed: false, shadowMapSize: 4096, light: 'full', bloom: 'fine', trim: null });
+    expect(medium).toMatchObject({ samples: 2, packed: true, shadowMapSize: 1024, light: 'less', bloom: true });
+    expect(high).toMatchObject({ samples: 4, packed: false, shadowMapSize: 4096, light: 'full', bloom: true, trim: null });
     // Finer than low all the same
     expect(medium.trim!.error).toBeLessThan(low.trim!.error);
     expect(medium.detail).toBeGreaterThan(low.detail);
@@ -69,7 +69,7 @@ describe('QUALITY', () => {
   });
 
   it('knows of extras to do without wherever there is a glow, and only there', () => {
-    for (const { bloom, extras } of [low, medium, high]) expect(extras > 0).toBe(bloom !== null);
+    for (const { bloom, extras } of [low, medium, high]) expect(extras > 0).toBe(bloom);
   });
 });
 
@@ -78,13 +78,13 @@ describe('pixelRatios', () => {
 
   it('draws a phone\'s cards sharp in every tier', () => {
     expect(phone('high')).toEqual({ drawn: 2.625, shown: 2.625 });
-    expect(phone('medium').drawn).toBeCloseTo(2.25);
+    expect(phone('medium').drawn).toBe(2);
     expect(phone('low').drawn).toBeCloseTo(1.75);
   });
 
   it('never goes below what the cards can be read with', () => {
     for (const [width, height, device, sharp, least] of [
-      [412, 727, 2.625, 1.8, 1.49], [360, 640, 3.5, 2, 1.7], [390, 664, 3, 2, 1.6], [375, 550, 2, 1.99, 1.8],
+      [412, 727, 2.625, 1.8, 1.49], [360, 640, 3.5, 1.99, 1.7], [390, 664, 3, 1.99, 1.6], [375, 550, 2, 1.99, 1.8],
     ]) {
       expect(pixelRatios('medium', saves({ pixels: 1 }), width, height, device).drawn).toBeGreaterThan(sharp);
       expect(pixelRatios('medium', saves({ pixels: 2 }), width, height, device).drawn).toBeGreaterThan(least);

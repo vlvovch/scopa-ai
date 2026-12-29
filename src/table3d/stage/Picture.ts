@@ -12,15 +12,15 @@ import {
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { gpuCaughtUp } from '../venues/kit/pace';
 import { enlargeMaterial } from './enlarge';
-import { Glow, type GlowKind } from './Glow';
+import { Glow } from './Glow';
 import { gradeMaterial } from './grade';
 import { canPack, forgetSamples, forgetShadowColors, tryForgetting } from './samples';
 
 export interface PictureSpec {
   /** Multisampling of the scene. */
   samples: number;
-  /** How bright spots glow, if they do. */
-  bloom: GlowKind | null;
+  /** Whether bright spots glow. */
+  bloom: boolean;
   /** Light in four bytes for a pixel instead of eight: a little coarser in smooth dark shades. */
   packed: boolean;
 }
@@ -45,7 +45,7 @@ export class Picture {
   /** By whether there is a glow, and whether they write to the canvas. */
   private readonly grades: { glows: boolean; last: boolean; material: ShaderMaterial }[];
   private enlarges = false;
-  private bloom: GlowKind | null = null;
+  private bloom = false;
   private glowing = 0;
 
   constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, private readonly camera: Camera) {
@@ -56,7 +56,7 @@ export class Picture {
     forgetShadowColors(renderer);
   }
 
-  /** Whether the scene is now drawn into a target of another kind. setSize() has to follow. */
+  /** Whether the scene is now drawn into a target of another kind. */
   configure({ samples, bloom, packed }: PictureSpec): boolean {
     const { light } = this;
     const type = packed && canPack(this.renderer, samples) ? UnsignedInt101111Type : HalfFloatType;
@@ -69,8 +69,6 @@ export class Picture {
       light.dispose();
     }
     this.bloom = bloom;
-    // One that goes stays as it is until it is gone
-    if (bloom) this.glow.kind = bloom;
     return changed;
   }
 

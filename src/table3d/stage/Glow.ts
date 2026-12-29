@@ -2,24 +2,18 @@
 // white is taken out of the picture and blurred at five sizes. grade.ts adds
 // it again.
 //
-// It is made of the same few pixels in every window: soft as it is, nobody
-// could tell, and it keeps its size when 'auto' changes the number of pixels in
-// the middle of a game.
+// It is made of the same few pixels in every window and at every quality:
+// soft as it is, nobody could tell, and it keeps its size when 'auto' changes
+// the number of pixels in the middle of a game.
 
-import { HalfFloatType, WebGLRenderTarget, type ShaderMaterial, type Texture, type Vector2, type WebGLRenderer } from 'three';
+import { HalfFloatType, WebGLRenderTarget, type Texture, type Vector2, type WebGLRenderer } from 'three';
 import type { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { passMaterial } from './grade';
 
-/** Rows of the first layer if it is fine; each further one has half as many. */
-const ROWS = 360;
-/**
- * The first layer: its rows, how many readings it takes from the picture each way from
- * the middle, and how far apart, in pixels of its own. `fine` reads more than all the
- * others together; `plain` an eighth of that, and tiny glints that move light up in it
- * somewhat more often.
- */
-const FIRST = { fine: { rows: ROWS, reads: 3, apart: 0.55 }, plain: { rows: ROWS / 2, reads: 2, apart: 0.825 } };
-export type GlowKind = keyof typeof FIRST;
+/** Rows of the first two layers; each further one has half as many. */
+const ROWS = 180;
+/** Readings the first layer takes from the picture, each way from the middle. */
+const READS = 2;
 /** How far each layer after the first is blurred, in pixels of its own. */
 const REACH = [5, 7, 9, 11];
 
@@ -30,20 +24,26 @@ const HEAD = /* glsl */ `
 
 /**
  * The first layer: only what is brighter than white, blurred a little. Many
- * pixels become one, so it reads a good part of them, or small lights would
- * flicker. A pixel without a valid value (a normal of no length is enough) is
- * passed over: blurred on and on, a single one would blacken the whole picture.
- * The bits tell, because some compilers take it that isnan() is never true.
+ * pixels become one, and a small light between two readings would flicker as
+ * it moves. So each reading takes four pixels at once, at the corner they
+ * share, and the readings lie side by side; in a picture of more than 1800 rows
+ * a little apart, or they would not reach the next pixel of the layer. A pixel
+ * without a valid value (a normal of no length is enough) is passed over:
+ * blurred on and on, a single one would blacken the whole picture. The bits
+ * tell, because some compilers take it that isnan() is never true.
  */
-const bright = ({ reads, apart }: typeof FIRST.fine) => /* glsl */ `${HEAD}
+const BRIGHT = /* glsl */ `${HEAD}
   void main() {
     vec4 sum = vec4(0.0);
-    for (int y = -${reads}; y <= ${reads}; y++) for (int x = -${reads}; x <= ${reads}; x++) {
-      vec2 at = vec2(x, y) * ${apart};
-      vec3 c = texture2D(source, vUv + at * texel).rgb;
+    vec2 size = vec2(textureSize(source, 0)), here = vUv * size, pixel = size * texel;
+    float apart = max(2.0, 0.2 * pixel.y);
+    for (int y = -${READS}; y <= ${READS}; y++) for (int x = -${READS}; x <= ${READS}; x++) {
+      vec2 at = floor(here + 0.5) + vec2(x, y) * apart;
+      vec3 c = texture2D(source, at / size).rgb;
       float light = dot(c, vec3(0.2126, 0.7152, 0.0722));
       if ((floatBitsToUint(light) & 0x7f800000u) == 0x7f800000u) continue;
-      sum += vec4(c * smoothstep(1.0, 1.01, light), 1.0) * exp(-0.5 * dot(at, at));
+      vec2 away = 2.0 * (at - here) / pixel;
+      sum += vec4(c * smoothstep(1.0, 1.01, light), 1.0) * exp(-0.5 * dot(away, away));
     }
     gl_FragColor = vec4(sum.rgb / max(sum.a, 0.001), 1.0);
   }`;
@@ -74,44 +74,47 @@ function blur(reach: number): string {
   }`;
 }
 
+const layer = (name: string, shader: string) => ({
+  target: new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }),
+  material: passMaterial(name, shader),
+});
+
 export class Glow {
-  /** Counts from the next setAspect() on. */
-  kind: GlowKind = 'plain';
   /** From the narrowest to the widest; each is made from the one before. */
-  private readonly layers = [0, ...REACH].map(() => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }));
-  private readonly first: Record<GlowKind, ShaderMaterial> = { fine: passMaterial('GlowBright', bright(FIRST.fine)), plain: passMaterial('GlowBright', bright(FIRST.plain)) };
-  private readonly blurs = REACH.map((reach) => passMaterial(`GlowBlur${reach}`, blur(reach)));
+  private readonly layers = [layer('GlowBright', BRIGHT), ...REACH.map((reach) => layer(`GlowBlur${reach}`, blur(reach)))];
 
   get textures(): Texture[] {
-    return this.layers.map(({ texture }) => texture);
+    return this.layers.map(({ target }) => target.texture);
   }
 
   /** The layer that is drawn last. */
   get last(): WebGLRenderTarget {
-    return this.layers[this.layers.length - 1];
+    return this.layers[this.layers.length - 1].target;
   }
 
   setAspect(aspect: number): void {
-    this.layers.forEach((layer, i) => {
-      const rows = i === 0 ? FIRST[this.kind].rows : ROWS / 2 ** i;
-      layer.setSize(Math.max(1, Math.round(rows * aspect)), Math.round(rows));
+    this.layers.forEach(({ target }, i) => {
+      const rows = ROWS / 2 ** Math.max(0, i - 1);
+      target.setSize(Math.max(1, Math.round(rows * aspect)), Math.round(rows));
     });
   }
 
   render(renderer: WebGLRenderer, quad: FullScreenQuad, light: Texture): void {
     let source = light;
-    this.layers.forEach((layer, i) => {
-      const material = i === 0 ? this.first[this.kind] : this.blurs[i - 1];
+    for (const { target, material } of this.layers) {
       material.uniforms.source.value = source;
-      (material.uniforms.texel.value as Vector2).set(1 / layer.width, 1 / layer.height);
+      (material.uniforms.texel.value as Vector2).set(1 / target.width, 1 / target.height);
       quad.material = material;
-      renderer.setRenderTarget(layer);
+      renderer.setRenderTarget(target);
       quad.render(renderer);
-      source = layer.texture;
-    });
+      source = target.texture;
+    }
   }
 
   dispose(): void {
-    for (const part of [...this.layers, ...Object.values(this.first), ...this.blurs]) part.dispose();
+    for (const { target, material } of this.layers) {
+      target.dispose();
+      material.dispose();
+    }
   }
 }

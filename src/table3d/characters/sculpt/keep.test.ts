@@ -9,7 +9,7 @@ import { codeOf, forgetWaiting, keepSculptures, rememberSculpture, sculptureKey 
 import { QUALITY } from '../../stage/quality';
 import { packResults, unpackResults } from './pack';
 import { ellipsoid, limb, sphere, type Vec3 } from './sdf';
-import type { SculptPart } from './sculptor';
+import { toJob, type SculptPart } from './sculptor';
 import { runAtOnce } from './slices';
 
 const world = vi.hoisted(() => ({
@@ -303,6 +303,15 @@ describe('the name of a sculpture', () => {
     const { low, medium, high } = QUALITY, cell = (detail: number) => 0.1 / Math.sqrt(detail);
     const tiers = [low, medium, high, { ...medium, trim: null }, { ...medium, trim: low.trim }, { ...medium, trim: { ...medium.trim!, shadow: 0.02 } }];
     expect(new Set(tiers.map(({ detail, trim }) => name({ cell: cell(detail), trim }))).size).toBe(tiers.length);
+  });
+
+  it('is another one for a part with seams only where its tier takes more care of them', () => {
+    const [part] = figure(), names = (['low', 'medium', 'high'] as const).map((level) => {
+      const { detail, trim } = QUALITY[level];
+      return [false, true].map((seams) => sculptureKey([toJob({ ...part, seams }, [], { detail, trim })], [origin], 'abc'));
+    });
+    expect(names.map(([plain, seams]) => plain === seams)).toEqual([true, false, true]);
+    expect(new Set(names.flat()).size).toBe(4);
   });
 
   it('takes the code from the name of the built worker, and is not to be had without', () => {

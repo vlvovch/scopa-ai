@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Aptitude = typeof import('./aptitude');
 
-const KEY = 'table3d-aptitude';
+const KEY = 'table3d-aptitude-2';
 const DAY = 86_400_000;
 let kept: Map<string, string>;
 
@@ -61,17 +61,17 @@ async function ask(page: Aptitude, made: 'low' | 'medium', chip: ReturnType<type
 
 describe('a chip that is asked', () => {
   // Without the opponent, and on a table made for low, a picture is less work than what is asked for
-  const onLow = (ms: number) => ms / 1.8, onMedium = (ms: number) => ms / 1.4;
+  const onLow = (ms: number) => ms / 1.6, onMedium = (ms: number) => ms / 1.5;
 
-  it('gets medium if it is quick, and low if it is like the Mali-G710 that needs 43 ms for a picture at medium', async () => {
-    expect(await ask(await load(), 'low', madeUpChip(onLow(43)))).toMatchObject({ level: 'low', ms: expect.closeTo(43, -1) });
-    expect(await ask(await load(), 'low', madeUpChip(onLow(12)))).toMatchObject({ level: 'medium' });
-    expect(await ask(await load(), 'medium', madeUpChip(onMedium(43)))).toMatchObject({ level: 'low' });
-    expect(await ask(await load(), 'medium', madeUpChip(onMedium(20)))).toMatchObject({ level: 'medium' });
+  it('gets medium if it is quick, and low if it is like the Mali-G710 that needs 17 ms for a picture at medium', async () => {
+    expect(await ask(await load(), 'low', madeUpChip(onLow(17)))).toMatchObject({ level: 'low', ms: expect.closeTo(17, 0) });
+    expect(await ask(await load(), 'low', madeUpChip(onLow(6)))).toMatchObject({ level: 'medium' });
+    expect(await ask(await load(), 'medium', madeUpChip(onMedium(17)))).toMatchObject({ level: 'low' });
+    expect(await ask(await load(), 'medium', madeUpChip(onMedium(10)))).toMatchObject({ level: 'medium' });
   });
 
-  it('gets the same answer whatever its table was made for: medium only if that is the better picture in a long match, too', async () => {
-    for (const [ms, level] of [[14, 'medium'], [22, 'medium'], [27, 'low'], [30, 'low']] as const) {
+  it('gets the same answer whatever its table was made for: medium only if it keeps up in a long match, too', async () => {
+    for (const [ms, level] of [[7, 'medium'], [11, 'medium'], [14, 'low'], [17, 'low']] as const) {
       expect((await ask(await load(), 'low', madeUpChip(onLow(ms)))).level, `${ms} ms`).toBe(level);
       expect((await ask(await load(), 'medium', madeUpChip(onMedium(ms)))).level, `${ms} ms`).toBe(level);
     }
@@ -80,7 +80,7 @@ describe('a chip that is asked', () => {
   it('has an answer however slow it is', async () => {
     for (let ms = 20; ms <= 500; ms += 4) {
       kept.clear();
-      expect(await ask(await load(), 'medium', madeUpChip(ms)), `${ms} ms`).toMatchObject({ level: 'low', ms: expect.closeTo(ms * 1.4, -1) });
+      expect(await ask(await load(), 'medium', madeUpChip(ms)), `${ms} ms`).toMatchObject({ level: 'low', ms: expect.closeTo(ms * 1.5, -1) });
     }
   });
 
@@ -99,7 +99,7 @@ describe('a chip that is asked', () => {
   });
 
   it.each([[1, 400], [2, 140], [3, 100]])('is not misjudged because the page is busy meanwhile: %i times for %i ms', async (times, sec) => {
-    for (const [ms, level] of [[12, 'medium'], [43, 'low']] as const) for (let from = 0; from < 60; from += 5) {
+    for (const [ms, level] of [[8, 'medium'], [17, 'low']] as const) for (let from = 0; from < 60; from += 5) {
       kept.clear();
       const page = await load(), chip = madeUpChip(onLow(ms));
       const { caughtUp } = chip;
@@ -142,7 +142,7 @@ describe('a chip that is asked', () => {
     expect(page.isOpen()).toBe(false);
     page = await load();
     expect([page.known()?.level, page.isOpen()]).toEqual(['low', true]);
-    await ask(page, 'low', madeUpChip(onLow(22)));
+    await ask(page, 'low', madeUpChip(onLow(10)));
     expect((await load()).known()?.level).toBe('medium');
   });
 });

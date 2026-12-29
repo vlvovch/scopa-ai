@@ -170,6 +170,17 @@ describe('Governor', () => {
     }
   });
 
+  it('goes on to fewer pixels where the first step is a small one, as at medium, and not to a lower rate', () => {
+    for (const pixels of [0.4, 0.55, 0.7]) {
+      for (const ms of [18.5, 20, 21]) {
+        const { rate, looks } = play({ screen: 90, ms, level: 'medium', share: { ...SHARE, pixels } }, 120);
+        const steps = looks.map(({ saving }) => saving.pixels), name = `${ms} ms, pixels ${pixels}: ${steps}`;
+        expect(rate, name).toBe(45);
+        expect(steps, name).toEqual([...steps].sort());
+      }
+    }
+  });
+
   it('has no glow to give up at the lowest quality, but a little hair', () => {
     const { looks } = play({ screen: 60, ms: 60, auto: true, share: { ...SHARE, hair: 0.2 } }, 120);
     expect(looks.length).toBeGreaterThan(1);

@@ -74,28 +74,17 @@ describe('a picture', () => {
     expect([texture.type, texture.format]).toEqual([HalfFloatType, RGBAFormat]);
   });
 
-  it('takes the first layer of the glow from more of the picture at high quality, and all others alike', () => {
-    const glow = (level: QualityLevel) => pictureAt(level).passes.slice(1, 6);
-    const [medium, high] = [glow('medium'), glow('high')];
+  it('glows alike at every quality, and no small light falls between the readings of the first layer', () => {
+    const [medium, high] = (['medium', 'high'] as const).map((level) => pictureAt(level).passes.slice(1, 6));
     expect(medium.map(({ size }) => size)).toEqual(['90x180', '90x180', '45x90', '23x45', '11x23']);
-    expect(high.map(({ size }) => size)).toEqual(['180x360', '90x180', '45x90', '23x45', '11x23']);
-    expect(medium[0].shader).toContain('x = -2; x <= 2;');
-    expect(high[0].shader).toContain('x = -3; x <= 3;');
-    expect(medium.slice(1).map(({ shader }) => shader)).toEqual(high.slice(1).map(({ shader }) => shader));
-  });
-
-  it('keeps its glow as it is while that goes', () => {
-    const { picture, passes } = pictureAt('high');
-    picture.configure({ ...QUALITY.high, bloom: null });
-    picture.setSize({ width: 700, height: 1400 }, { width: 1000, height: 2000 });
-    passes.length = 0;
-    picture.settle(0.1);
-    picture.render(0);
-    expect(passes[1].size).toBe('180x360');
-    picture.settle();
-    passes.length = 0;
-    picture.render(0);
-    expect(passes.map(({ what }) => what)).toEqual(['scene', 'screen', 'screen']);
+    expect(high.map(({ size, shader }) => [size, shader])).toEqual(medium.map(({ size, shader }) => [size, shader]));
+    // Each reading takes the four pixels round a corner, and the next one the four beside them
+    const [{ shader }] = medium;
+    expect(shader).toContain('floor(here + 0.5) + vec2(x, y) * apart');
+    const [, least, share] = /apart = max\(([\d.]+), ([\d.]+) \* pixel\.y\)/.exec(shader)!.map(Number), reads = Number(/x <= (\d)/.exec(shader)![1]);
+    expect(least).toBe(2);
+    // Together they reach from one pixel of the layer to the next, however many rows the picture has
+    for (const rows of [900, 1450, 2175, 2900]) expect((2 * reads + 1) * Math.max(least, share * (rows / 180)), `${rows} rows`).toBeGreaterThanOrEqual(rows / 180);
   });
 
   it('forgets its samples once they are made into pixels, unless the browser would lose the picture', () => {

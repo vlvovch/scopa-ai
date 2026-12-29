@@ -13,7 +13,7 @@ import { storage } from '../../platform/storage';
 import type { QualityLevel } from '../contract';
 
 /** Not one of the settings: it is no choice of the player's. */
-const KEY = 'table3d-aptitude';
+const KEY = 'table3d-aptitude-2';
 /** Then it is found out anew: the browser or its driver may be another one. */
 const DAYS = 30;
 const LEVELS: readonly unknown[] = ['low', 'medium'];
@@ -65,19 +65,19 @@ export function learn(level: Aptitude['level'], ms: number): void {
 // Whoever changes one of these gives KEY another name: what the old ones said is kept
 
 /**
- * So many milliseconds a picture at medium may take. Tried with the governor on
- * made-up phones with 60 and 90 pictures a second: up to there medium draws more
- * pixels than low, and as many pictures, after twenty minutes on a hot phone, too;
- * soon after that fewer of the one or the other. With 120 that begins at 22.
+ * So many milliseconds a picture at medium may take: then the phone draws as many a
+ * second as at low, and still does, as sharp as low, once heat has made its chip 1.3
+ * times slower. Tried with the governor on made-up phones: with 120 pictures a second
+ * that goes up to 12.5, with 60 up to 15 or, if it gets hotter still, 12, with 90 up to 16.
  */
-const MAY_TAKE = 24;
+const MAY_TAKE = 12;
 /**
  * What is drawn to find out has medium's pixels, samples and glow, but no opponent,
- * and a table made for low has fewer triangles and a simpler light, too. So many
- * times longer takes the whole picture of medium: 1.6 to 2 times and 1.3 to 1.5
- * times on an Apple M4, by the opponent.
+ * and a table made for low has a simpler light, too. So many times longer takes the
+ * whole picture of medium. On an Apple M4 it was 1.7 times with Furbo and 1.45 with
+ * Claude on a table made for low, 1.65 and 1.4 on one made for medium.
  */
-const WHOLE = { low: 1.8, medium: 1.4 };
+const WHOLE = { low: 1.6, medium: 1.5 };
 
 let asked = false;
 

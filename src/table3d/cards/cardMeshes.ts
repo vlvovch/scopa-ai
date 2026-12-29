@@ -3,7 +3,7 @@
 // attention. Every card is one instance of each.
 
 import {
-  CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type MeshDepthMaterial, type MeshStandardMaterial,
+  BackSide, CustomBlending, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, type MeshDepthMaterial, type MeshStandardMaterial,
   OneFactor, OneMinusSrcAlphaFactor, PlaneGeometry, type Quaternion, ShaderMaterial, Vector3,
 } from 'three';
 import type { DeckType } from '../contract';
@@ -188,6 +188,8 @@ export class CardMeshes {
   private makeCaster(material: MeshDepthMaterial): InstancedMesh {
     const geometry = createCardGeometry(COARSE, false);
     geometry.setAttribute('aState', this.state);
+    // Unless it is told, three.js turns the side of a mesh's own depth material round with every picture, and the shadow flickers
+    material.shadowSide = BackSide;
     const caster = new InstancedMesh(geometry, material, this.capacity);
     caster.instanceMatrix = this.cards.instanceMatrix;
     caster.frustumCulled = false;

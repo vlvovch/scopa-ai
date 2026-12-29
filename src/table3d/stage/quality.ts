@@ -4,9 +4,8 @@
 // What the player notices first is whether the cards are sharp. So pixels are
 // the last thing to be saved, and never so many that the cards get hard to read.
 
-import type { Trim } from '../characters/sculpt/simplify';
+import type { TrimSpec } from '../characters/sculpt/simplify';
 import type { QualityLevel, QualitySetting } from '../contract';
-import type { GlowKind } from './Glow';
 import { isOpen, known } from './aptitude';
 
 /**
@@ -25,7 +24,7 @@ export interface QualitySpec {
   /** Multisampling of the scene. */
   samples: number;
   /** The glow around bright spots (Glow.ts). */
-  bloom: GlowKind | null;
+  bloom: boolean;
   /** Share of the work that goes with what can be done without first (Saving.extras): measured on an M4. */
   extras: number;
   /** Light in four bytes for a pixel instead of eight. */
@@ -35,13 +34,13 @@ export interface QualitySpec {
   /** Geometry and particle budgets scale with this (0..1). */
   detail: number;
   /** Triangles that say nothing are left out: of the figures by so much (characters/sculpt/simplify.ts), of cards and Esperto's tubes from the start. */
-  trim: Trim | null;
+  trim: TrimSpec | null;
 }
 
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
-  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: null, extras: 0, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
-  medium: { pixelRatio: 1.75, small: { pixelRatio: 2.25, megapixels: 1.6 }, samples: 2, bloom: 'plain', extras: 0.1, packed: true, shadowMapSize: 1024, light: 'less', detail: 0.6, trim: { error: 0.0047, shadow: 0.012 } },
-  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: 'fine', extras: 0.2, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
+  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: false, extras: 0, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
+  medium: { pixelRatio: 1.75, small: { pixelRatio: 2, megapixels: 1.6 }, samples: 2, bloom: true, extras: 0.1, packed: true, shadowMapSize: 1024, light: 'less', detail: 0.6, trim: { error: 0.0047, seams: 0.0028, shadow: 0.012 } },
+  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, extras: 0.2, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
 };
 
 const isTouched = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

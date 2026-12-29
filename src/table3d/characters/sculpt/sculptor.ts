@@ -24,7 +24,7 @@ import { runJob, type SculptJob, type SculptResult } from './job';
 import { codeOf, forgetWaiting, recallSculpture, rememberSculpture, sculptureKey } from './keep';
 import { packMorph, type Morph } from './morph';
 import { join, type Shape, type Vec3 } from './sdf';
-import type { ShadowForm, Trim } from './simplify';
+import type { ShadowForm, TrimSpec } from './simplify';
 import type { Binding } from './skin';
 import { nextTask, runSliced } from './slices';
 import type { SculptRequest, SculptResponse } from './sculpt.worker';
@@ -64,6 +64,8 @@ export interface SculptPart {
   occlusionReach?: number;
   /** Something is written on its points when it is finished (android/headLines.ts): it keeps all of them, only its shadow is made simpler. */
   drawn?: boolean;
+  /** It has thin dark seams, which show every step in them: fewer of its triangles are left out where the tier says so (TrimSpec). */
+  seams?: boolean;
 }
 
 export interface SculptOptions {
@@ -71,7 +73,7 @@ export interface SculptOptions {
   /** 0..1, from the quality tier: coarser meshes below 1. */
   detail?: number;
   /** Fewer triangles where they say nothing, and a coarser form for the shadow (simplify.ts). */
-  trim?: Trim | null;
+  trim?: TrimSpec | null;
   /** Called with each mesh as soon as its last part has come, when the workers may still be busy with the others. */
   finished?: (name: string, geometry: BufferGeometry) => void;
 }
@@ -118,7 +120,7 @@ function finenessOf({ shape, cell, drawn }: SculptPart, { detail = 1, trim }: Sc
 
 /** For the workers. */
 export function toJob(part: SculptPart, parts: SculptPart[], options: SculptOptions): SculptJob {
-  const { skeleton } = options;
+  const { skeleton, trim } = options;
   const origin = part.origin ?? CENTRE;
   const local = (p: Vec3): Vec3 => [p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]];
   let binding: Binding | null = null;
@@ -145,7 +147,7 @@ export function toJob(part: SculptPart, parts: SculptPart[], options: SculptOpti
     occluder: shading.length ? join(part.shape, ...shading).node : null,
     binding,
     morphs: (part.morphs ?? []).map(packMorph),
-    trim: options.trim ? { ...options.trim, error: part.drawn ? 0 : options.trim.error } : null,
+    trim: trim ? { error: part.drawn ? 0 : (part.seams ? trim.seams : undefined) ?? trim.error, shadow: trim.shadow } : null,
   };
 }
 

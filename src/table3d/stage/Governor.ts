@@ -40,7 +40,7 @@ const FEW = { rate: 31.5, rest: 1.03, more: 1.2 };
 const ALL = 0.95;
 /** Less than now, for the pacer. */
 const LOWER = 0.95;
-/** A step has to make the picture this much faster, or it is taken back: something else is slow then. Of the extras half of what they are worth will do. */
+/** A step has to make the picture this much faster, or it is taken back: something else is slow then. If no more than a little can be expected of it, half of that will do. */
 const WORTH = 1.1;
 /** Pixels are about this share of the work. If it cannot be enough to draw fewer, that is not tried. */
 const PIXELS = 0.7;
@@ -331,7 +331,9 @@ export class Governor {
     if (!part || !saving) return this.slower(rate);
     const { pixels } = this.drawing;
     const most = part === 'pixels' ? pixels(this.saving) / pixels({ ...this.saving, ...saving }) : RECOVERED.step;
-    const worth = part === 'extras' ? 1 / (1 - this.may.extras / 2) : WORTH;
+    // Of the glow alone, or of a few pixels, no more can be expected than so much
+    const share = part === 'extras' ? this.may.extras : part === 'pixels' ? PIXELS * (1 - 1 / most) : 1;
+    const worth = Math.min(WORTH, 1 / (1 - share / 2));
     this.trial = { part, undo: { [part]: this.saving[part] }, rate, worth, most };
     this.save({ ...saving, sparks: true });
     this.sound(GRACE.step);

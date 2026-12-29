@@ -174,7 +174,7 @@ describe('Stage', () => {
       stage.scene.add(opponent);
       await vi.advanceTimersByTimeAsync(1000);
       await asked;
-      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x2']));
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['822x1450x2']));
       expect(drawings.flatMap(({ names }) => names)).toEqual([]);
       expect(known()).toMatchObject({ chip: 'a chip', level: 'low' });
 
@@ -193,14 +193,14 @@ describe('Stage', () => {
       stage.resize(phone.width, phone.height);
       await vi.advanceTimersByTimeAsync(1000);
       await asked;
-      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['925x1631x2']));
+      expect(new Set(drawings.map(({ size }) => size))).toEqual(new Set(['822x1450x2']));
       drawings.length = 0;
       stage.render();
       expect(drawings[0].size).toBe('719x1269x2');
     });
 
     it('and goes by what the table was made for: for medium it is more work already', async () => {
-      ms = 15;
+      ms = 7.7;
       for (const made of ['low', 'medium'] as const) {
         stage.dispose();
         stage = new Stage({ manual: true, quality: made });
@@ -290,13 +290,13 @@ describe('Stage', () => {
     });
 
     it('does without the glow of medium for good, though that saves no more than a tenth, and at high the same would not count', () => {
-      const cost = (stage: Stage) => (stage.savings.extras ? 23 : 25) * millions(stage) / 1.6;
+      const cost = (stage: Stage) => (stage.savings.extras ? 23 : 25) * millions(stage) / 1.25;
       expect(play('auto', 6, 60, 60, cost).savings.extras).toBe(true);
       expect(play('auto', 8, 60, 60, cost).savings.extras).toBe(false);
     });
 
     it('keeps what a level chosen by hand shows, and lowers sharpness and rate', () => {
-      const { savings, rates, at } = play('medium', 6, 90, 60, (stage) => 16 * millions(stage));
+      const { savings, rates, at } = play('medium', 6, 90, 60, (stage) => 20 * millions(stage));
       expect([shadows, hair]).toEqual([['medium'], ['medium']]);
       expect(savings.pixels).toBeGreaterThan(0);
       expect(rates.asked).toBeCloseTo(45, 0);

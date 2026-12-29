@@ -98,7 +98,7 @@ export function handParts(plan: BodyPlan, look: AndroidLook): SculptPart[] {
   });
 
   return [
-    { name: 'handPlates', bones: ['handL', 'handR'], sharpness: RIGID, cell: 0.0235, shape: finish(look, 'hand', plate, onHand) },
+    { name: 'handPlates', seams: true, bones: ['handL', 'handR'], sharpness: RIGID, cell: 0.0235, shape: finish(look, 'hand', plate, onHand) },
     { name: 'cushions', bones: ['handL', 'handR'], sharpness: RIGID, cell: 0.025, shape: finish(look, 'palm', cushion, onHand) },
     { name: 'palms', bones: ['handL', 'handR'], sharpness: RIGID, cell: 0.038, shape: onHand(palm) },
     ...parts,

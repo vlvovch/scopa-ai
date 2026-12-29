@@ -18,6 +18,12 @@ export interface Trim {
   shadow: number;
 }
 
+/** What a tier leaves out. */
+export interface TrimSpec extends Trim {
+  /** How far a surface with thin dark seams may be off (`seams` in sculptor.ts), if that is less: a seam shows every step. */
+  seams?: number;
+}
+
 /** What only casts a shadow: no colours, no morphs. */
 export interface ShadowForm {
   positions: Float32Array;

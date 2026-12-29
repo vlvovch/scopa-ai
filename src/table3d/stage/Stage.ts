@@ -194,7 +194,7 @@ export class Stage {
     this.savings = saving;
     this.pacer.most = saving.most;
     const { samples, bloom, packed } = QUALITY[level];
-    const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: null, packed } : { samples, bloom, packed });
+    const changes = this.picture.configure(saving.extras ? { samples: Math.min(samples, 2), bloom: false, packed } : { samples, bloom, packed });
     if (changes) this.untried = drawables(this.scene);
     this.resize(this.width, this.height);
     this.tellTiers();

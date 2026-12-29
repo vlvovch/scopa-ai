@@ -59,6 +59,12 @@ describe.each([['low', LOW], ['medium', MEDIUM]] as const)('a figure at %s quali
   }, 60_000);
 });
 
+it.each(['claude', 'gemini', 'gpt', 'openrouter', 'apple'] as const)('the seams on the hands of %s stay straight at medium', async (id) => {
+  const [parts, options] = await order(id, 'medium');
+  const errors = Object.fromEntries(parts.map((part) => [part.name, toJob(part, parts, options).trim!.error]));
+  expect(errors.handPlates).toBeLessThan(0.65 * errors.palms);
+}, 60_000);
+
 describe('a figure at high quality', () => {
   it('has no more than 230 000 triangles', async () => {
     expect((await triangles('claude', 'high')).seen).toBeLessThan(230_000);
