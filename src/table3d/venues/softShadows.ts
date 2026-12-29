@@ -4,7 +4,7 @@
 // its filter is replaced here, once, for all materials.
 
 import { ShaderChunk } from 'three';
-import { SIMPLER } from './simplerLight';
+import { FEW_READS } from './simplerLight';
 
 /** Depth range of the key light's shadow camera; the filter needs it to measure gaps. */
 export const SHADOW_NEAR = 4;
@@ -57,7 +57,7 @@ const FILTER = /* glsl */ `
 `;
 
 /**
- * At the lowest quality: four soft samples round about, and only where they do not
+ * For less light (simplerLight.ts): four soft samples round about, and only where they do not
  * agree five more between them. Side by side they need no noise to look smooth. One
  * width will do for all: what lies on the table has its own soft shadow
  * (cards/cardMeshes.ts).
@@ -94,5 +94,5 @@ export function installSoftShadows(): void {
   const divide = 'shadowCoord.xyz /= shadowCoord.w;';
   // Another version of three.js: keep its own filter.
   if (start < 0 || end < 0 || !source.includes(divide)) return;
-  ShaderChunk.shadowmap_pars_fragment = (source.slice(0, start) + `#ifdef ${SIMPLER}\n${SHORT_FILTER}\n#else\n${FILTER}\n#endif\n` + source.slice(end + ') * 0.2;'.length)).replace(divide, RECEIVER_PLANE);
+  ShaderChunk.shadowmap_pars_fragment = (source.slice(0, start) + `#ifdef ${FEW_READS}\n${SHORT_FILTER}\n#else\n${FILTER}\n#endif\n` + source.slice(end + ') * 0.2;'.length)).replace(divide, RECEIVER_PLANE);
 }

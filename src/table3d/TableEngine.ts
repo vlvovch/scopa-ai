@@ -27,7 +27,7 @@ import { Speaker } from './speech/Speaker';
 import { known } from './stage/aptitude';
 import type { Measuring } from './stage/Measuring';
 import { momentOf } from './stage/moment';
-import { isInDoubt, levelFor } from './stage/quality';
+import { isInDoubt, levelFor, QUALITY } from './stage/quality';
 import { Stage } from './stage/Stage';
 import { asksToMeasure } from './ui/load';
 import { createTable, createVenue } from './venues';
@@ -551,7 +551,7 @@ export class TableEngine {
     this.table?.dispose();
     this.table = this.cloth = null;
     this.madeFor = quality;
-    this.stage.simpleLight = quality === 'low';
+    this.stage.light = QUALITY[quality].light;
     this.takeCards();
   }
 
@@ -573,9 +573,9 @@ export class TableEngine {
     this.effects.cards = cards;
   }
 
-  /** The simpler light reads the shadow map in few places, which only a small map forgives. */
+  /** With less than the full light the shadow map is read in few places, and one larger than it was made for would show steps. */
   private shadowsFor(level: QualityLevel): QualityLevel {
-    return this.madeFor === 'low' ? 'low' : level;
+    return this.stage.light === 'full' ? level : this.madeFor ?? level;
   }
 
   /** Resolves when what is going to be in the scene can be drawn in its light without waiting. */

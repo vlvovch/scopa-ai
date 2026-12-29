@@ -8,6 +8,14 @@ import type { Trim } from '../characters/sculpt/simplify';
 import type { QualityLevel, QualitySetting } from '../contract';
 import { isOpen, known } from './aptitude';
 
+/**
+ * How much is done for the light on each pixel (venues/simplerLight.ts). `less`: without
+ * what hardly anybody sees, the lamps behind the opponent on all that is not him, the
+ * finest steps at the edge of a shadow, the sheen of the cloth. `least`: what a lamp
+ * does comes from a short formula besides, and bright edges are duller.
+ */
+export type Light = 'full' | 'less' | 'least';
+
 export interface QualitySpec {
   /** Pixels drawn for one of the page's, each way, in a window of any size. */
   pixelRatio: number;
@@ -19,6 +27,7 @@ export interface QualitySpec {
   /** Light in four bytes for a pixel instead of eight. */
   packed: boolean;
   shadowMapSize: number;
+  light: Light;
   /** Geometry and particle budgets scale with this (0..1). */
   detail: number;
   /** Figures lose the triangles that say nothing (characters/sculpt/simplify.ts). */
@@ -26,9 +35,9 @@ export interface QualitySpec {
 }
 
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
-  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: false, packed: true, shadowMapSize: 1024, detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
-  medium: { pixelRatio: 1.75, small: { pixelRatio: 2.25, megapixels: 1.6 }, samples: 4, bloom: true, packed: false, shadowMapSize: 2048, detail: 0.6, trim: null },
-  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, packed: false, shadowMapSize: 4096, detail: 1, trim: null },
+  low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: false, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
+  medium: { pixelRatio: 1.75, small: { pixelRatio: 2.25, megapixels: 1.6 }, samples: 4, bloom: true, packed: false, shadowMapSize: 2048, light: 'full', detail: 0.6, trim: null },
+  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
 };
 
 const isTouched = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;

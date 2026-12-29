@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { ClothId, QualityLevel } from '../contract';
 import { TABLE } from '../space';
+import { QUALITY } from '../stage/quality';
 import { arc, contourFill, roundedContour, type ContourPoint } from './kit/loft';
 import type { Pace } from './kit/pace';
 
@@ -66,7 +67,7 @@ export class ClothMaterial extends MeshPhysicalMaterial {
       roughness: look.roughness,
       metalness: 0,
     });
-    if (quality !== 'low') {
+    if (QUALITY[quality].light === 'full') {
       this.sheen = 1;
       this.sheenColor = look.sheen;
       this.sheenRoughness = 0.42;

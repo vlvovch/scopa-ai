@@ -7,7 +7,7 @@ import { prepare } from '../../stage/programs';
 import { QUALITY } from '../../stage/quality';
 import { castInView } from '../casters';
 import { LightingRig, type LightingRecipe } from '../lighting';
-import { simplerLight } from '../simplerLight';
+import { lightWith } from '../simplerLight';
 import type { Venue, VenueOptions } from '../Venue';
 import { Backdrop } from './backdrop';
 import { Dust } from './dust';
@@ -63,7 +63,7 @@ export async function buildVenue(recipe: VenueRecipe, options: VenueOptions): Pr
   const lit = new Scene();
   lit.add(object);
   rig.enter(lit);
-  if (quality === 'low') simplerLight(lit);
+  lightWith(QUALITY[quality].light, lit);
   const camera = new PerspectiveCamera();
   void prepare(renderer, lit, camera, lit);
   options.lit?.(lit);

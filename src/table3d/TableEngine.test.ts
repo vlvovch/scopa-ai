@@ -9,6 +9,7 @@ import { Director } from './director/Director';
 import { CardSounds } from './sound/CardSounds';
 import { Speaker } from './speech/Speaker';
 import { known, learn, meet } from './stage/aptitude';
+import { QUALITY, type Light } from './stage/quality';
 import { acquireTableEngine, dismissTable, prepareTable, releaseEngine, type EngineOptions, type TableEngine } from './TableEngine';
 
 const world = vi.hoisted(() => ({
@@ -22,7 +23,7 @@ const world = vi.hoisted(() => ({
   laid: [] as string[],
   /** Everything that was made, and for which tier; and the stage it is on. */
   made: [] as string[],
-  on: null as { simpleLight: boolean } | null,
+  on: null as { light: Light } | null,
   setCloth: vi.fn<(cloth: string) => Promise<void>>(() => Promise.resolve()),
   setVenueQuality: vi.fn(),
   /** What the place was told to throw its shadows for; `resized` is what the stage tells after a change of its size. */
@@ -63,7 +64,7 @@ vi.mock('./stage/Stage', async () => {
       },
       remove: vi.fn(),
     };
-    simpleLight = false;
+    light: Light = 'full';
     constructor() {
       world.on = this;
     }
@@ -639,7 +640,7 @@ describe('TableEngine', () => {
       current();
       await finish('osteria', 'furbo');
       expect(world.made.sort()).toEqual([`furbo ${to}`, `osteria ${to}`, `redCheck ${to}`]);
-      expect(world.on!.simpleLight).toBe(to === 'low');
+      expect(world.on!.light).toBe(QUALITY[to].light);
       expect(world.setVenueQuality).toHaveBeenLastCalledWith(to);
       // That was that
       void prepareTable({ ...options, quality: to });
@@ -659,12 +660,12 @@ describe('TableEngine', () => {
 
     it('leaves the light as it is until then, and with the simpler one the small shadow map that belongs to it', async () => {
       await play('low', 'medium');
-      expect(world.on!.simpleLight).toBe(true);
+      expect(world.on!.light).toBe('least');
       expect(world.setVenueQuality).toHaveBeenLastCalledWith('low');
       expect(world.setCharacterQuality).toHaveBeenLastCalledWith('medium');
       // Nor is a new cloth lit in another way than what is beside it
       void engine.configure({ ...options, quality: 'medium', tableCloth: 'lemon' });
-      expect(world.on!.simpleLight).toBe(true);
+      expect(world.on!.light).toBe('least');
     });
 
     it('is that of all that is to be seen when somebody else sits down in it, at the same place too', async () => {
@@ -673,13 +674,13 @@ describe('TableEngine', () => {
       await finish('terrazza', 'claude');
       engine.update(round);
       void engine.configure({ ...options, opponent: 'claude', quality: 'low' });
-      expect(world.on!.simpleLight).toBe(false);
+      expect(world.on!.light).toBe(QUALITY.medium.light);
       world.made = [];
       const next = watch(engine.configure({ ...options, opponent: 'gemini', quality: 'low' }));
       await finish('terrazza', 'gemini');
       expect(next.is).toBe('up');
       expect(world.made.sort()).toEqual(['gemini low', 'lemon low', 'terrazza low']);
-      expect(world.on!.simpleLight).toBe(true);
+      expect(world.on!.light).toBe('least');
       // The new cards know nothing of the game before
       expect(world.shown.mock.calls.map(([snapshot]) => snapshot)).toEqual([round, round]);
     });
@@ -736,7 +737,7 @@ describe('TableEngine', () => {
       expect(first.dispose).toHaveBeenCalledOnce();
       expect(second.setActions).toHaveBeenLastCalledWith(actions);
       expect(world.shown).toHaveBeenCalledOnce();
-      expect(world.on!.simpleLight).toBe(false);
+      expect(world.on!.light).toBe(QUALITY.medium.light);
       expect(steps).toEqual([...steps].sort((a, b) => a - b));
       expect(world.stage.examine).toHaveBeenCalledOnce();
     });
@@ -748,7 +749,7 @@ describe('TableEngine', () => {
       current();
       await finish('osteria', 'furbo');
       expect(prepared.is).toBe('pending');
-      expect([made(), world.on!.simpleLight]).toEqual([[...sceneAt('low'), ...sceneAt('medium')].sort(), true]);
+      expect([made(), world.on!.light]).toEqual([[...sceneAt('low'), ...sceneAt('medium')].sort(), 'least']);
       await finish('osteria', 'furbo');
       expect(prepared.is).toBe('up');
       expect(acquireTableEngine(options)).toBe(engine);

@@ -13,7 +13,7 @@ import {
   type Object3D,
 } from 'three';
 import type { QualityLevel, QualitySetting } from '../contract';
-import { fullLight, simplerLight } from '../venues/simplerLight';
+import { lightWith } from '../venues/simplerLight';
 import { examine, meet } from './aptitude';
 import { chipOf } from './chip';
 import { framingFor } from './framing';
@@ -22,7 +22,7 @@ import type { Moment } from './moment';
 import { Pacer } from './Pacer';
 import { Picture, type PixelSize } from './Picture';
 import { drawables, prepare, programsReady, rehearse, unveiled } from './programs';
-import { hairLevel, levelFor, NOTHING, pixelRatios, QUALITY, type HairLevel, type Saving } from './quality';
+import { hairLevel, levelFor, NOTHING, pixelRatios, QUALITY, type HairLevel, type Light, type Saving } from './quality';
 import { Readout } from './Readout';
 
 export type FrameCallback = (dt: number, time: number) => void;
@@ -59,11 +59,11 @@ export class Stage {
   readonly canvas: HTMLCanvasElement;
   quality: QualityLevel;
   /**
-   * What is made ready from now on is lit with less work (venues/simplerLight.ts).
-   * `quality` may change in the middle of a match; this may not, or things would lie
-   * side by side in two kinds of light. So whoever makes them says it.
+   * How what is made ready from now on is lit. `quality` may change in the middle of a
+   * match; this may not, or things would lie side by side in two kinds of light. So
+   * whoever makes them says it.
    */
-  simpleLight: boolean;
+  light: Light;
   /** The camera does not sway by itself (prefers-reduced-motion). */
   calm = false;
   /** What goes on at the table (moment.ts). */
@@ -134,7 +134,7 @@ export class Stage {
     meet(chipOf(this.renderer));
     const setting = options.quality ?? 'auto';
     this.quality = levelFor(setting);
-    this.simpleLight = this.quality === 'low';
+    this.light = QUALITY[this.quality].light;
     this.governor = this.governorFor(setting);
     this.picture = new Picture(this.renderer, this.scene, this.camera);
     this.picture.configure(QUALITY[this.quality]);
@@ -283,7 +283,7 @@ export class Stage {
       if (left) left.visible = true;
     };
     const gone = () => document.hidden || renderer.getContext().isContextLost();
-    await examine(this.simpleLight ? 'low' : 'medium', draw, () => picture.caughtUp(), gone);
+    await examine(this.light === 'least' ? 'low' : 'medium', draw, () => picture.caughtUp(), gone);
     this.setQuality(this.quality, this.savings);
     picture.settle();
     // All of it has been drawn into a target like that one already
@@ -387,7 +387,7 @@ export class Stage {
 
   /** Starts the programs of what is going to be in the scene, for the light in `lit`. */
   prepare(object: Object3D, lit: Scene = this.scene): Promise<void> {
-    (this.simpleLight ? simplerLight : fullLight)(object);
+    lightWith(this.light, object);
     return prepare(this.renderer, object, this.camera, lit);
   }
 

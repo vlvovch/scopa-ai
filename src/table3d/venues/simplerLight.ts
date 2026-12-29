@@ -1,18 +1,26 @@
-// Less work for every pixel at the lowest quality. What a lamp does to matter is
-// computed with the short formula that games on phones use, a lamp that does not
-// reach a pixel is skipped, and the lamps behind the opponent, which are there
-// to outline him, are left out where they do not reach at all: cards, cloth,
-// what stands on the table. The filter for the shadows is in softShadows.ts.
+// Less work for every pixel, as much less as the tier says (`light` in
+// stage/quality.ts):
 //
-// It is switched on for each material (simplerLight), by names that three.js
-// makes part of the program: the shaders of the other tiers stay as they are.
+// - `less`: the lamps behind the opponent, which are there to outline him, light
+//   him alone, and not cards, cloth and what stands on the table; and the shadow
+//   map is read in few places (softShadows.ts).
+// - `least`: besides, what a lamp does to matter is computed with the short
+//   formula that games on phones use, and a lamp that does not reach a pixel is
+//   skipped.
+//
+// It is switched on for each material (lightWith), by names that three.js makes
+// part of the program: with `full` light nothing of this is in the shaders.
 
 import { Mesh, ShaderChunk, type Material, type MeshStandardMaterial, type Object3D } from 'three';
+import type { Light } from '../stage/quality';
 
-/** Defined in every material that is lit with less work. */
+/** The short formula. */
 export const SIMPLER = 'SIMPLER_LIGHT';
-/** Besides: only the lamp over the table, and none of those behind the opponent. */
-const NO_RIMS = 'NO_RIM_LIGHTS';
+/** The short filter for the shadows. */
+export const FEW_READS = 'FEW_SHADOW_READS';
+/** Only the lamp over the table, and none of those behind the opponent. */
+export const NO_RIMS = 'NO_RIM_LIGHTS';
+const NAMES = [SIMPLER, FEW_READS, NO_RIMS];
 
 const DIRECT = 'float dotNL = saturate( dot( geometryNormal, directLight.direction ) );';
 
@@ -65,23 +73,18 @@ export const outlined = (object: Object3D): void => void (object.userData.outlin
 const litOf = (object: Object3D): MeshStandardMaterial[] =>
   (object instanceof Mesh ? ([object.material].flat() as Material[]).filter(isLit) : []);
 
-/** Everything in `root` is lit with less work from now on. */
-export function simplerLight(root: Object3D, behind = root.userData.outlined === true): void {
+/** Everything in `root` is lit like that from now on. */
+export function lightWith(light: Light, root: Object3D, behind = root.userData.outlined === true): void {
+  const less = light !== 'full', least = light === 'least';
   for (const material of litOf(root)) {
-    if (material.defines?.[SIMPLER] !== undefined) continue;
-    material.defines = { ...material.defines, [SIMPLER]: '', ...(!behind && { [NO_RIMS]: '' }) };
+    const has = (name: string) => material.defines?.[name] !== undefined;
+    // Another program only if it has to be
+    if (has(FEW_READS) === less && has(SIMPLER) === least) continue;
+    const others = Object.entries(material.defines ?? {}).filter(([name]) => !NAMES.includes(name));
+    material.defines = {
+      ...Object.fromEntries(others), ...(least && { [SIMPLER]: '' }), ...(less && { [FEW_READS]: '' }), ...(less && !behind && { [NO_RIMS]: '' }),
+    };
     material.needsUpdate = true;
   }
-  root.children.forEach((child) => simplerLight(child, behind || child.userData.outlined === true));
-}
-
-/** Everything in `root` is lit as at the other tiers again. */
-export function fullLight(root: Object3D): void {
-  root.traverse((node) => {
-    for (const material of litOf(node)) {
-      if (material.defines?.[SIMPLER] === undefined) continue;
-      material.defines = Object.fromEntries(Object.entries(material.defines).filter(([name]) => name !== SIMPLER && name !== NO_RIMS));
-      material.needsUpdate = true;
-    }
-  });
+  root.children.forEach((child) => lightWith(light, child, behind || child.userData.outlined === true));
 }

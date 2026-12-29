@@ -127,10 +127,10 @@ describe('Stage', () => {
     stage.choose('low');
     await stage.prepare(cloth);
     expect(isSimple()).toBe(false);
-    stage.simpleLight = true;
+    stage.light = 'least';
     await stage.prepare(cloth);
     expect(isSimple()).toBe(true);
-    stage.simpleLight = false;
+    stage.light = 'full';
     await stage.prepare(cloth);
     expect(isSimple()).toBe(false);
   });
