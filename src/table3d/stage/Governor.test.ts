@@ -33,7 +33,7 @@ function play({ screen, ms, level = 'low', auto = false, share = SHARE, heat, mi
   const saved: { sec: number; saving: Saving }[] = [];
   const rates: { sec: number; rate: number }[] = [];
   /** Moments in which each picture is drawn more than once. */
-  const strains: { from: number; to: number }[] = [];
+  const strains: { from: number; to: number; times: number }[] = [];
   let saving = NOTHING, now = 0, times = 1, due = 0, missed = 0;
   const governor = new Governor({
     pixels,
@@ -43,7 +43,7 @@ function play({ screen, ms, level = 'low', auto = false, share = SHARE, heat, mi
       saved.push({ sec: now, saving });
     },
     strain: (next) => {
-      if (next > 1) strains.push({ from: now, to: Infinity });
+      if (next > 1) strains.push({ from: now, to: Infinity, times: next });
       else strains[strains.length - 1].to = now;
       times = next;
       due = 0;
@@ -179,6 +179,13 @@ describe('Governor', () => {
         expect(steps, name).toEqual([...steps].sort());
       }
     }
+  });
+
+  it('strains the chip by as much as the glow is worth at that level, and a little more', () => {
+    // Without the glow alone: 1.15 times a picture in full
+    const { looks, strains } = play({ screen: 60, ms: (sec) => (sec < 9 ? 18.2 : 5), level: 'medium', auto: true }, 60);
+    expect(looks[0].saving).toMatchObject({ extras: true, pixels: 0 });
+    expect(strains[0].times).toBeCloseTo(1.15 / (1 - QUALITY.medium.extras), 5);
   });
 
   it('does not take the fewest pixels for the whole match because the chip was slow at the start', () => {

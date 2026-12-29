@@ -40,7 +40,7 @@ export interface QualitySpec {
 export const QUALITY: Record<QualityLevel, QualitySpec> = {
   low: { pixelRatio: 1.25, small: { pixelRatio: 1.75, megapixels: 1 }, samples: 2, bloom: false, extras: 0, packed: true, shadowMapSize: 1024, light: 'least', detail: 0.5, trim: { error: 0.006, shadow: 0.012 } },
   medium: { pixelRatio: 1.75, small: { pixelRatio: 2, megapixels: 1.6 }, samples: 2, bloom: true, extras: 0.1, packed: true, shadowMapSize: 1024, light: 'less', detail: 0.6, trim: { error: 0.0047, seams: 0.0028, shadow: 0.012 } },
-  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, extras: 0.2, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
+  high: { pixelRatio: 2, small: { pixelRatio: 3, megapixels: 3 }, samples: 4, bloom: true, extras: 0.26, packed: false, shadowMapSize: 4096, light: 'full', detail: 1, trim: null },
 };
 
 const isTouched = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
