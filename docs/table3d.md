@@ -114,11 +114,12 @@ or may not be able to do `medium`, the chip itself is asked (`stage/aptitude.ts`
   drawn with medium's pixels, samples and glow for a quarter of a second
   (`Stage.examine`, a fence after every few pictures, and always more work waiting, for
   a chip that has a rest in between runs at a low speed). Without the opponent and with
-  the simple light that is less work than a whole picture at `medium`; how much less
-  was measured on an M4 only (`WHOLE`).
+  the light of the level it was made for that is less work than a whole picture at
+  `medium`; how much less was measured on an M4 only (`WHOLE`).
 - Up to 24 ms for such a picture the device gets `medium`, otherwise `low`, whatever that
   first table was made for. If it was the wrong one the table is made anew before anybody
-  has seen it, and the opponent for the wrong level is stopped halfway. Up to there
+  has seen it, for its light, its backdrop and its cards are those of a level as much as
+  the opponent, and that one is stopped halfway. Up to there
   `medium` draws more pixels than `low` and as many pictures a second on a made-up phone
   that gets hot in a long match, too (`MAY_TAKE`).
 - A phone that stays at `low` waits about as long as before. A quick one that is not
@@ -170,9 +171,9 @@ setting. Two files of `stage/` decide it:
 
 What it gives up, one after the other, until that is enough:
 
-1. With `auto` what is hardly seen: glow, half of the multisampling, the finer
-   shadows and, from high quality, some of the layers of
-   [Furbo's hair](#making-another-opponent).
+1. With `auto` what is hardly seen (`extras`): the glow, and at `high` also half of the
+   multisampling, the finer shadows and some of the layers of
+   [Furbo's hair](#making-another-opponent). `low` has nothing of that kind.
 2. Pixels: down to about 1.8 on that phone, then to about 1.5, where the cards are
    still easy to read; never further. The last ones only if there would be
    less than 40 pictures a second otherwise, and neither if it cannot be enough.
@@ -184,7 +185,9 @@ What it gives up, one after the other, until that is enough:
 From the first step on there is half of the gold dust; if only the celebrations are
 too much for the device, that is the only step. A step that does not make the
 picture a tenth faster is taken back and not tried again: something else is slow
-then.
+then. The first step need not be worth so much: at `medium` the glow is about a tenth of
+the work, at `high` all of it a fifth (`extras` in `QUALITY`), and half of that is enough
+for it to stay.
 
 **A level chosen by hand** (low, medium, high) keeps what it shows: glow, shadows,
 hair, geometry. Pixels, rate and dust follow the device all the same. It had been
@@ -235,8 +238,8 @@ Single hitches do not count, nor do returns from the background.
 hair at once. The geometry of opponent, place and table and the kind of light stay
 those of the level they were made for (`madeFor` in `TableEngine.ts`) until the
 next match or the next opponent: then all of it is made anew. A match that began
-at `low` keeps the small shadow map until then, for the short filter that belongs
-to the simple light would show steps in a larger one.
+at `low` or `medium` keeps the small shadow map until then, for the short filter that
+belongs to its light would show steps in a larger one.
 
 - A match against the computer begins on the start screen, which makes the new table
   ready while the player is there. An online rematch, or a match begun anew, has no
@@ -260,7 +263,7 @@ with 90, and the rate changes twenty to fifty times a minute.
 `?stats=1` in the address (`/scopa?table=3d&stats=1`) shows a small line in the
 corner of the table, for testers (`stage/Readout.ts`): pictures a second drawn /
 asked for, and those of the screen (`44/45 fps of 90`); the tier and what is done
-without (`-glow`, `-px`, `-px2`, `-hair`, `-dust`); pixels drawn / of the screen for
+without (`-glow` for the whole of the first step, `-px`, `-px2`, `-hair`, `-dust`); pixels drawn / of the screen for
 one of the page's, milliseconds of the page's own thread for a picture, and the
 graphics chip, and what a picture at `medium` takes it if it was asked: `(medium 41 ms)`,
 or `(medium ok)`, for a quick one is not heard out. If it draws as many as the screen
@@ -308,43 +311,73 @@ hear: the phone on silent, no loudspeaker, hard of hearing. Settings offer it on
 with `speech` and the sound on, for in all other cases the bubbles are there
 anyway. See [How they speak](#how-they-speak).
 
-### What the lowest quality does without
+### What the levels are
 
-`low` is for a phone whose chip is busy with every picture. There it is not only
-fewer pixels: everything that does not show on a small screen is left out. In a
-quiet scene at 411 x 725 a picture takes an M4 two fifths less time than before
-these savings, 1.5 ms instead of 2.5, and with the broom and its sparks hardly
-more than without. The other tiers have none of it, except where it says so.
+`QUALITY` in `stage/quality.ts` says it in one place. `high` is the picture as it was
+meant. `medium` is meant to look like it on a phone: it does without what hardly
+anybody sees. `low` is for a phone whose chip is busy with every picture, and there one
+sees it on a second look.
+
+| | `low` | `medium` | `high` |
+|---|---|---|---|
+| pixels for one of the page's, in a large window | 1.25 | 1.75 | 2 |
+| on a phone, at most | 1.75 | 2.25 | 3 |
+| samples of a pixel | 2 | 2 | 4 |
+| bytes for the light of a pixel | 4 | 4 | 8 |
+| glow | none | plain | fine |
+| shadow map | 1024 | 1024 | 4096 |
+| light (`Light`) | least | less | full |
+| triangles left out of figures, cards, Esperto's tubes | more | some | none |
+| weave and fibre on what is sculpted | no | yes | yes |
+| gold dust, and how finely things are meshed (`detail`) | 0.5 | 0.6 | 1 |
+| layers of Furbo's fur | 4 | 10 | 14 |
+| a picture with Furbo at 411 x 725 on an M4 | 1.4 ms | 2.5 ms | 8.4 ms |
 
 - **Triangles.** Figures are meshed with cells of one size, as small as the
   finest detail wants them. `sculpt/simplify.ts` then moves points onto their
   neighbours as long as form, colours and shading stay within half a pixel
-  (`trim` in `stage/quality.ts`), and makes a second, coarser form that only casts
-  the shadow (`FigureMesh.shade`; layer `SHADOW_ONLY` in `space.ts`, which the
-  lamp sees and the camera does not). It takes a tenth of the sculpting time, in
-  the workers. Because the triangles go afterwards, small parts can be meshed more
-  finely than before, so their edges are smoother. A part that is written on
-  point by point keeps all its points: `drawn`, for the heads of the androids.
-  Cards, Esperto's tubes and the broom are made coarser from the start.
-- **Light.** `venues/simplerLight.ts` puts a short formula into three.js's
-  shaders, chosen by a define, so the programs of the other tiers stay as they are.
-  The lamps behind the opponent light him alone (`outlined`), and the shadow's
-  filter reads the map 4 or 9 times instead of 18 or 26 (`venues/softShadows.ts`).
+  (`trim`: 0.006 at `low`, 0.0047 at `medium`, where the pixels are smaller), and makes
+  a second, coarser form that only casts the shadow (`FigureMesh.shade`; layer
+  `SHADOW_ONLY` in `space.ts`, which the lamp sees and the camera does not). It takes a
+  tenth to a fifth of the sculpting time, in the workers: with Furbo a first table at
+  `medium` is up 0.06 s later for it on an M4, and one from the cache at the same time.
+  Because the triangles go afterwards, small parts can be meshed more finely, so
+  their edges are smoother. A part that is written on point by point keeps all its
+  points: `drawn`, for the heads of the androids. Cards and Esperto's tubes are made
+  coarser from the start wherever there is a `trim`, the broom at `low` only.
+- **Light.** `venues/simplerLight.ts` and `venues/softShadows.ts` put other ways into
+  three.js's shaders, chosen by defines, so the programs of `high` are those of
+  three.js. With less light the lamps behind the opponent light him alone
+  (`outlined`), the shadow's filter reads the map 4 or 9 times instead of 18 or 26, and
+  the cloth has no sheen. The least light has a short formula for what a lamp does
+  besides. The short filter shows steps in a map larger than 1024, so the two
+  belong together.
 - **Shadows.** What stands on the table outside the picture casts none
-  (`venues/casters.ts`, on every tier), nor are colours written with them. That is
+  (`venues/casters.ts`, at every level), nor are colours written with them. That is
   decided once for a window, by `Stage.viewAtRest()` and not by where the camera is
   just then: at the end of a round it moves in, and under a summary aside.
-- **Samples and light.** The scene's light is kept in four bytes for a pixel
+- **Glow.** The first of its five layers costs the most, for it has to read a good
+  part of the picture (`stage/Glow.ts`). The plain one has half as many rows and reads an
+  eighth as often, which saves a sixth of a picture at `medium`. Tiny moving glints, in an
+  eye or on Esperto's scales, light up in it somewhat more often, up to a third, so
+  `high` has the fine one.
+- **Samples and bytes.** The scene's light is kept in four bytes for a pixel
   instead of eight, and the chip is told that nobody will read the samples and the
-  depth of a finished picture (`stage/samples.ts`, on every tier). three.js says so
+  depth of a finished picture (`stage/samples.ts`, at every level). three.js says so
   in one browser only, for faults in others: here a small trial at the start
   finds out whether a picture survives it. On the chip of a phone these samples
-  would otherwise be written to the memory, some 40 MB for each picture (reasoned,
-  not measured). Apple's chips are told of the depth only: an M4 takes 5 % longer
-  for a picture at medium and high if it has to forget the colours as well.
+  would otherwise be written to the memory, some 40 MB for each picture at `low`
+  (reasoned, not measured). Apple's chips are told of the depth only: an M4 takes 5 %
+  longer for a picture with four samples if it has to forget the colours as well. Light
+  in four bytes cannot be read back: whoever waits for the chip reads the last layer of
+  the glow (`Picture.caughtUp`).
 - **Enlarging.** Where neighbouring pixels hardly differ, `stage/enlarge.ts` takes
-  the mean instead of sharpening (on every tier, whenever fewer pixels are drawn
+  the mean instead of sharpening (at every level, whenever fewer pixels are drawn
   than the screen has).
+
+Tried for `medium` and left out, because it is seen or saves next to nothing: the short
+formula on the opponent, no weave, fewer layers of fur, cards that are less sharp at a
+slant, fewer layers of glow.
 
 `characters/budget.test.ts` says how many triangles a figure may have, and
 `stage/Picture.test.ts` how many passes a picture may take. If a new part goes
@@ -484,8 +517,8 @@ What the workers have computed is kept in the browser (`sculpt/keep.ts` in
 figure is there at once on the next visit. In high quality an opponent takes
 6 to 8 MB; the last four stay.
 
-- Its name is a hash of the jobs (shapes, cell size, bones, morphs, where the
-  parts sit) and of the code that computes them, for which the hash in the
+- Its name is a hash of the jobs (shapes, cell size, how many triangles may go, bones,
+  morphs, where the parts sit), so each level has figures of its own, and of the code that computes them, for which the hash in the
   worker's file name stands. Nothing has to be raised by hand when a figure or
   the sculptor changes, and the old one is not found any more.
 - **In development nothing is kept**: what you see in the dev server and in the
@@ -1130,7 +1163,7 @@ middle of a match and gets it back is worse than a slow one. For hair on another
 hair writes into alpha how much of itself is to be drawn (`alphaToCoverage`), so
 whoever needs to know what a figure covers must not ask alpha: the film of the
 portraits takes a hairy one on black and on white.
-With the two samples of the lowest quality that is all, half or nothing: a quarter
+Where a pixel has two samples, below `high`, that is all, half or nothing: a quarter
 made a pattern of dots on an M4.
 
 **An android** is a set of values for `characters/android/`; the heads of
