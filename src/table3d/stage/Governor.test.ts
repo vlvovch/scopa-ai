@@ -181,6 +181,22 @@ describe('Governor', () => {
     }
   });
 
+  it('does not take the fewest pixels for the whole match because the chip was slow at the start', () => {
+    for (const slow of [22, 24, 26]) {
+      const { saving, rate } = play({ screen: 90, ms: (sec) => (sec < 7 ? slow : 17), level: 'medium' }, 120);
+      expect(rate, `${slow} ms at first`).toBe(45);
+      expect(saving.pixels, `${slow} ms at first`).toBeLessThan(2);
+    }
+    // Whoever stays that slow needs them
+    expect(play({ screen: 90, ms: 26, level: 'medium' }, 120).saving.pixels).toBe(2);
+  });
+
+  it('tries the next step if a small one seemed to be worth nothing because the chip got slower meanwhile', () => {
+    const { saving, rate, looks } = play({ screen: 90, ms: (sec) => (sec > 6 && sec < 9 ? 26 : 21), level: 'medium', share: { ...SHARE, pixels: 0.5 } }, 120);
+    expect(looks.map(({ saving: { pixels } }) => pixels)).toEqual([1, 0, 2]);
+    expect([rate, saving.pixels]).toEqual([45, 2]);
+  });
+
   it('has no glow to give up at the lowest quality, but a little hair', () => {
     const { looks } = play({ screen: 60, ms: 60, auto: true, share: { ...SHARE, hair: 0.2 } }, 120);
     expect(looks.length).toBeGreaterThan(1);
@@ -218,8 +234,8 @@ describe('Governor', () => {
     const { saving, looks, rate } = play({ screen: 60, ms: 22, share: { pixels: 0.05, extras: 0.02, hair: 0 }, level: 'medium', auto: true }, 300);
     expect(saving).toMatchObject({ extras: false, pixels: 0, hair: false });
     expect(rate).toBe(30);
-    // Each is tried once
-    expect(looks.length).toBeLessThanOrEqual(4);
+    // Glow, and either step with the pixels: each is tried once
+    expect(looks.length).toBeLessThanOrEqual(6);
   });
 
   it('does not mind hitches', () => {

@@ -84,10 +84,18 @@ describe('pixelRatios', () => {
 
   it('never goes below what the cards can be read with', () => {
     for (const [width, height, device, sharp, least] of [
-      [412, 727, 2.625, 1.8, 1.49], [360, 640, 3.5, 1.99, 1.7], [390, 664, 3, 1.99, 1.6], [375, 550, 2, 1.99, 1.8],
+      [412, 727, 2.625, 1.74, 1.49], [360, 640, 3.5, 1.99, 1.7], [390, 664, 3, 1.99, 1.6], [375, 550, 2, 1.99, 1.8],
     ]) {
       expect(pixelRatios('medium', saves({ pixels: 1 }), width, height, device).drawn).toBeGreaterThan(sharp);
       expect(pixelRatios('medium', saves({ pixels: 2 }), width, height, device).drawn).toBeGreaterThan(least);
+    }
+  });
+
+  it('goes from medium on a phone to the pixels of low first, and no further than that at once', () => {
+    for (const [width, height, device] of [[412, 727, 2.625], [411, 725, 2.63]]) {
+      const drawn = (level: 'low' | 'medium', pixels: Saving['pixels']) => pixelRatios(level, saves({ pixels }), width, height, device).drawn;
+      expect(Math.abs(drawn('medium', 1) / drawn('low', 0) - 1), `${width} x ${height}`).toBeLessThan(0.01);
+      expect(drawn('medium', 2)).toBeLessThan(drawn('low', 0));
     }
   });
 

@@ -46,6 +46,22 @@ function pictureAt(level: QualityLevel, chip = renderer(), share = 0.7) {
   return { picture, ...chip };
 }
 
+/** What the shader of the glow's first layer does, in one of the two directions, which are alike: a pixel of the layer at `here`, `pixel` wide, of the light at the corners it reads. */
+function firstLayer(shader: string) {
+  const math = (glsl: string) => glsl.replace('vec2(x, y)', 'x').replace('dot(away, away)', 'away * away').replace(/pixel\.y/g, 'pixel').replace(/\b(floor|max|exp)\(/g, 'Math.$1(');
+  const found = (rx: RegExp) => math(rx.exec(shader)![1]);
+  const reads = Number(found(/x <= (\d)/));
+  return new Function('here', 'pixel', 'light', `
+    const apart = ${found(/ apart = (.*);/)};
+    let sum = 0, all = 0;
+    for (let x = -${reads}; x <= ${reads}; x++) {
+      const at = ${found(/ at = (.*);/)}, away = ${found(/ away = (.*);/)}, weight = ${found(/ \* (exp\(.*\));/)};
+      sum += light(at) * weight;
+      all += weight;
+    }
+    return sum / all;`) as (here: number, pixel: number, light: (corner: number) => number) => number;
+}
+
 describe('a picture', () => {
   it('is drawn once and takes two passes at low quality, a few more with the glow', () => {
     expect(pictureAt('low').passes.map(({ what }) => what)).toEqual(['scene', 'screen', 'screen']);
@@ -74,17 +90,27 @@ describe('a picture', () => {
     expect([texture.type, texture.format]).toEqual([HalfFloatType, RGBAFormat]);
   });
 
-  it('glows alike at every quality, and no small light falls between the readings of the first layer', () => {
+  it('glows alike at every quality', () => {
     const [medium, high] = (['medium', 'high'] as const).map((level) => pictureAt(level).passes.slice(1, 6));
     expect(medium.map(({ size }) => size)).toEqual(['90x180', '90x180', '45x90', '23x45', '11x23']);
     expect(high.map(({ size, shader }) => [size, shader])).toEqual(medium.map(({ size, shader }) => [size, shader]));
-    // Each reading takes the four pixels round a corner, and the next one the four beside them
-    const [{ shader }] = medium;
-    expect(shader).toContain('floor(here + 0.5) + vec2(x, y) * apart');
-    const [, least, share] = /apart = max\(([\d.]+), ([\d.]+) \* pixel\.y\)/.exec(shader)!.map(Number), reads = Number(/x <= (\d)/.exec(shader)![1]);
-    expect(least).toBe(2);
-    // Together they reach from one pixel of the layer to the next, however many rows the picture has
-    for (const rows of [900, 1450, 2175, 2900]) expect((2 * reads + 1) * Math.max(least, share * (rows / 180)), `${rows} rows`).toBeGreaterThanOrEqual(rows / 180);
+  });
+
+  it('glows evenly round a small light that moves, instead of losing it between two readings', () => {
+    const readings = firstLayer(pictureAt('medium').passes[1].shader);
+    for (const rows of [900, 1450, 1800]) {
+      const pixel = rows / 180, sums: number[] = [];
+      // A light a little wider than a pixel goes through four pixels of the layer, and lights those around it
+      for (let at = 40 * pixel; at < 44 * pixel; at += pixel / 100) {
+        const covers = (i: number) => Math.max(0, Math.min(i + 1, at + 0.6) - Math.max(i, at - 0.6));
+        let sum = 0;
+        for (let i = 30; i < 56; i++) sum += readings((i + 0.5) * pixel, pixel, (corner) => (covers(corner - 1) + covers(corner)) / 2);
+        sums.push(sum);
+      }
+      const mean = sums.reduce((sum, x) => sum + x, 0) / sums.length;
+      expect(Math.min(...sums) / mean, `${rows} rows`).toBeGreaterThan(0.75);
+      expect(Math.max(...sums) / mean, `${rows} rows`).toBeLessThan(1.3);
+    }
   });
 
   it('forgets its samples once they are made into pixels, unless the browser would lose the picture', () => {

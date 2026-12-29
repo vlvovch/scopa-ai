@@ -177,9 +177,11 @@ What it gives up, one after the other, until that is enough:
 1. With `auto` what is hardly seen (`extras`): the glow, and at `high` also half of the
    multisampling, the finer shadows and some of the layers of
    [Furbo's hair](#making-another-opponent). `low` has nothing of that kind.
-2. Pixels: down to about 1.8 on that phone, then to about 1.5, where the cards are
-   still easy to read; never further. The last ones only if there would be
-   less than 40 pictures a second otherwise, and neither if it cannot be enough.
+2. Pixels: down to 1.75 on that phone, as sharp as `low` is there, then to about 1.5, where
+   the cards are still easy to read; never further. The last ones only if there would be
+   less than 40 pictures a second otherwise, and neither if it cannot be enough. One after
+   the other, and each time the chip is asked anew: one that is slow in its first seconds
+   only had 1.5 for the whole match when both could go at once.
 3. The rate: the next even one. If the chip has room enough then, the pixels come
    back.
 4. At 30 a second everything else goes before the rate does, with `auto` also all
@@ -190,8 +192,9 @@ too much for the device, that is the only step. A step that does not make the
 picture a tenth faster is taken back and not tried again: something else is slow
 then. Where no more than a little can be expected, half of that is enough for it to stay:
 at `medium` the glow is about a tenth of the work (`extras` in `QUALITY`), and from 2
-pixels to 1.8 on a phone is a small step as well. Without that rule such a phone drew 30
-pictures a second in full instead of 45 with the next step.
+pixels to 1.75 on a phone is a small step as well. The next step is tried all the same,
+for a chip that gets a little slower meanwhile makes a small one look worthless. Without
+these two rules such a phone drew 30 pictures a second in full instead of 45 with fewer pixels.
 
 **A level chosen by hand** (low, medium, high) keeps what it shows: glow, shadows,
 hair, geometry. Pixels, rate and dust follow the device all the same. It had been
@@ -351,9 +354,8 @@ sees it on a second look.
   points: `drawn`, for the heads of the androids. Cards and Esperto's tubes are made
   coarser from the start wherever there is a `trim`, the broom at `low` only.
 - **Light.** `venues/simplerLight.ts` and `venues/softShadows.ts` put other ways into
-  three.js's shaders, chosen by defines, so the programs of `high` are those of
-  three.js. With less light the lamps behind the opponent light him alone
-  (`outlined`), the shadow's filter reads the map 4 or 9 times instead of 18 or 26, and
+  three.js's shaders, chosen by defines, so the programs of `high` have nothing of it.
+  With less light the lamps behind the opponent light him alone (`outlined`), the shadow's filter reads the map 4 or 9 times instead of 18 or 26, and
   the cloth has no sheen. The least light has a short formula for what a lamp does
   besides. The short filter shows steps in a map larger than 1024, so the two
   belong together.
@@ -365,8 +367,9 @@ sees it on a second look.
   read a good part of the picture (`stage/Glow.ts`). It has 180 rows, like the second, and
   reads the picture 25 times for each of its pixels. What counts is that these readings lie
   side by side, each on the corner of four pixels: with gaps between them a string light
-  goes on and off when the camera moves. So it flickers no more than one with 360 rows and
-  49 readings did, and a picture at `high` takes 14 % less time than with that one.
+  goes on and off when the camera moves. So it flickers about as much as one with 360 rows
+  and 49 readings did (a little more in a picture of more than 1800 rows, where the readings
+  lie a little apart), and a picture at `high` takes 14 % less time than with that one.
 - **The cards' own shadow.** Cards of few triangles have a second, simpler form that casts
   their shadow with a depth material of its own. three.js turns the side of such a
   material round with every picture unless `shadowSide` is set, and the shadow flickers

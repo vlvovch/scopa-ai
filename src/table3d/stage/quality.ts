@@ -81,7 +81,7 @@ export const isInDoubt = (): boolean => isUnclear() && isOpen();
 export interface Saving {
   /** The glow, and at the highest tier half of the multisampling, the finer shadows and some of the layers of hair: hardly anybody sees that. Only 'auto' gives it up. */
   extras: boolean;
-  /** 1: fewer pixels, but cards that are still sharp; 2: the fewest they can be read with. */
+  /** 1: fewer pixels, but cards that are as sharp as at `low`; 2: the fewest they can be read with. */
   pixels: 0 | 1 | 2;
   /** All of the hair. Only 'auto' gives it up. */
   hair: boolean;
@@ -97,9 +97,9 @@ export const NOTHING: Saving = { extras: false, pixels: 0, hair: false, sparks: 
  * How few pixels will do: a share of what the screen has (or the picture looks
  * soft beside the texts of the page), and so many millions (or a card has too
  * few of them). On an upright phone with 2.6 pixels to one of the page's that
- * is 1.8 and 1.5.
+ * is 1.75, as at `low`, and 1.5.
  */
-const FEWEST = { 1: { share: 0.7, megapixels: 1 }, 2: { share: 0.57, megapixels: 0.67 } } as const;
+const FEWEST = { 1: { share: 0.665, megapixels: 0.91 }, 2: { share: 0.57, megapixels: 0.67 } } as const;
 /** Screens finer than this are finer than the eye. */
 const FINE_ENOUGH = 3;
 /** The canvas has the screen's own pixels, but no more than so many million, or as many as are drawn. */

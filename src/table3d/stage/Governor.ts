@@ -104,9 +104,9 @@ export class Governor {
   private saving = NOTHING;
   private taken: Step[] = [];
   /** What has not made the picture faster: it is not slow because of that. */
-  private readonly useless = new Set<Part>();
+  private useless = NOTHING;
   /** The step that has yet to prove its worth, the rate before it, and how much faster it has to make the picture, and can at most. */
-  private trial: { part: Part; undo: Partial<Saving>; rate: number; worth: number; most: number } | null = null;
+  private trial: { saving: Partial<Saving>; undo: Partial<Saving>; rate: number; worth: number; most: number } | null = null;
   /** The chip is drawing so many times what is seen, to show whether it could do without saving. */
   private strained = 1;
   /** So many times more that may be tried, as soon as the table is still; and for how long it has been. */
@@ -263,7 +263,7 @@ export class Governor {
         // Where the screen shows no more it may have been worth all it can be
         this.could = trial.rate * (rate < this.pacer.screen * ALL ? own : trial.most);
       } else {
-        this.useless.add(trial.part);
+        this.useless = { ...this.useless, ...trial.saving };
         this.save(trial.undo);
         rate = trial.rate;
       }
@@ -334,28 +334,25 @@ export class Governor {
     // Of the glow alone, or of a few pixels, no more can be expected than so much
     const share = part === 'extras' ? this.may.extras : part === 'pixels' ? PIXELS * (1 - 1 / most) : 1;
     const worth = Math.min(WORTH, 1 / (1 - share / 2));
-    this.trial = { part, undo: { [part]: this.saving[part] }, rate, worth, most };
+    this.trial = { saving, undo: { [part]: this.saving[part] }, rate, worth, most };
     this.save({ ...saving, sparks: true });
     this.sound(GRACE.step);
   }
 
-  /** What can be done without before the rate is lowered: what hardly anybody sees, then as many pixels as may be enough. */
+  /** What can be done without before the rate is lowered: what hardly anybody sees, then pixels, unless even the fewest could not be enough. */
   private nextPart(rate: number): [Part, Partial<Saving>] | null {
     const { saving, drawing, useless, may } = this;
     const { now, next, least } = this.rates();
-    if (may.extras > 0 && !saving.extras && !useless.has('extras')) return ['extras', { extras: true }];
+    if (may.extras > 0 && !saving.extras && !useless.extras) return ['extras', { extras: true }];
     // Before there are fewer than that everything is tried
     const few = now < FEW.rate;
-    if (!useless.has('pixels')) {
-      for (const pixels of [1, 2] as const) {
-        // The fewest only if there would be less than forty a second otherwise
-        if (pixels <= saving.pixels || (pixels === 2 && !few && next >= SMOOTH)) continue;
-        const left = drawing.pixels({ ...saving, pixels }) / drawing.pixels(saving);
-        const likely = rate / (1 - PIXELS * (1 - left));
-        if (left < 0.9 && (few || likely >= least)) return ['pixels', { pixels }];
-      }
+    // The fewest only if there would be less than forty a second otherwise, and only after the others: what was slow may have been the start
+    const last = few || next < SMOOTH ? 2 : 1, tried = Math.max(saving.pixels, useless.pixels);
+    const left = (pixels: number) => drawing.pixels({ ...saving, pixels: pixels as Saving['pixels'] }) / drawing.pixels(saving);
+    if (few || (rate / (1 - PIXELS * (1 - left(last))) >= least && (tried === 0 || rate < least))) {
+      for (const pixels of [1, 2] as const) if (pixels > tried && pixels <= last && left(pixels) < 0.9) return ['pixels', { pixels }];
     }
-    return few && may.hair && !saving.hair && !useless.has('hair') ? ['hair', { hair: true }] : null;
+    return few && may.hair && !saving.hair && !useless.hair ? ['hair', { hair: true }] : null;
   }
 
   private slower(rate: number): void {
