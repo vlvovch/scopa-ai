@@ -858,6 +858,43 @@ APIs and the US and Italian product pages; 14 storefronts looked up).
   been submitted in a search console.
 - Not checked: downloads (no App Store Connect API key on the machine).
 
+**Store check, 2026-12-30** (`scripts/store-check.ts --days 28`, public
+search API, Google Play page, Search Console read in the user's browser).
+
+- Downloads: the Christmas rise. 72 new from Dec 22 to 29 (6, 5, 7, 9, 15,
+  8, 6, 16), about 296 since launch; the week Dec 22-28 ended at 56, the
+  busiest since launch (Dec 15-21: 31, Dec 8-14: 25). Last 28 days (Dec 2
+  to 29): 152 new, Italy 106, Canada 16, US 8, Australia 8, Switzerland
+  4, Germany 3. iPhone 128, iPad 22, Mac 2. No new version, so it is
+  most likely the season (cards at Christmas in Italy).
+- Ratings: 18, average 4.61 (Dec 22: 15, 4.67). New: Italy one (now 11,
+  average 4.5, so the new one was about 3 stars), Canada one (now 3), US
+  one (now 2). Still no written reviews.
+- Search (API), against 2026-12-22. Italy: "scopa" #84 (returned again,
+  last time #102 on Nov 30), "briscola" #115 (not returned), "briscola
+  carte" #15 (#27), "briscola online" #20 (#35), `primiera` #5 (#5),
+  "scopa primiera" #5, `settebello` #8, `piacentine` #13, `sarde` #25
+  (#37), "scopa multigiocatore" #9 (#10). US: "scopa" #58 (#42),
+  "briscola" #34 (#25), "italian card games" #40 (#19), "scopa briscola"
+  #34 (#17), "scopa card game" #156 (not returned).
+- Lookup API: still 1.0.4 and the six October iPhone screenshots.
+- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
+- Analytics reports: still not switched on (no Admin key yet), so where
+  the Christmas downloads came from (search or browsing) is not known.
+- Search Console, last 28 days (Dec 1 to 28). playscopa.net: 63 clicks,
+  1,470 impressions (Dec 22: 48 / 1,170), CTR 4.3%, average position 15.1
+  (19.1); "scopa ai" 18 clicks of 40, "scopa online" 438 impressions / 5
+  clicks, "play scopa online" 91 / 4, "scopa" 18 / 3, "briscola ai" 82 /
+  1. Pages: home 1,110 / 60; English `primiera-scoring.html` 238 / 2;
+  `/briscola` 100 / 1; Italian `primiera.html` 20 / 0 (from 2). 10 pages
+  indexed (8); `regole-scopa.html` and `regole-briscola.html` still
+  "Crawled - currently not indexed" (last crawled Nov 30).
+  playbriscola.com: 9 clicks, 1,400 impressions (Dec 22: 20 / 1,860), CTR
+  0.6%, average position 62; "briscola online" 120 / 2, "briscola ai" 52
+  / 1, "briscola a carte scoperte" 83 / 0, "briscola on line gratis" 73 /
+  0, "giocare a briscola online" 72 / 0, "briscola online gratis senza
+  registrazione" 63 / 0.
+
 **Store check, 2026-12-22** (`scripts/store-check.ts --days 28`, public
 search API, Google Play page, Search Console read in the user's browser).
 
