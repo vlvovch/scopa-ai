@@ -4,10 +4,14 @@
 // it had arrived, so an airplane-mode launch was the first anyone learned
 // that it hadn't (Chrome's own "You're offline" page). The worker answers
 // an 'offline-status' message with whether every app and media file is
-// cached. Shows nothing where there is no worker: the iOS app (assets are
-// in the bundle), the dev server and localhost previews, the itch.io build,
-// a test version in a folder of the site (the worker that answers there is the
-// live version's), or a worker from before this message existed.
+// cached. In the installed app the check covers every card deck too, and
+// asking starts their download (about 3.5 MB, once): the installed app is
+// what people take on a plane, while a browser tab keeps only the default
+// deck so a one-time visitor doesn't pay for the rest. Shows nothing where
+// there is no worker: the iOS app (assets are in the bundle), the dev
+// server and localhost previews, the itch.io build, a test version in a
+// folder of the site (the worker that answers there is the live version's), or
+// a worker from before this message existed.
 
 import { useEffect, useState } from 'react';
 import { useT } from '../../i18n/LanguageContext';
@@ -20,7 +24,20 @@ const RECHECK_MS = 3000;
 /** The page registers the worker on window load; stop looking after this many tries. */
 const MAX_REGISTRATION_TRIES = 10;
 
-function askWorker(worker: ServiceWorker): Promise<{ ready: boolean } | null> {
+/** The Play Store app (a Trusted Web Activity opens the site with an
+ *  android-app:// referrer) or the site installed to a home screen or
+ *  desktop. */
+function isInstalledApp(): boolean {
+  if (document.referrer.startsWith('android-app://')) return true;
+  if ((navigator as Navigator & { standalone?: boolean }).standalone) return true; // iOS home screen
+  try {
+    return window.matchMedia('(display-mode: standalone)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function askWorker(worker: ServiceWorker, allDecks: boolean): Promise<{ ready: boolean } | null> {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => resolve(null), RECHECK_MS);
@@ -28,7 +45,7 @@ function askWorker(worker: ServiceWorker): Promise<{ ready: boolean } | null> {
       clearTimeout(timer);
       resolve(e.data);
     };
-    worker.postMessage({ type: 'offline-status' }, [channel.port2]);
+    worker.postMessage({ type: 'offline-status', allDecks }, [channel.port2]);
   });
 }
 
@@ -41,6 +58,7 @@ export function OfflineStatus() {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let registrationTries = 0;
+    const allDecks = isInstalledApp();
     const recheck = () => {
       timer = setTimeout(() => void check(), RECHECK_MS);
     };
@@ -56,7 +74,7 @@ export function OfflineStatus() {
         recheck();
         return;
       }
-      const status = await askWorker(reg.active);
+      const status = await askWorker(reg.active, allDecks);
       if (cancelled || !status) return;
       setState(status.ready ? 'ready' : 'saving');
       if (!status.ready) recheck();

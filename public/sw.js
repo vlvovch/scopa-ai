@@ -1,7 +1,8 @@
 // Service Worker for the Scopa/Briscola PWAs — single source for both
 // games. The __TOKENS__ below are replaced at build time by the
 // injectSwPrecache plugin in vite.config.ts (game name, icon, build id,
-// and the content-hashed /assets/* list, which a static file cannot know).
+// the content-hashed /assets/* list, which a static file cannot know, and
+// the card files of every deck).
 // A build that fails to replace them fails loudly in the plugin.
 //
 // Two caches with different lifetimes:
@@ -15,9 +16,11 @@
 //     HTML cached with no JS, and the next offline launch green-screened.)
 //   STATIC_CACHE ("<game>-static-<ver>") — cards, sounds, icons,
 //     manifest. Survives deploys (no more re-downloading every card each
-//     release); non-default decks are added here at runtime as they are
-//     used. The version comes from VITE_STATIC_CACHE_VER in the game's
-//     .env file — bump it only when media files change in place (the
+//     release). Non-default decks are added here at runtime as they are
+//     used, or all at once when the installed app asks for them
+//     (EXTRA_DECK_ASSETS below). The version comes from
+//     VITE_STATIC_CACHE_VER in the game's .env file — bump it only when
+//     media files change in place (the
 //     cache is cache-first with no revalidation, so a changed file under
 //     an unchanged URL never reaches existing visitors otherwise).
 const APP_CACHE = '__GAME__-app-__BUILD_ID__';
@@ -102,18 +105,26 @@ const STATIC_ASSETS = [
   '/sounds/coin-dropped-81172.mp3'
 ];
 
-// Fetch every STATIC_ASSETS entry this device doesn't hold yet, one by one;
-// a file that fails is simply left for the next attempt. Resolves to the
-// number still missing.
+// Every card file of the other decks (the build lists public/cards; the
+// default deck is already in STATIC_ASSETS). Fetched only when the page asks
+// for it, which the installed app does (Play Store app, home-screen
+// install) and a browser tab does not, so a one-time visitor doesn't spend
+// ~3.5 MB on decks they may never pick. The download starts after install,
+// once this worker is active, so it never delays the first offline copy.
+const EXTRA_DECK_ASSETS = [__DECK_ASSETS__].filter((url) => !STATIC_ASSETS.includes(url));
+
+// Fetch every entry of `urls` this device doesn't hold yet into
+// STATIC_CACHE, one by one (gentle on a weak connection); a file that fails
+// is simply left for the next attempt. Resolves to the number still missing.
 // 'no-cache' asks the server about every file (it answers 304 when the
 // browser's own copy is current). The server sends no Cache-Control, so a
 // browser may consider its copy fresh for a while and hand it over without
 // asking; right after a version bump that would put the old file into the new
 // cache, where nothing revalidates it again.
-async function topUpStatic() {
+async function topUp(urls) {
   const cache = await caches.open(STATIC_CACHE);
   let missing = 0;
-  for (const url of STATIC_ASSETS) {
+  for (const url of urls) {
     if (await cache.match(url, MATCH)) continue;
     try {
       const response = await fetch(new Request(url, { cache: 'no-cache' }));
@@ -124,6 +135,15 @@ async function topUpStatic() {
     }
   }
   return missing;
+}
+
+const topUpStatic = () => topUp(STATIC_ASSETS);
+
+// One deck download at a time, however many status requests arrive.
+let deckDownload = null;
+function downloadDecks() {
+  if (!deckDownload) deckDownload = topUp(EXTRA_DECK_ASSETS).finally(() => { deckDownload = null; });
+  return deckDownload;
 }
 
 // Install: the app set is atomic (all-or-nothing — a half-cached app is
@@ -147,16 +167,23 @@ self.addEventListener('install', (event) => {
 
 // The page asks whether this device can launch offline (the "Available
 // offline" line on the start screens, src/components/UI/OfflineStatus.tsx).
-// Ready = every app file and every precached media file is in the cache.
+// Ready = every app file and every precached media file is in the cache,
+// plus every deck when the page says `allDecks` (the installed app); in
+// that case any missing deck files are downloaded in the background, and
+// the page keeps asking until the answer is ready.
 self.addEventListener('message', (event) => {
   if (!event.data || event.data.type !== 'offline-status' || !event.ports[0]) return;
+  const allDecks = event.data.allDecks === true;
   event.waitUntil(
     (async () => {
       const [app, media] = await Promise.all([caches.open(APP_CACHE), caches.open(STATIC_CACHE)]);
       let missing = 0;
+      let missingDecks = 0;
       for (const url of APP_ASSETS) if (!(await app.match(url, MATCH))) missing++;
       for (const url of STATIC_ASSETS) if (!(await media.match(url, MATCH))) missing++;
-      event.ports[0].postMessage({ ready: missing === 0, missing });
+      if (allDecks) for (const url of EXTRA_DECK_ASSETS) if (!(await media.match(url, MATCH))) missingDecks++;
+      event.ports[0].postMessage({ ready: missing + missingDecks === 0, missing: missing + missingDecks });
+      if (missingDecks) await downloadDecks();
     })()
   );
 });
