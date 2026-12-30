@@ -261,6 +261,13 @@ function handleReconnect(
   };
   ws.send(JSON.stringify(successMsg));
 
+  // A restart that is still waiting for an answer: whoever was away may have
+  // missed the question, or have loaded the page anew
+  for (const by of room.restartRequests) {
+    const requestMsg: ServerMessage = { type: 'RESTART_REQUESTED', payload: { by } };
+    ws.send(JSON.stringify(requestMsg));
+  }
+
   // Notify opponent of reconnection
   if (opponentConnected && opponent?.ws) {
     const reconnectMsg: ServerMessage = { type: 'OPPONENT_RECONNECTED' };

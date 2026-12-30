@@ -312,7 +312,11 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         setTurnTimerEnabled(message.payload.turnTimerEnabled);
         setPileViewEnabled(message.payload.pileViewEnabled);
         setPileStatsEnabled(message.payload.pileStatsEnabled);
-        if (message.payload.state) {
+        // An answer to a restart request may have been missed. The server says
+        // next if one is still waiting (Cancel would make a new one of an old one)
+        setRestartRequestedBy(null);
+        // (While the room still waits for the other player there is no table yet)
+        if (message.payload.state && message.payload.state.status !== 'waiting') {
           const { state } = message.payload;
           setTable(laidTable(state));
           // The end of the round or match may have been missed, or forgotten in
@@ -378,6 +382,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         setGameEndData(null);
         setNewGameRequestedBy(null);
         setRestartRequestedBy(null);
+        setNextRoundRequests(new Set());
         noteEndSeen(false);
         break;
 
@@ -425,6 +430,9 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
           setTable(laidTable(null));
           setRoundEndData(null);
           setGameEndData(null);
+          setNewGameRequestedBy(null);
+          setRestartRequestedBy(null);
+          setNextRoundRequests(new Set());
           setConnectionStatus('disconnected');
           setConnectionError(
             'Your previous game is no longer available — it may have ended or the server restarted.'
@@ -785,6 +793,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
     setGameEndData(null);
     setNewGameRequestedBy(null);
     setRestartRequestedBy(null);
+    setNextRoundRequests(new Set());
     setTurnTimerSeconds(null);
     setCanForceMove(false);
     setConnectionError(null);

@@ -312,7 +312,11 @@ export function useMultiplayer(): UseMultiplayerReturn {
         setTurnTimerEnabled(message.payload.turnTimerEnabled);
         setPileViewEnabled(message.payload.pileViewEnabled);
         setPileStatsEnabled(message.payload.pileStatsEnabled);
-        if (message.payload.state) {
+        // An answer to a restart request may have been missed. The server says
+        // next if one is still waiting (Cancel would make a new one of an old one)
+        setRestartRequestedBy(null);
+        // (While the room still waits for the other player there is no table yet)
+        if (message.payload.state && message.payload.state.status !== 'waiting') {
           const { state } = message.payload;
           setGameState(state);
           setLastMove(null); // It is in the state
@@ -380,6 +384,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
         setGameEndData(null);
         setNewGameRequestedBy(null);
         setRestartRequestedBy(null);
+        setNextRoundRequests(new Set());
         noteEndSeen(false);
         break;
 
@@ -427,6 +432,10 @@ export function useMultiplayer(): UseMultiplayerReturn {
           setGameState(null);
           setRoundEndData(null);
           setGameEndData(null);
+          setNewGameRequestedBy(null);
+          setRestartRequestedBy(null);
+          setNextRoundRequests(new Set());
+          setLastMove(null);
           setConnectionStatus('disconnected');
           setConnectionError(
             'Your previous game is no longer available — it may have ended or the server restarted.'
@@ -787,6 +796,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
     setGameEndData(null);
     setNewGameRequestedBy(null);
     setRestartRequestedBy(null);
+    setNextRoundRequests(new Set());
     setTurnTimerSeconds(null);
     setCanForceMove(false);
     setLastMove(null);

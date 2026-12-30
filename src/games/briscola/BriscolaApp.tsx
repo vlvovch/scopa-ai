@@ -1670,7 +1670,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     const wasFollow = round?.trick.leadCard != null;
     if (table3d.active && beforeState && !wasFollow && onlineMove.byPlayer !== multiplayer.playerId) {
       setMpLead({ move: onlineMove, before: beforeState, phase: 'wait' });
-      return;
+      return () => setMpLead(null); // Also when the server sent the whole game anew meanwhile
     }
     if (!wasFollow || !beforeState || !round) {
       // Lead play: the card just appears in the trick area. Play the
@@ -1752,12 +1752,6 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     }, Math.max(0, ms));
     return () => clearTimeout(t);
   }, [mpLead, mpDealing, play, applyPendingState, turnMs, table3d.active, table3d.waiting]);
-  // The server has sent the whole game anew meanwhile (a reconnect, a restart),
-  // or the room was left: the lead is history
-  const leadUnderWay = useLatest(mpLead);
-  useEffect(() => {
-    if (leadUnderWay.current) setMpLead(null);
-  }, [multiplayer.gameState, leadUnderWay]);
 
   // Append finished rounds to the multiplayer history. Dedup on a key built
   // from the round number + final point split so re-renders of the same

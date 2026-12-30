@@ -112,6 +112,14 @@ const MP_SESSION_KEY = 'scopa-mp-session';
 // site, "/scopa" when Scopa is the switched-to game on the Briscola site.
 const HOME_PATH = gameHomePath('scopa');
 
+function hasStoredMpSession(): boolean {
+  try {
+    return storage.get(MP_SESSION_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 // Check for join code from URL on initial load
 // Only clear session if joining a DIFFERENT room than the stored session
 // Note: URL cleanup is done via useEffect to avoid side effects in useState initializer
@@ -259,7 +267,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   // Multiplayer state
   const multiplayer = useMultiplayer();
-  const [isMultiplayerMode, setIsMultiplayerMode] = useState(false);
+  // From a stored session after a reload: the hook reconnects by itself, and
+  // without this a room still waiting for its second player would be gone from the screen
+  const [isMultiplayerMode, setIsMultiplayerMode] = useState(hasStoredMpSession);
   const [initialJoinCode, setInitialJoinCode] = useState(getInitialJoinCode);
   const [multiplayerRoundHistory, setMultiplayerRoundHistory] = useState<RoundHistoryEntry[]>([]);
 
@@ -3250,7 +3260,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             onPlayAgain={multiplayer.requestNewGame}
             player1Name="You"
             player2Name={multiplayer.opponentNickname || t.common.opponent}
-            roundHistory={multiplayerRoundHistory}
+            // After a reload only the last round is known: no breakdown rather than a wrong one
+            roundHistory={multiplayerRoundHistory.length === mpState.roundNumber ? multiplayerRoundHistory : []}
             rematchRequested={multiplayer.newGameRequestedBy === myId}
             opponentRequestedRematch={multiplayer.newGameRequestedBy === oppId}
             opponentName={multiplayer.opponentNickname || t.common.opponent}
