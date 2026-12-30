@@ -69,6 +69,9 @@ export function PlayerHand({
             initial={{ opacity: 0, scale: 0.85, y: isHuman ? 40 : -40 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{
+              // Still on the screen for a moment, with the handlers it had
+              // when it was in the hand: another click would play it again.
+              pointerEvents: 'none',
               opacity: 0,
               scale: 0.85,
               y: isHuman ? -20 : 20,
