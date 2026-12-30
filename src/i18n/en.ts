@@ -327,6 +327,9 @@ export const en = {
     googlePlayCredit: 'Google Play and the Google Play logo are trademarks of Google LLC.',
     /** Footer link to the game's rules page on the website. */
     rulesPageLink: (game: string) => `${game} rules`,
+    /** Start-screen footer: whether this device holds the offline copy (website only). */
+    offlineReady: 'Available offline',
+    offlineSaving: 'Saving for offline play…',
     // Briscola start screen
     briscolaSubtitle: 'The Classic Italian Trick-Taking Card Game',
     playDescBriscola: 'Play against the CPU or an AI.',

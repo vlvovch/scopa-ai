@@ -12,6 +12,7 @@ import { table3dFiles } from './scripts/build/table3dFiles'
 import { withPortraitsAhead } from './scripts/build/portraitsAhead'
 import { withGameHead } from './scripts/build/gamePageHead'
 import { precachedAssets } from './scripts/build/precache'
+import { isKeptByWorker } from './scripts/build/staticCache'
 
 /**
  * Vite plugin: after the build is written to disk, copy every file in
@@ -104,6 +105,17 @@ function stripWebOnlyHtml(native: boolean) {
   }
 }
 
+/** Every file under `dir`, as paths relative to it ("napoletane/suits/coins.svg"), sorted. */
+function listFilesRecursive(dir: string, prefix = ''): string[] {
+  return readdirSync(dir, { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.isDirectory()
+        ? listFilesRecursive(path.join(dir, entry.name), `${prefix}${entry.name}/`)
+        : [`${prefix}${entry.name}`]
+    )
+    .sort()
+}
+
 /**
  * Vite plugin (a test version in a folder of the live site only, see
  * .env.3d): keep its page away from the live site's service worker, app
@@ -134,10 +146,12 @@ function testVersion(folder: string | undefined) {
 
 /**
  * Vite plugin: after the build is written, replace the __TOKENS__ in
- * `<outDir>/sw.js` with the game name, icon, a build id, and the actual
- * content-hashed /assets/* file list. The service worker must precache
- * those bundles for offline launches to boot (public/sw.js documents the
- * failure mode), and only the finished build knows their hashed names.
+ * `<outDir>/sw.js` with the game name, icon, a build id, the actual
+ * content-hashed /assets/* file list, and every card file of every deck.
+ * The service worker must precache those bundles for offline launches to
+ * boot (public/sw.js documents the failure mode), and only the finished
+ * build knows their hashed names; the deck list lets the installed app
+ * save every deck for offline play without a hand-kept list.
  * Throws if a token is missing so an unpatched sw.js can never ship.
  */
 function injectSwPrecache(game: string | undefined, iconPath: string | undefined, staticVer: string | undefined, noWorker = false) {
@@ -171,6 +185,7 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
         }
       }
       const appAssets = ['/', '/index.html', ...precached.map((f) => `/assets/${f}`)]
+      const deckAssets = listFilesRecursive(path.join(outDir, 'cards')).filter(isKeptByWorker).map((f) => `/cards/${f}`)
       const indexHtml = readFileSync(path.join(outDir, 'index.html'))
       const buildId = createHash('md5')
         .update(indexHtml)
@@ -179,6 +194,7 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
         .slice(0, 8)
       const replacements: Array<[string, string]> = [
         ['[__APP_ASSETS__]', JSON.stringify(appAssets)],
+        ['[__DECK_ASSETS__]', JSON.stringify(deckAssets)],
         ['__BUILD_ID__', buildId],
         ['__ICON_PATH__', iconPath],
         ['__STATIC_VER__', staticVer],
