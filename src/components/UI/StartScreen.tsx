@@ -22,6 +22,7 @@ import { OtherGameAnnouncement } from './OtherGameAnnouncement';
 import { AIConsentModal } from './AIConsentModal';
 import { StoreBadges, StoreCredits } from './StoreBadges';
 import { RulesPageLink } from './RulesPageLink';
+import { OfflineStatus } from './OfflineStatus';
 import { aiDataDestinations, hasAIDataConsent, grantAIDataConsent, type AIDataDestination } from '../../ai/consent';
 import switcherStyles from './GameSwitcher.module.css';
 import type { GameId } from '../../games/gameSelection';
@@ -957,7 +958,7 @@ export function StartScreen({
         <StoreBadges />
 
         <footer className={styles.footer}>
-          © 2026 VV Labs | <a href="https://github.com/vlvovch/scopa-ai" target="_blank" rel="noopener noreferrer">GitHub</a><RulesPageLink game="scopa" />. <span title={__APP_BUILD_INFO__} style={{ opacity: 0.55, fontSize: '0.75em', whiteSpace: 'nowrap' }}>· v{__APP_VERSION__}</span>
+          © 2026 VV Labs | <a href="https://github.com/vlvovch/scopa-ai" target="_blank" rel="noopener noreferrer">GitHub</a><RulesPageLink game="scopa" />. <span title={__APP_BUILD_INFO__} style={{ opacity: 0.55, fontSize: '0.75em', whiteSpace: 'nowrap' }}>· v{__APP_VERSION__}</span><OfflineStatus />
           <StoreCredits />
         </footer>
       </div>

@@ -25,6 +25,13 @@ const STATIC_CACHE = '__GAME__-static-__STATIC_VER__';
 
 const APP_ASSETS = [__APP_ASSETS__];
 
+// Every lookup ignores Vary: each cache holds one copy per URL, and a
+// server that answers with `Vary: Origin` (vite preview does; a CORS rule or
+// a CDN could) would otherwise make the module-script requests, which carry
+// an Origin header, miss the copies stored at install — an offline launch
+// would then load the HTML and none of its JS.
+const MATCH = { ignoreVary: true };
+
 const STATIC_ASSETS = [
   '__ICON_PATH__',
   '/manifest.json',
@@ -95,32 +102,63 @@ const STATIC_ASSETS = [
   '/sounds/coin-dropped-81172.mp3'
 ];
 
+// Fetch every STATIC_ASSETS entry this device doesn't hold yet, one by one;
+// a file that fails is simply left for the next attempt. Resolves to the
+// number still missing.
+// 'no-cache' asks the server about every file (it answers 304 when the
+// browser's own copy is current). The server sends no Cache-Control, so a
+// browser may consider its copy fresh for a while and hand it over without
+// asking; right after a version bump that would put the old file into the new
+// cache, where nothing revalidates it again.
+async function topUpStatic() {
+  const cache = await caches.open(STATIC_CACHE);
+  let missing = 0;
+  for (const url of STATIC_ASSETS) {
+    if (await cache.match(url, MATCH)) continue;
+    try {
+      const response = await fetch(new Request(url, { cache: 'no-cache' }));
+      if (response.status !== 200 || isPage(response)) throw new Error(url);
+      await cache.put(url, response);
+    } catch {
+      missing++;
+    }
+  }
+  return missing;
+}
+
 // Install: the app set is atomic (all-or-nothing — a half-cached app is
 // worse than none, because activate would then delete the old complete
-// cache). The static set is incremental: only fetch what this device
-// doesn't already hold, so a deploy doesn't re-download every card.
+// cache) and it alone decides whether the install succeeds. The static set
+// (cards, sounds, icons) is best-effort: it used to be all-or-nothing as
+// well, so one card that failed to download on a patchy connection failed
+// the whole install and the device had no offline copy at all — Chrome's
+// own "You're offline" page on the next airplane-mode launch. Whatever is
+// missing now is fetched again on later online launches (topUpStatic from
+// the navigation handler) and on first use (the cache-first handler).
 self.addEventListener('install', (event) => {
   event.waitUntil(
     Promise.all([
       caches.open(APP_CACHE).then((cache) => cache.addAll(APP_ASSETS)),
-      caches.open(STATIC_CACHE).then(async (cache) => {
-        const missing = [];
-        for (const url of STATIC_ASSETS) {
-          if (!(await cache.match(url))) missing.push(url);
-        }
-        // 'no-cache' asks the server about every file (it answers 304 when
-        // the browser's own copy is current). The server sends no
-        // Cache-Control, so a browser may consider its copy fresh for a
-        // while and hand it over without asking; right after a version bump
-        // that would put the old file into the new cache, where nothing
-        // revalidates it again.
-        if (missing.length) {
-          await cache.addAll(missing.map((url) => new Request(url, { cache: 'no-cache' })));
-        }
-      }),
+      topUpStatic(),
     ])
   );
   self.skipWaiting();
+});
+
+// The page asks whether this device can launch offline (the "Available
+// offline" line on the start screens, src/components/UI/OfflineStatus.tsx).
+// Ready = every app file and every precached media file is in the cache.
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'offline-status' || !event.ports[0]) return;
+  event.waitUntil(
+    (async () => {
+      const [app, media] = await Promise.all([caches.open(APP_CACHE), caches.open(STATIC_CACHE)]);
+      let missing = 0;
+      for (const url of APP_ASSETS) if (!(await app.match(url, MATCH))) missing++;
+      for (const url of STATIC_ASSETS) if (!(await media.match(url, MATCH))) missing++;
+      event.ports[0].postMessage({ ready: missing === 0, missing });
+    })()
+  );
 });
 
 // Activate: drop every cache of ours that isn't current — old app caches
@@ -183,13 +221,16 @@ self.addEventListener('fetch', (event) => {
     url.pathname.endsWith('.html');
 
   if (isNavigation) {
+    const network = fetch(event.request);
     event.respondWith(
-      fetch(event.request).catch(() =>
+      network.catch(() =>
         caches.open(APP_CACHE).then(async (cache) =>
-          (await cache.match(event.request)) || cache.match('/')
+          (await cache.match(event.request, MATCH)) || cache.match('/', MATCH)
         )
       )
     );
+    // Online launch: fill in any media the install could not fetch.
+    event.waitUntil(network.then(() => topUpStatic(), () => {}));
     return;
   }
 
@@ -203,14 +244,14 @@ self.addEventListener('fetch', (event) => {
           }
           return networkResponse;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() => caches.match(event.request, MATCH))
     );
     return;
   }
 
   const targetCache = url.pathname.startsWith('/assets/') ? APP_CACHE : STATIC_CACHE;
   event.respondWith(
-    caches.match(event.request).then((cached) => {
+    caches.match(event.request, MATCH).then((cached) => {
       if (cached) return cached;
       return fetch(event.request)
         .then((networkResponse) => {
