@@ -361,7 +361,7 @@ export class CardTable implements InputTarget {
         lying(pilePose(layout, where.seat, where.index, body.id!), rest);
         break;
       case 'scopa':
-        lying(scopaPose(layout, where.seat, where.index, where.nth, body.id!, this.slots.grid), rest);
+        lying(scopaPose(layout, where.seat, where.index, where.nth, body.id!, this.slots.atPile ? this.slots.grid : undefined), rest);
         break;
       case 'trick':
         lying(trickPose(layout, where.seat, where.follows, dealer, body.id!), rest);
@@ -502,7 +502,7 @@ export class CardTable implements InputTarget {
     const layout = layoutFor(this.stage.size.aspect, this.snapshot?.game ?? 'scopa');
     if (layout === this.layout) return;
     this.layout = layout;
-    this.slots.setGrids(layout.grids);
+    this.slots.setGrids(layout.grids, !!this.snapshot?.piles.cpu.scopaCards.length);
     for (const body of this.bodies) {
       this.settle(body);
       body.motion.detach();
@@ -532,7 +532,7 @@ export class CardTable implements InputTarget {
     const { play } = snapshot;
     const lands = play && play.phase !== 'capturing' && !snapshot.trick && play.captured.length === 0 ? [play.card.id] : [];
     // On a deep table the opponent would hardly reach the row in front of the player
-    this.slots.assign([...placement.table, ...lands], this.layout.wide ? 'human' : play?.seat);
+    this.slots.assign([...placement.table, ...lands], this.layout.wide ? 'human' : play?.seat, snapshot.piles.cpu.scopaCards.length > 0);
     // Whatever was announced, it is over, or has been called off
     if (!play) this.unclaim();
     // Not while cards are being played or taken

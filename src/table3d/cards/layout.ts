@@ -75,8 +75,8 @@ export interface SlotGrid {
   lines: readonly number[];
   /** Its cards had to become much smaller than the stacks: as soon as there are few enough again, the table leaves it. */
   small?: boolean;
-  /** So much further out than usual the opponent's scopas lie beside it, for cards of scale 1. */
-  scopasOut?: number;
+  /** Where the first of the opponent's scopas lies while there is a card at the end of the far row (TableSlots.atPile). */
+  scopa?: Offset;
 }
 
 export interface Slot {
@@ -200,14 +200,26 @@ const handHeight = (aspect: number, most: number) => Math.min(most, (0.335 * asp
 const WIDE_HAND_TOP = 0.763;
 /** Spacing of the columns when there is room. */
 const PITCH = 1.4;
-/** One row has room to spare: as long as there are only a few cards, they are larger. */
-const FEW = { cols: 5, scale: 1.15 } as const;
+/**
+ * One row has room to spare, so its cards are larger than those of two; all of
+ * them as large as the longest row can have them, so that none shrinks when
+ * the row gets longer. Up to `cols` of them lie further apart.
+ */
+const ONE_ROW = { cols: 5, scale: 1.15, closest: 1.06 } as const;
 /** The deck, the piles and a trick: between the few and the many. The player's own pile takes STACK.near of it. */
 const STACK_WIDE = 1.04;
 /** The stacks on the left stay inside this; the venues put a candle and a bowl beyond it. */
 const LEFT_X = 4.92;
 /** Nothing lies further back: the opponent's hands rest there. */
 const BACK_Z = -2.95;
+/**
+ * The opponent's scopas stick out towards the middle, behind the end of a single
+ * row. A later one lies a little further in, and further back, so that an edge of
+ * each looks out under the next, but not so far that its foot end comes out on the
+ * other side of the pile.
+ */
+const WIDE_SCOPA = { x: -0.52, z: -0.24 } as const;
+const WIDE_NEXT = { x: 0.03, z: -0.05 } as const;
 /**
  * With several rows the opponent's free hand lies on the far one. The card
  * under it begins far enough to the left (x) for its corner to be seen beside
@@ -230,23 +242,23 @@ function besideHand(grid: SlotGrid, most: number): SlotGrid {
 function wideGrids(halfX: number, back: number, front: number): SlotGrid[] {
   const depth = front - back;
   const centerZ = (front + back) / 2;
-  const grid = (rows: number, cols: number, largest = 1): SlotGrid => {
+  const grid = (rows: number, cols: number, largest = 1, closest: number = TIGHT): SlotGrid => {
     const rowSpace = (depth + 0.09) / rows - 0.09;
     const widest = PITCH * largest;
     const pitchX = Math.min(widest, cols > 1 ? (2 * halfX - CARD_W * largest) / (cols - 1) : widest);
     // With narrower cards the outer ones may move further out
-    const scale = Math.min(largest, rowSpace / CARD_H, pitchX / (CARD_W * TIGHT));
+    const scale = Math.min(largest, rowSpace / CARD_H, pitchX / (CARD_W * closest));
     const pitch = cols > 1 ? Math.min(widest, (2 * halfX - CARD_W * scale) / (cols - 1)) : widest;
     const step = Math.min(CARD_H * scale + 0.16, rowSpace + 0.09);
     const laid = { rows, cols, scale, pitch, lines: Array.from({ length: rows }, (_, row) => centerZ + (row - (rows - 1) / 2) * step) };
     return rows > 1 ? besideHand(laid, halfX + MARGIN / 2) : laid;
   };
   const cols = clamp(Math.floor((2 * halfX - CARD_W) / (PITCH - 0.06)) + 1, 3, 6);
-  const grids = [grid(1, cols), grid(2, cols)];
-  const few = grid(1, Math.min(cols, FEW.cols), FEW.scale);
-  const larger = few.scale - grids[0].scale;
-  // It grows towards the player: the number on the opponent's pile is right behind it
-  if (larger > 0.05) grids.unshift({ ...few, lines: [centerZ + (larger * CARD_H) / 2] });
+  const longest = grid(1, cols, ONE_ROW.scale, ONE_ROW.closest);
+  // It has grown towards the player: the number on the opponent's pile is right behind it
+  const lines = [centerZ + (Math.max(0, longest.scale - 1) * CARD_H) / 2];
+  const grids = [{ ...longest, lines }, grid(2, cols)];
+  if (cols > ONE_ROW.cols) grids.unshift({ ...grid(1, ONE_ROW.cols, longest.scale), lines });
   if (grid(3, cols).scale > 0.92) grids.push(grid(3, cols));
   while (grids[grids.length - 1].rows * grids[grids.length - 1].cols < MAX_SLOTS) {
     const last = grids[grids.length - 1];
@@ -271,18 +283,18 @@ function wideLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const own = STACK.near * STACK_WIDE;
   const human = stackAt(Math.min(2.72, groundZ(view, 0.985) - (CARD_H * own) / 2), LEFT_X, 1, own);
   // The number on a pile keeps away from the scopas in it: on a phone it is much wider than a card
-  const label = (z: number) => (game === 'scopa' ? { x: 0, z } : undefined);
+  const label = (z: number, x = 0) => (game === 'scopa' ? { x, z } : undefined);
   // In nearly square windows the front row comes down to the player's own pile
   const beside = [left, right, cpu, ...(front > human.z - (CARD_H * own) / 2 ? [human] : [])];
+  const grids = wideGrids(Math.min(...beside.map(({ inner }) => inner)) - MARGIN, BACK_Z, front);
   return {
     view,
     wide: true,
-    grids: wideGrids(Math.min(...beside.map(({ inner }) => inner)) - MARGIN, BACK_Z, front),
+    grids: grids.map((grid) => ({ ...grid, scopa: { x: besideRows(grid, cpu, WIDE_SCOPA, WIDE_NEXT), z: WIDE_SCOPA.z } })),
     deck: { human: { ...right, yaw: -0.03 }, cpu: { ...left, x: -left.x, yaw: 0.03 } },
     pile: {
-      human: { ...human, x: -human.x, yaw: 0.07, scopa: { x: 0.72, z: -0.48 }, next: { x: 0, z: 0.2 }, label: label(0.6) },
-      // Seen from low down, a later (higher) card would hide the earlier ones, so it goes behind them
-      cpu: { ...cpu, yaw: -0.05, scopa: { x: 0.62, z: 0.45 }, next: { x: 0, z: -0.18 }, label: label(-0.64) },
+      human: { ...human, x: -human.x, yaw: 0.07, scopa: { x: 0.72, z: -0.36 }, next: { x: 0, z: 0.2 }, label: label(0.6) },
+      cpu: { ...cpu, yaw: -0.05, scopa: WIDE_SCOPA, next: WIDE_NEXT, label: label(0.4, 0.3 + 0.7 * clamp((view.aspect - 1.9) / 0.3, 0, 1)) },
     },
     trick: { z: middle + 0.15, scale: STACK_WIDE, aside: 0 },
     hand: handIn(view, WIDE_HAND_TOP, height, 7.2),
@@ -326,21 +338,26 @@ const STACK_RISES = 0.35;
 const TURNED_OUT = 0.03;
 /**
  * The card of a scopa lies across the pile, its head end out in the open, for
- * cards of scale 1. The opponent's lies under the end of the pile that is
- * nearer to the player, only just far enough in to be held by it, and sticks
- * out to the left, as far as the far row lets it: the pile and the window hide
- * a part of it, but one sees whose picture it is. The next one lies a little
- * further out and nearer, so that the edges of those before it look out from
- * under it, on the side where the window cuts nothing. The player's
- * sticks out to the right, below the near row, past the label (which reaches
- * out of a pile that the window cuts), but not as far as "Your turn": for that
- * the pile lies a little further out than it would have to.
+ * cards of scale 1. The opponent's sticks out to the left, as the player's does
+ * to the right, as far as the far row lets it. A later one lies on those before
+ * it and a little further back, so that an edge of each looks out under the next.
+ * Where a long far row leaves too little of them out in the open, they lie in
+ * front of the pile instead, held by its end. The player's sticks out to the
+ * right, below the near row, past the label (which reaches out of a pile that the
+ * window cuts), but not as far as "Your turn": for that the pile lies a little
+ * further out than it would have to.
  */
-const CPU_SCOPA = { x: -0.5, z: 1.25 } as const;
-const CPU_NEXT = { x: 0.08, z: 0.05 } as const;
-/** The rows leave free what lies up to here in front of the pile, and up to half a card further. */
+const CPU_SCOPA = { x: -0.4, z: 0.36 } as const;
+const CPU_CROWDED = { x: -0.5, z: 1.35 } as const;
+/** Where they would have to lie further in than this (0 = under the middle of the pile), they stick out too little to be made out; or where so much of their foot end is seen on the other side of it. */
+const CROWDED = 0.05;
+const COMES_OUT = 0.05;
+const CPU_NEXT = { x: 0, z: -0.12 } as const;
+/** The rows leave the place in front of the pile free, up to here from its middle and half a card further: there the scopas can come out. */
 const CPU_ROOM = { whole: 1.25, cut: 1.45 } as const;
-const HUMAN_SCOPA_X = { whole: 0.42, cut: 1 } as const;
+const HUMAN_SCOPA_X = { whole: 0.5, cut: 1 } as const;
+/** A later one lies further in, no further than the pile covers its foot end. */
+const HUMAN_NEXT_X = { whole: -0.045, cut: -0.1 } as const;
 const HUMAN_OUT = 0.3;
 /** Spacing of the columns, in card widths: at most; and at least, with up to five side by side, or more. */
 const LOOSE = 1.1;
@@ -430,14 +447,14 @@ function tallGrid(view: View, wanted: number, size: Size, taken: readonly Taken[
   return best;
 }
 
-/** How far to the side the first of the opponent's scopas lies beside these rows: as far in as four of them have room, however crookedly they are laid down. */
-function besideRows({ cols, pitch, scale, lines }: SlotGrid, pile: StackSpot): number {
+/** How far to the side the opponent's scopas lie there beside these rows: as far in as four of them have room, however crookedly they are laid down. */
+function besideRows({ x: middle = 0, cols, pitch, scale, lines }: SlotGrid, pile: Omit<StackSpot, 'yaw'>, { x, z: first }: Offset, next: Offset): number {
   const room = 2 * STACK_GAP;
-  const back = pile.z + (CPU_SCOPA.z - CARD_W / 2) * pile.scale - room;
-  const front = pile.z + (CPU_SCOPA.z + 3 * CPU_NEXT.z + CARD_W / 2) * pile.scale + room;
-  if (!lines.some((z) => z + (CARD_H * scale) / 2 > back && z - (CARD_H * scale) / 2 < front)) return CPU_SCOPA.x;
-  const ends = ((cols - 1) * pitch + CARD_W * scale) / 2 + room;
-  return Math.max(CPU_SCOPA.x, (ends - pile.x) / pile.scale + CARD_H / 2);
+  const back = pile.z + (first + 3 * next.z - CARD_W / 2) * pile.scale - room;
+  const front = pile.z + (first + CARD_W / 2) * pile.scale + room;
+  if (!lines.some((z) => z + (CARD_H * scale) / 2 > back && z - (CARD_H * scale) / 2 < front)) return x;
+  const ends = middle + ((cols - 1) * pitch + CARD_W * scale) / 2 + room;
+  return Math.max(x, (ends - pile.x) / pile.scale + CARD_H / 2);
 }
 
 function tallGrids(view: View, wanted: number, stacks: Record<Place, Taken>, room: number, front: number): SlotGrid[] {
@@ -484,10 +501,16 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const far = briscola ? 0 : needed(UP_TO_EIGHT, 0, (out) => around(out, 1));
   const near = briscola ? 0 : needed(UP_TO_SIX, HUMAN_OUT, (out) => around(far, out));
   const { stacks, grids } = around(far, near);
-  const own = stacks.nearLeft;
-  // They stay where they are up to six cards on the table; more are rare after a scopa, and then they move out
-  const scopaX = grids.map((grid) => besideRows(grid, stacks.farRight));
-  const usual = Math.max(...scopaX.slice(0, UP_TO_SIX));
+  const { nearLeft: own, farRight } = stacks;
+  const cut = (near - HUMAN_OUT) / (1 - HUMAN_OUT);
+  // Beyond the pile the window may hide the foot end of the opponent's
+  const inWindow = (halfWidthAt(view, farRight.z + CPU_SCOPA.z * farRight.scale) - farRight.x) / farRight.scale;
+  // A card at the end of the far row pushes them further into the pile, or out in front of it. It is the last place that is taken after a scopa
+  const scopaBeside = (grid: SlotGrid): Offset => {
+    const [across, before] = [CPU_SCOPA, CPU_CROWDED].map((at) => ({ x: besideRows(grid, farRight, at, CPU_NEXT), z: at.z }));
+    const comesOut = Math.min(across.x + CARD_H / 2, inWindow) - CARD_W / 2;
+    return across.x <= CROWDED && comesOut <= COMES_OUT ? across : before;
+  };
   // Briscola leaves the middle free, so the deck and its trump come closer there, between the piles; it is high, and the far one is behind it
   const deckZ = Math.min((stacks.farRight.front + stacks.nearLeft.back) / 2, stacks.nearLeft.back - scale * (CARD_H / 2) - STACK_GAP) + STACK_RISES;
   const sideX = Math.min(DECK_X, inView(view, deckZ, scale) - (CARD_W * scale) / 2);
@@ -497,14 +520,14 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   return {
     view,
     wide: false,
-    grids: grids.map((grid, i) => ({ ...grid, scopasOut: Math.max(0, scopaX[i] - usual) })),
+    grids: grids.map((grid) => ({ ...grid, scopa: scopaBeside(grid) })),
     deck: briscola
       ? { human: { x: sideX, z: deckZ, yaw: -0.02, scale }, cpu: { x: -sideX, z: deckZ, yaw: 0.02, scale } }
       : { human: stacks.nearRight, cpu: stacks.farLeft },
     pile: {
-      human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, (near - HUMAN_OUT) / (1 - HUMAN_OUT)), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: -0.1, z: 0 } },
+      human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, cut), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: mix(HUMAN_NEXT_X.whole, HUMAN_NEXT_X.cut, cut), z: 0 } },
       // Its scopas and the far row are close by, so the label keeps to the far end
-      cpu: { ...stacks.farRight, scopa: { x: usual, z: CPU_SCOPA.z }, next: CPU_NEXT, label: briscola ? undefined : { x: 0, z: -0.7 } },
+      cpu: { ...farRight, scopa: CPU_SCOPA, next: CPU_NEXT, label: briscola ? undefined : { x: 0, z: -0.7 } },
     },
     trick: { z: middle, scale, aside: Math.max(0, trickHalf - trumpEnds) },
     hand,
@@ -640,17 +663,18 @@ export function pilePose(layout: TableLayout, seat: Seat, index: number, id: str
   };
 }
 
-/** The card of a scopa: face up across the pile, sticking out like a tally. `grid`: how the cards on the table lie, which it keeps clear of. */
-export function scopaPose(layout: TableLayout, seat: Seat, index: number, nth: number, id: string, grid: SlotGrid = layout.grids[0]): LyingPose {
-  const { x, z, scopa, next, scale } = layout.pile[seat];
+/** The card of a scopa: face up and square across the pile, however that is turned, sticking out like a tally. `grid`: the rows of cards, if one lies at the end next to the opponent's pile. */
+export function scopaPose(layout: TableLayout, seat: Seat, index: number, nth: number, id: string, grid?: SlotGrid): LyingPose {
+  const { x, z, yaw, scopa: usual, next, scale } = layout.pile[seat];
+  const scopa = (seat === 'cpu' && grid?.scopa) || usual;
   const [a, , c] = jitterOf(id);
-  const out = seat === 'cpu' ? grid.scopasOut ?? 0 : 0;
+  const [out, along] = [scopa.x + (nth % 4) * next.x + a * 0.04, scopa.z + (nth % 4) * next.z];
   return {
-    x: x + (scopa.x + out + (nth % 4) * next.x + a * 0.05) * scale,
+    x: x + (out * Math.cos(yaw) + along * Math.sin(yaw)) * scale,
     y: stackY(index, scale),
-    z: z + (scopa.z + (nth % 4) * next.z) * scale,
+    z: z + (along * Math.cos(yaw) - out * Math.sin(yaw)) * scale,
     // The opponent holds it by its upper end and comes from the left
-    yaw: (seat === 'cpu' ? 1 : -1) * (Math.PI / 2) + c * 0.05,
+    yaw: yaw + (seat === 'cpu' ? 1 : -1) * (Math.PI / 2) + c * 0.025,
     scale,
     faceUp: true,
   };
@@ -733,8 +757,17 @@ export class TableSlots {
     return this.places.get(id);
   }
 
-  /** The window changed its shape: the same cards, in the same order. */
-  setGrids(grids: SlotGrid[]): void {
+  /** Whether a card lies at the end of the far one of several rows, next to the opponent's pile. */
+  get atPile(): boolean {
+    return [...this.places.values()].some((slot) => this.isAtPile(slot));
+  }
+
+  private isAtPile({ row, col }: Slot): boolean {
+    return this.grid.rows > 1 && row === 0 && col === this.grid.cols - 1;
+  }
+
+  /** The window changed its shape: the same cards, in the same order. `scopas`: as in assign(). */
+  setGrids(grids: SlotGrid[], scopas = false): void {
     if (grids === this.grids) return;
     const ids = [...this.places.entries()]
       .sort(([, a], [, b]) => a.row - b.row || a.col - b.col)
@@ -742,18 +775,25 @@ export class TableSlots {
     this.grids = grids;
     this.places.clear();
     this.level = 0;
-    this.assign(ids);
+    this.assign(ids, 'human', scopas);
   }
 
-  /** `ids`: every card on the table now, or about to be. `near`: whose side of the table the new ones should lie on. */
-  assign(ids: readonly string[], near: Seat = 'human'): void {
+  /**
+   * `ids`: every card on the table now, or about to be. `near`: whose side of
+   * the table the new ones should lie on. `scopas`: some stick out of the
+   * opponent's pile, so the place next to it is taken last; and a single row
+   * becomes the near one of two, or its third card would lie there.
+   */
+  assign(ids: readonly string[], near: Seat = 'human', scopas = false): void {
     const present = new Set(ids);
     for (const id of [...this.places.keys()]) if (!present.has(id)) this.places.delete(id);
     if (this.places.size === 0) this.level = 0;
     const added = ids.filter((id) => !this.places.has(id));
     if (added.length === 0) return;
+    const single = this.grid.rows === 1;
     while (this.level < this.grids.length - 1 && !this.holds(this.grid, ids.length)) this.level += 1;
-    const free = this.freeSlots(near).slice(0, added.length);
+    if (scopas && single) for (const [id, { col }] of this.places) this.places.set(id, { row: this.grid.rows - 1, col });
+    const free = this.freeSlots(near, scopas).slice(0, added.length);
     // Cards laid out together lie in the order the game lists them
     free.sort((a, b) => a.row - b.row || a.col - b.col);
     added.forEach((id, i) => {
@@ -804,7 +844,7 @@ export class TableSlots {
   }
 
   /** Free places, the best ones first: near the middle, near whoever lays the card down. */
-  private freeSlots(near: Seat): Slot[] {
+  private freeSlots(near: Seat, scopas: boolean): Slot[] {
     const { rows, cols } = this.grid;
     const taken = new Set([...this.places.values()].map((s) => s.row * 100 + s.col));
     const middle = (cols - 1) / 2;
@@ -813,7 +853,7 @@ export class TableSlots {
       for (let col = 0; col < cols; col++) if (!taken.has(row * 100 + col)) slots.push({ row, col });
     }
     const away = (row: number) => (near === 'human' ? rows - 1 - row : row);
-    const cost = (s: Slot) => Math.abs(s.col - middle) + away(s.row) * 0.3 + (s.col > middle ? 0 : 0.01);
+    const cost = (s: Slot) => Math.abs(s.col - middle) + away(s.row) * 0.3 + (s.col > middle ? 0 : 0.01) + (scopas && this.isAtPile(s) ? cols : 0);
     return slots.sort((a, b) => cost(a) - cost(b));
   }
 }

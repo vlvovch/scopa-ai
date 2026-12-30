@@ -10,7 +10,7 @@ import { CARD_H, CARD_W } from '../space';
 import { CardTable } from './CardTable';
 import { gatherHand } from './gather';
 import { beyondReach, layoutFor, scopaPose, stackY } from './layout';
-import type { Pose } from './motion';
+import { Pose } from './motion';
 
 vi.mock('./cardMeshes', () => ({
   CardMeshes: class {
@@ -71,6 +71,34 @@ it.each([['low', true], ['medium', true], ['high', false]])('has its cards made 
   };
   new CardTable({ stage: stage as unknown as Stage, deck: 'napoletane' });
   expect(made.coarse).toBe(coarse);
+});
+
+it('leaves the scopas of the opponent where they are when the bar of the browser goes, with five cards on the table', () => {
+  const size = { width: 390, height: 764, aspect: 390 / 764 };
+  let resized = () => {};
+  const stage = {
+    size, quality: 'low', camera: new PerspectiveCamera(),
+    canvas: { style: {}, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    renderer: { capabilities: { maxTextureSize: 4096, getMaxAnisotropy: () => 1 } },
+    onResize: (then: () => void) => {
+      resized = then;
+      return () => {};
+    },
+    toScreen: () => null,
+  };
+  const table = new CardTable({ stage: stage as unknown as Stage, deck: 'napoletane' });
+  const lying = ['cups-3', 'swords-4', 'clubs-9', 'cups-5', 'clubs-1'].map(card), won = card('coins-9');
+  const state = (count: number) => ({ ...start, table: lying.slice(0, count), piles: { ...start.piles, cpu: { cards: [won, card('cups-9')], scopaCards: [won] } } });
+  for (let count = 0; count <= 5; count++) {
+    table.update(state(count));
+    for (let i = 0; i < 60; i++) table.tick(1 / 60, count + i / 60);
+  }
+  Object.assign(size, { height: 844, aspect: 390 / 844 });
+  resized();
+  for (let i = 0; i < 90; i++) table.tick(1 / 60, 7 + i / 60);
+  const { top } = table.getStacks().find((stack) => stack.across)!;
+  // Pushed further in only by a card right beside it
+  expect(top.x).toBeCloseTo(scopaPose(layoutFor(size.aspect, 'scopa'), 'cpu', 1, 0, won.id).x, 2);
 });
 
 /** The second is the phone of the player who asks for all this, the third a longer one. */
@@ -237,6 +265,17 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
     expect(onPile('cpu').filter(({ at }) => at.y > mark[0].at.y)).toHaveLength(LYING.length);
   });
 
+  it('has the opponent push the card of a scopa in from the left of its pile, on phones too', () => {
+    table.update(captured('cpu', true));
+    const { gather } = collect.mock.lastCall![0];
+    const at = (time: number) => gather.card(gather.order[0], time, new Pose()).position;
+    const [from, to] = [at(gather.down), at(gather.laid)];
+    // The one lies along, the other across
+    expect(from.x).toBeLessThan(pile.cpu.x - ((CARD_W + CARD_H) / 2) * pile.cpu.scale);
+    expect(from.z).toBeCloseTo(to.z, 2);
+    expect(Math.abs(to.z - pile.cpu.z)).toBeLessThan((CARD_H / 4) * pile.cpu.scale);
+  });
+
   it('has the card of a scopa glow while it is held up, and no longer once it lies in the pile', () => {
     table.update(moving('cpu'));
     run(0.6);
@@ -256,7 +295,7 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
     table.update({ ...start, table: [], hands: { human: [], cpu: [] }, piles: won });
     run(2);
     const across = () => table.getStacks().find((stack) => stack.across)!;
-    const { x } = across().top;
+    const { x, z } = across().top;
     for (const count of [4, 6, 8, 12, 5, 0, 3]) {
       table.update({ ...many(count), roundKey: 'r1', hands: { human: [], cpu: [] }, piles: won });
       run(1);
@@ -266,9 +305,12 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
         const gap = Math.max(Math.abs(at.x - top.x) - (CARD_H * scale + CARD_W * size) / 2, Math.abs(at.z - top.z) - (CARD_W * scale + CARD_H * size) / 2);
         expect(gap, `${count} cards`).toBeGreaterThan(0);
       }
-      // Once there have been more than six they come back when the table has been cleared
-      if (count !== 5 && count <= 6) expect(top.x).toBeCloseTo(x, 6);
-      if (count === 8 && height > width) expect(top.x).toBeGreaterThan(x + 0.1);
+      // On a phone six push it further into the pile, and eight out in front of it, until the table has been cleared; in a wide window only a full second row does
+      const tall = height > width;
+      if (count === (tall ? 6 : 12)) expect(top.x).toBeGreaterThan(x + 0.1);
+      else if (count <= 4 || (count <= 8 && count !== 5 && !tall)) expect(top.x).toBeCloseTo(x, 6);
+      if (count === 8 && tall) expect(top.z).toBeGreaterThan(z + 0.5);
+      else if (count <= 6 && count !== 5) expect(top.z).toBeCloseTo(z, 1);
     }
   });
 

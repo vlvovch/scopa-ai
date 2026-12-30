@@ -592,11 +592,14 @@ room. The strip between the near row and the hand holds one
 line, "Your turn" or the moves on offer (`TurnPanel.module.css`); the win odds
 stand on the hand's cards there, not above them.
 
-**Wide**. The deck and the piles lie beside the cards; up to five cards are a
-little larger, because one row leaves room to spare. With two rows the far one
-lies under the opponent's free hand, so the columns move a little to the left
-and closer together (`besideHand`): the upper left corner of the card under
-the hand stays in view beside the fingers.
+**Wide**. The deck and the piles lie beside the cards. One row leaves room to
+spare, so its cards are a little larger, all of them as large as the longest row
+can have them (`ONE_ROW`): up to six cards none shrinks, they only close up (in an
+almost square window, below about 1.05 : 1, only five fit in a row). From
+the seventh on there are two rows, for which the table is not deep enough at that
+size. The far one of them lies under the opponent's free hand, so the columns
+move a little to the left and closer together (`besideHand`): the upper left
+corner of the card under the hand stays in view beside the fingers.
 
 **All cards on the table are one pack.** Face up, in the deck or in a pile,
 they are truly the same size, and what lies further away looks smaller, as it
@@ -633,23 +636,39 @@ sideways. All this takes room on a phone held upright, so:
   (`HUMAN_OUT`), so that a scopa fits in beside "Your turn".
 - Briscola leaves the middle of the table free, so nothing is cut there. The
   deck and its trump lie at the side, halfway between the piles.
-- What a pile won in a scopa lies across it, face up, its head end out on the
-  cloth, where it covers no card on the table. The player's sticks out to the
-  right of the pile, and on a phone ends before "Your turn". The opponent's
-  lies under the near end of its pile and sticks out to the left, inwards,
-  because on a phone the window cuts the pile on the right. The pile covers a
-  strip of it, about a sixth: so 55 to 60 % of its picture are seen on a phone,
-  the head among them (`CPU_SCOPA`; further in, under the middle of the pile's
-  end, it would be 45 %). Each further one lies a little nearer to the player
-  and further out (`CPU_NEXT`), over those before it, of which an edge looks out
-  on the left.
-- How far in they lie goes by the far row. Up to six cards on the table there is
-  one place for all arrangements, so that no scopa moves without need. From the
-  seventh on the far row needs the room, and they slide out in the moment in
-  which the cards on the table move up (`SlotGrid.scopasOut`, worked out by
-  `besideRows`); once the table has been cleared they come back. That is rare,
-  because a scopa clears the table. The cards on the table never give way to
-  them.
+- What a pile won in a scopa lies across it, face up, square to the pile however
+  that is turned (`scopaPose`), its head end out on the cloth and towards the
+  middle of the table, where it covers no card. The player's sticks out to the
+  right of the pile, and on a phone ends before "Your turn". The foot end stays
+  under the pile and does not come out on its other side, for later ones either
+  (`WIDE_NEXT`, `HUMAN_NEXT_X`), with up to ten cards on the table; after a scopa
+  there are hardly ever more. The opponent's
+  sticks out to the left. In a wide window it lies in the far half of its pile
+  (`WIDE_SCOPA`), behind the end of a single row, and the label of the pile keeps
+  to the other side. On a phone, where the window cuts the pile on the right, it
+  lies in the near half, clear of the label at the far end
+  (`CPU_SCOPA`). It lies in the pile and not before its end, where more
+  of it would be seen but it would look put down beside the pile. The pile hides
+  all of it but the head end: about 35 to 45 % of its picture are seen on a phone, as
+  crookedly as it happens to lie, and 40 to 50 % of the player's own on a long phone
+  (on a short one 70 to 80 %). Each further one lies a little further back
+  (`CPU_NEXT`), over those before it, of which an edge looks out towards the
+  player.
+- Only a card at the end of the far row, next to the pile, is in their way
+  (`TableSlots.atPile`). So once the opponent has a scopa that place is taken
+  last, and a single row becomes the near one of two, not the far one, or its last
+  card would lie there (on a phone the third). That way they stay where
+  they are about 97 % of the time (3000 rounds of the heuristic bot against
+  itself; half of the time without that). For a card that does lie there they make
+  room as it is laid down (`SlotGrid.scopa`, worked out by `besideRows`): with
+  six on the table they go further into the pile, on a phone until about 20 to
+  30 % of the picture are seen. Where their middle would have to go past that of
+  the pile (`CROWDED`), they come out in front of it instead, held only by its end
+  (`CPU_CROWDED`), and about 20 to 50 % are seen: on phones when a card lies at the
+  end of a far row of four or more, usually the eighth and the tenth on the table.
+  So they do, too, where their foot end would be seen on the other side of the pile
+  (`COMES_OUT`): on wider phones (390 x 664) already with six, on tablets with eight.
+  On the others the window cuts the pile there and hides it.
 
 | Cards on the table | 1 to 3 | 4 to 6: far, near | 7, 8: far, near | 9, 10: far, near | Piles: far, near |
 |---|---|---|---|---|---|
@@ -659,7 +678,7 @@ sideways. All this takes room on a phone held upright, so:
 | Phone, 390 x 844 | 76 x 95 | 70 x 81, 79 x 103 | 70 x 81, 79 x 103 | 58 x 67, 63 x 82 | 66, 81 |
 | Phone, 430 x 932 | 84 x 105 | 77 x 90, 87 x 113 | 77 x 90, 87 x 113 | 63 x 74, 70 x 90 | 72, 89 |
 | Tablet, 768 x 1024 | 107 x 135 | 100 x 118, 115 x 156 | 92 x 106, 104 x 135 | 85 x 98, 96 x 124 | 94, 113 |
-| Computer, 1280 x 720 | 97 x 89 | up to 5: 97 x 89, 6: 84 x 76 | 76 x 65, 85 x 82 | 76 x 65, 85 x 82 | 81, 97 |
+| Computer, 1280 x 720 | 92 x 84 | 92 x 84 | 76 x 65, 85 x 82 | 76 x 65, 85 x 82 | 81, 97 |
 
 (CSS pixels in Scopa: width and height of a card, and the width of the two
 piles. 411 x 725 is what Chrome leaves of the phone of the player who reported
@@ -1086,6 +1105,8 @@ Briscola there is one card to beat, and the winning one glows when both lie ther
 Esperto's tail draws the cards along. Its loop round them is kept short (`LOOP` and
 `ALONG` in `TailSweep.ts`): the farther from its end, the thicker the tail, and
 the more of the other cards it hides.
+Meanwhile, and on the way home from the pile, all of it stays before the holder
+with his cards (`beforeFan` in `Tail.ts`), or it would come out through them.
 
 `cards/gather.ts` lays out one movement for the cards and for the hand on them.
 The hand turns the packet well past its edge before it lets go; at a scopa it
@@ -1097,13 +1118,11 @@ list the cards.
 
 It is laid down flat, at the height at which it will lie in the pile (`beside`,
 `down`), and moves along at that height until it is there (`laid`): a card that
-is pushed between the layers goes through none. If it will stick out over the
-end of the pile, it comes from there: so on a phone the opponent's comes from the
-front. Else it comes from the side its owner's hand is on: the player's from the
-right, where it will stick out, and in a wide window the opponent's from the left,
-through under the whole pile until it looks out on the right. There it could come
-neither from the right, over the edge of the table and farther than the arm
-reaches, nor from the front, where the deck may lie. The fingertips lie on the
+is pushed between the layers goes through none. It comes from the side its
+owner's hand is on, where it will stick out: the player's from the right and the
+opponent's from the left. Only a card that will stick out over one end of the pile
+(`OVER_THE_END`) comes from that end: the player's in an almost square window,
+from behind. The fingertips lie on the
 card's outer end meanwhile (`GatherHand.pushes`), as does the end of Esperto's
 tail, and keep away from the pile (`FINGERS`): where the outer end goes under the
 others, too, the card slides the last bit by itself (`lets`). From taking the card

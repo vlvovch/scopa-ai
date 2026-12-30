@@ -330,6 +330,33 @@ describe('Gather', () => {
     });
   });
 
+  it('pushes the opponent\'s in from the left in every window, not from the front, with the hand on it all the way on a phone', () => {
+    for (const [width, height] of [[360, 640], [411, 725], [390, 844], [430, 932], [768, 1024], [1000, 1000], [1280, 720]]) {
+      // The table is empty by then
+      const layout = layoutFor(width / height, 'scopa');
+      const plan = capture(width / height, 'cpu', 3, [0, 1, 2], { show: lying({ x: 0, y: 2, z: 0, yaw: 0, scale: 1, faceUp: true }) });
+      const gather = new Gather({ ...plan, rest: [lying(scopaPose(layout, 'cpu', 6, 0, 'coins-7')), ...plan.rest.slice(1)] });
+      const { x, scale } = layout.pile.cpu;
+      const from = gather.card(0, gather.down, new Pose()).position, to = gather.card(0, gather.laid, new Pose()).position;
+      expect(from.x, `${width} x ${height}`).toBeLessThan(x - ((CARD_W + CARD_H) / 2) * scale);
+      expect(from.z, `${width} x ${height}`).toBeCloseTo(to.z, 2);
+      // Where its outer end stays out in the open, no fingers have to let go of it before
+      if (!layout.wide) expect(gather.lets, `${width} x ${height}`).toBe(gather.laid);
+    }
+  });
+
+  it('pushes the player\'s in from the right in every upright window that is not almost square', () => {
+    for (let aspect = 0.42; aspect < 0.93; aspect += 0.02) {
+      const layout = layoutFor(aspect, 'scopa');
+      const plan = capture(aspect, 'human', 3, [0, 1, 2], { show: lying({ x: 0, y: 2, z: 4, yaw: 0, scale: 1, faceUp: true }) });
+      const gather = new Gather({ ...plan, rest: [lying(scopaPose(layout, 'human', 6, 0, 'coins-7')), ...plan.rest.slice(1)] });
+      const { x, scale } = layout.pile.human;
+      const from = gather.card(0, gather.down, new Pose()).position, to = gather.card(0, gather.laid, new Pose()).position;
+      expect(from.x, `${aspect}`).toBeGreaterThan(x + ((CARD_W + CARD_H) / 2) * scale);
+      expect(from.z, `${aspect}`).toBeCloseTo(to.z, 2);
+    }
+  });
+
   it('has the opponent\'s fingertips on its outer end, which never get under the others', () => {
     const hand = gatherHand(), tips = new Vector3();
     everyScopa((gather, plan, _, what) => {

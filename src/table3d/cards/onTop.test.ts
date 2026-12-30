@@ -108,7 +108,7 @@ interface Case {
   way?: Way;
 }
 
-/** A card is played and takes others. `front`: how far one of these came out on its face; `glow`: the least light on them until they are taken; `hop`: the most it rose in one picture while the hand came to it. */
+/** A card is played and takes others. `front`: how far one of these came out on its face; `glow`: the least light on them until they are taken; `hop`: the most it rose in one picture while the hand came to it, until that draws it away. */
 function take({ taken, late = 0, speed = 1, rate = 60, window = 'wide', plan = SEATED, manner = 'lay', seed = 0.4, way }: Case) {
   drawn.clear();
   const [width, height] = WINDOWS[window];
@@ -132,13 +132,18 @@ function take({ taken, late = 0, speed = 1, rate = 60, window = 'wide', plan = S
   const figure = sit(plan);
   figure.object.position.copy(OPPONENT_SEAT);
   figure.object.updateMatrixWorld(true);
+  let time = 0, taking = false, gathered = false, before = Infinity, drawnAt = Infinity;
+  const collect = figure.collect.bind(figure);
+  figure.collect = (plan) => {
+    drawnAt = time + plan.gather.start * plan.pace;
+    collect(plan);
+  };
   table.setOpponent(figure);
   table.setActions({ onHandCardDrop() {} });
   table.setSpeed(speed);
 
   const seat: Seat = way ? 'human' : 'cpu';
   const played = start.hands[seat][1], captured = taken.map((i) => LYING[i]), ids = captured.map(({ id }) => id);
-  let time = 0, taking = false, gathered = false, before = Infinity;
   const seen = { front: -Infinity, glow: 1, hop: 0 };
   const { bodies } = table as unknown as { bodies: { index: number; id: string | null }[] };
   const shown = ({ id }: TableCard) => drawn.get(bodies.find((body) => body.id === id)!.index)!;
@@ -149,7 +154,7 @@ function take({ taken, late = 0, speed = 1, rate = 60, window = 'wide', plan = S
     if (up < 0.9 || gathered) return;
     for (const one of captured) seen.front = Math.max(seen.front, inFrontOf(mine, shown(one)));
     if (!taking) seen.glow = Math.min(seen.glow, ...captured.map((one) => shown(one).glow));
-    else if (mine.at.y < 0.06) seen.hop = Math.max(seen.hop, mine.at.y - before);
+    else if (time < drawnAt) seen.hop = Math.max(seen.hop, mine.at.y - before);
     before = mine.at.y;
   };
   const run = (seconds: number, each = () => {}) => {

@@ -29,6 +29,9 @@ function corners({ x, z, yaw, scale }: LyingPose): Point[] {
 
 /** How far two cards overlap (separating axes); negative = there is a gap. */
 function overlap(a: LyingPose, b: LyingPose): number {
+  // Two that far apart need no closer look, and most are
+  const apart = Math.hypot(a.x - b.x, a.z - b.z) - (Math.hypot(CARD_W, CARD_H) / 2) * (a.scale + b.scale);
+  if (apart > 0) return -apart;
   const [p, q] = [corners(a), corners(b)];
   let least = Infinity;
   for (const yaw of [a.yaw, b.yaw]) {
@@ -76,6 +79,14 @@ describe('cards on the table', () => {
     const layout = layoutFor(WINDOWS[name], 'scopa');
     expect(lay(layout, 6)[0].scale).toBeGreaterThan(0.85);
     expect(lay(layout, 10)[0].scale).toBeGreaterThan(0.75);
+  });
+
+  it.each(LANDSCAPE)('do not shrink as long as they lie in one row, but close up (%s)', (name) => {
+    const { grids } = layoutFor(WINDOWS[name], 'scopa');
+    const rows = grids.filter(({ rows }) => rows === 1);
+    for (const { scale, lines } of rows) expect([scale, lines]).toEqual([rows[0].scale, rows[0].lines]);
+    expect(rows[0].scale).toBeGreaterThan(1);
+    expect(rows[rows.length - 1].cols).toBe(6);
   });
 
   /** The opponent's free hand rests around x = -1; it lies on the far row there, but not on the upper left corner of a card. */
@@ -316,8 +327,8 @@ describe('the cards of one pack', () => {
     for (const [width, height] of SIZES) for (const seat of SEATS) {
       const layout = layoutFor(width / height, 'scopa');
       const middle = ([a, , c]: Corner[]) => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
-      const [first, second, third] = [0, 1, 2].map((nth) => middle(seen(layout, scopaPose(layout, seat, 5, nth, 'cups-10'), width, height)));
-      for (const [a, b] of [[first, second], [second, third]]) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(3);
+      const [first, second, third] = [0, 1, 2].map((nth) => middle(seen(layout, scopaPose(layout, seat, 5 + 3 * nth, nth, 'cups-10'), width, height)));
+      for (const [a, b] of [[first, second], [second, third]]) expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeGreaterThan(2);
     }
   });
 
@@ -327,11 +338,15 @@ describe('the cards of one pack', () => {
       const { x, z, scale, label } = layout.pile[seat];
       const at = project(layout.view, x + (label?.x ?? 0) * scale, 0.1, z + (label?.z ?? 0) * scale);
       const card = seen(layout, scopaPose(layout, seat, 5, 0, 'cups-10'), width, height);
-      const heights = card.map(([, y]) => y);
-      // One line of text, or two on a phone; it may reach over the edge of the card
-      const half = height < 500 ? 20 : 13;
-      const covers = Math.min(Math.max(...heights), at.y * height + half) - Math.max(Math.min(...heights), at.y * height - half);
-      expect(covers / (Math.max(...heights) - Math.min(...heights)), seat).toBeLessThan(0.5);
+      // As measured in a browser. It may reach over the edge of the part that sticks out
+      const [halfW, halfH] = height < 500 ? [57, 11] : [64, 12];
+      const pile = seen(layout, pilePose(layout, seat, 6, 'cups-1'), width, height).map((corner) => corner[0]);
+      const [xs, ys] = [card.map((corner) => corner[0]), card.map((corner) => corner[1])];
+      const [left, right] = seat === 'cpu' ? [Math.min(...xs), Math.min(...pile)] : [Math.max(...pile), Math.max(...xs)];
+      const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+      const wide = Math.max(0, Math.min(right, at.x * width + halfW) - Math.max(left, at.x * width - halfW));
+      const high = Math.max(0, Math.min(bottom, at.y * height + halfH) - Math.max(top, at.y * height - halfH));
+      expect((wide * high) / ((right - left) * (bottom - top)), seat).toBeLessThan(0.15);
     }
   });
 
@@ -356,7 +371,7 @@ describe('the scopas of the opponent in a tall window', () => {
   const TALL = Array.from({ length: 17 }, (_, i) => 360 + 40 * i).flatMap((width) => (
     [640, 700, 727, 800, 844, 900, 932, 1000].filter((height) => height >= width).map((height) => [width, height] as const)
   ));
-  const four = (layout: TableLayout, id: string, grid?: SlotGrid) => [0, 1, 2, 3].map((nth) => scopaPose(layout, 'cpu', 0, nth, id, grid));
+  const four = (layout: TableLayout, id: string, grid?: SlotGrid, seat: Seat = 'cpu') => [0, 1, 2, 3].map((nth) => scopaPose(layout, seat, 0, nth, id, grid));
 
   it('touch no card on the table, however many lie there', () => {
     for (const [width, height] of TALL) {
@@ -371,49 +386,169 @@ describe('the scopas of the opponent in a tall window', () => {
     }
   });
 
-  it('show whose picture they are: with up to six cards on the table they lie well inside the window, and stay in their place', () => {
+  it('have to make way only for a card at the end of the far row, next to the pile', () => {
     for (const [width, height] of TALL) {
       const layout = layoutFor(width / height, 'scopa');
-      const places = [1, 4, 6].map((count) => four(layout, 'cups-9', tableWith(layout, count).grid));
-      expect(places[1]).toEqual(places[0]);
-      expect(places[2]).toEqual(places[0]);
-      places[0].forEach(({ x, y, z, scale }, nth) => {
-        const [head, foot] = [-1, 1].map((end) => project(layout.view, x + (end * CARD_H * scale) / 2, y, z).x);
-        expect(head).toBeGreaterThan(0.5);
-        expect((Math.min(1, foot) - head) / (foot - head), `${width} x ${height}, ${nth + 1}`).toBeGreaterThan(nth < 2 ? 0.6 : 0.5);
-      });
-    }
-  });
-
-  it('show more than half of their picture on phones, under the cards they have taken', () => {
-    for (const [width, height] of [[411, 725], [360, 640], [390, 844]]) {
-      const layout = layoutFor(width / height, 'scopa');
-      const { x, y, z, scale } = scopaPose(layout, 'cpu', 4, 0, 'clubs-9');
-      const above = pilePose(layout, 'cpu', 7, 'cups-2');
-      const [ex, ey, ez] = layout.view.eye;
-      const towardsEye = (above.y - y) / (ey - y);
-      let seen = 0, all = 0;
-      // Its picture lies inside a white edge; the card lies across
-      for (let a = -0.43; a < 0.44; a += 0.02) for (let b = -0.39; b < 0.4; b += 0.02) {
-        const px = x + a * CARD_H * scale, pz = z + b * CARD_W * scale;
-        const covered = Math.abs(px + (ex - px) * towardsEye - above.x) < (CARD_W * scale) / 2 && Math.abs(pz + (ez - pz) * towardsEye - above.z) < (CARD_H * scale) / 2;
-        all++;
-        if (!covered && project(layout.view, px, y, pz).x < 1) seen++;
+      // More than ten cards: after a scopa there are never so many again
+      for (const grid of layout.grids.filter(({ rows, cols }) => rows * cols <= 10)) for (const suit of ['coins', 'cups', 'swords', 'clubs']) {
+        for (let place = 0; place < grid.rows * grid.cols; place++) {
+          const slot = { row: Math.floor(place / grid.cols), col: place % grid.cols };
+          if (slot.row === 0 && slot.col === grid.cols - 1) continue;
+          const card = tablePose(grid, slot, `${suit}-${(place % 10) + 1}`);
+          for (const scopa of four(layout, `${suit}-9`)) expect(overlap(scopa, card), `${width} x ${height}, ${grid.rows} x ${grid.cols}`).toBeLessThan(0);
+        }
       }
-      expect(seen / all, `${width} x ${height}`).toBeGreaterThan(0.54);
     }
   });
 
-  it('lie under the end of the pile, the later ones on top, with an edge of each in view', () => {
-    for (const [width, height] of TALL) {
+  it('lie square to the pile, however that is turned, inside its ends, and point to the middle of the table with their heads', () => {
+    for (const [width, height] of [[360, 640], [411, 725], [411, 838], [768, 1024], [1000, 1000], [1024, 768], [844, 390], [1440, 789]]) for (const seat of SEATS) {
+      const layout = layoutFor(width / height, 'scopa');
+      const pile = layout.pile[seat];
+      for (const id of DECK) {
+        const card = scopaPose(layout, seat, 5, 0, id);
+        const turned = card.yaw - pile.yaw - (seat === 'cpu' ? 1 : -1) * (Math.PI / 2);
+        expect(Math.abs(turned), `${width} x ${height}, ${seat}`).toBeLessThan(0.03);
+        // The upper edge of the picture is the one nearer to the middle
+        expect(Math.abs(card.x - Math.sin(card.yaw) * (CARD_H / 2) * card.scale), `${width} x ${height}, ${seat}`).toBeLessThan(Math.abs(card.x));
+        // The player's on a phone keeps clear of the near row instead
+        if (seat === 'human' && !layout.wide) continue;
+        const along = corners(card).map(([x, z]) => (x - pile.x) * Math.sin(pile.yaw) + (z - pile.z) * Math.cos(pile.yaw));
+        expect(Math.max(...along.map(Math.abs)) / pile.scale, `${width} x ${height}, ${seat}`).toBeLessThan(CARD_H / 2);
+      }
+    }
+  });
+
+  it('are left alone by the first five cards that are laid down after a scopa, whoever lays them; without a scopa the third lies there', () => {
+    const { grids } = layoutFor(411 / 838, 'scopa');
+    const lay = (count: number, by: (i: number) => Seat, scopas: boolean) => {
+      const slots = new TableSlots(grids), seen: boolean[] = [], ways: number[] = [];
+      for (let i = 1; i <= count; i++) {
+        const before = DECK.slice(0, i - 1).map((id) => ({ ...slots.slotOf(id)! }));
+        slots.assign(DECK.slice(0, i), by(i), scopas);
+        seen.push(slots.atPile);
+        before.forEach(({ col }, k) => ways.push(slots.slotOf(DECK[k])!.col - col));
+        expect(new Set(DECK.slice(0, i).map((id) => JSON.stringify(slots.slotOf(id)))).size).toBe(i);
+      }
+      // None that lies there goes to another column
+      expect(ways.every((way) => way === 0)).toBe(true);
+      return seen;
+    };
+    for (const by of [() => 'human', () => 'cpu', (i) => (i % 2 ? 'human' : 'cpu'), (i) => (i % 2 ? 'cpu' : 'human')] as ((i: number) => Seat)[]) {
+      expect(lay(6, by, true)).toEqual([false, false, false, false, false, true]);
+      expect(lay(6, by, false)).toEqual([false, false, false, true, true, true]);
+    }
+  });
+
+  /** How much of the picture of a scopa is seen, or of the upper `part` of it: cards over it hide some, and the window may cut it. */
+  const shown = ({ view }: TableLayout, { x, y, z, yaw, scale }: LyingPose, over: readonly LyingPose[], part = 1): number => {
+    const [ex, ey, ez] = view.eye;
+    let seen = 0, all = 0;
+    // The picture lies inside a white edge
+    for (let v = -0.43; v < -0.43 + 0.86 * part; v += 0.02) for (let u = -0.39; u < 0.4; u += 0.02) {
+      const [a, b] = [u * CARD_W * scale, v * CARD_H * scale];
+      const px = x + a * Math.cos(yaw) + b * Math.sin(yaw), pz = z - a * Math.sin(yaw) + b * Math.cos(yaw);
+      const hides = (card: LyingPose) => {
+        const up = (card.y - y) / (ey - y);
+        const [dx, dz] = [px + (ex - px) * up - card.x, pz + (ez - pz) * up - card.z];
+        const [across, along] = [dx * Math.cos(card.yaw) - dz * Math.sin(card.yaw), dx * Math.sin(card.yaw) + dz * Math.cos(card.yaw)];
+        return Math.abs(across) < (CARD_W * card.scale) / 2 && Math.abs(along) < (CARD_H * card.scale) / 2;
+      };
+      const at = project(view, px, y, pz).x;
+      all++;
+      if (at > 0 && at < 1 && !over.some(hides)) seen++;
+    }
+    return seen / all;
+  };
+  const PHONES = [[360, 640], [390, 664], [411, 725], [390, 844], [412, 915], [430, 932]] as const;
+  /** The first scopa with so many cards on the table, and three that it has taken over it. */
+  const underThree = (layout: TableLayout, count: number) => (
+    [scopaPose(layout, 'cpu', 4, 0, 'clubs-9', tableWith(layout, count).grid), [5, 6, 7].map((i) => pilePose(layout, 'cpu', i, `cups-${i}`))] as const
+  );
+
+  it('are left alone too when the window changes its shape', () => {
+    for (const [from, to] of [[390 / 764, 390 / 844], [844 / 390, 390 / 844], [390 / 844, 390 / 763]]) {
+      const slots = new TableSlots(layoutFor(from, 'scopa').grids);
+      for (let i = 1; i <= 5; i++) slots.assign(DECK.slice(0, i), 'human', true);
+      expect(slots.atPile).toBe(false);
+      slots.setGrids(layoutFor(to, 'scopa').grids, true);
+      expect(slots.atPile, `${from} to ${to}`).toBe(false);
+    }
+  });
+
+  it('lie across the pile, not before it, their head end out to the left, with up to six cards on the table', () => {
+    for (const [width, height] of TALL.filter(([width, height]) => width / height > 0.41)) {
       const layout = layoutFor(width / height, 'scopa');
       const pile = pilePose(layout, 'cpu', 0, 'cups-9');
-      const scopas = four(layout, 'cups-9');
-      scopas.forEach((scopa, nth) => {
-        // With more than an edge of it: the fourth, too, with a seventh of its width
-        expect(overlap(scopa, pile)).toBeGreaterThan(0.14 * CARD_W * scopa.scale);
-        if (nth > 0) expect((scopa.x - scopas[nth - 1].x) / scopa.scale).toBeGreaterThan(0.05);
+      const [one, few, six] = [1, 4, 6].map((count) => four(layout, 'cups-9', tableWith(layout, count).grid));
+      expect(few).toEqual(one);
+      // In a wider one six push it so far in that its foot end would be seen on the right: there they lie before it (below)
+      const before = six[0].z > pile.z + (CARD_H / 2) * pile.scale;
+      if (before) expect(width / height).toBeGreaterThan(0.57);
+      for (const [scopas, out] of [[few, 0.7], [before ? few : six, 0.35]] as const) scopas.forEach(({ x, z, scale, ...rest }, nth) => {
+        const what = `${width} x ${height}, ${nth + 1}`;
+        // The far row may push them further in, but not out of the pile
+        expect((z - few[nth].z) / scale, what).toBeCloseTo(0, 1);
+        expect(Math.abs(z - pile.z) / scale, what).toBeLessThan(CARD_H / 4);
+        expect(overlap({ x, z, scale, ...rest }, pile) / scale, what).toBeGreaterThan(0.9 * CARD_W);
+        const head = x - (CARD_H / 2) * scale;
+        expect((pile.x - head) / scale - CARD_W / 2, what).toBeGreaterThan(out);
+        expect(project(layout.view, head, 0, z).x, what).toBeGreaterThan(0.5);
       });
+    }
+  });
+
+  it('never come out with their foot end on the other side of the pile, neither the opponent\'s nor the player\'s, unless they lie before it', () => {
+    const windows = [...TALL, [390, 664], [1000, 1000], [1040, 1000], [1024, 768], [1280, 720], [1440, 789], [844, 390], [2560, 1080]] as const;
+    for (const [width, height] of windows) for (const seat of SEATS) {
+      const layout = layoutFor(width / height, 'scopa');
+      const pile = layout.pile[seat];
+      const inwards = seat === 'cpu' ? 1 : -1;
+      // More than ten cards: after a scopa there are never so many again
+      const grids = layout.grids.filter(({ rows, cols }) => rows > 1 && rows * cols <= 10);
+      for (const grid of [undefined, ...grids]) for (const scopa of four(layout, 'cups-9', grid, seat)) {
+        if (scopa.z > pile.z + 0.9 * pile.scale) continue;
+        const foot = scopa.x + inwards * (CARD_H / 2) * scopa.scale;
+        // What the window hides nobody sees
+        const seen = seat === 'cpu' ? Math.min(foot, pile.x + (width - project(layout.view, pile.x, 0, scopa.z).x * width) / (project(layout.view, 1, 0, scopa.z).x * width - width / 2)) : foot;
+        expect((inwards * (seen - pile.x)) / pile.scale - CARD_W / 2, `${width} x ${height}, ${seat}, ${grid?.rows} x ${grid?.cols}`).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  it('show the head of their picture on phones: more than a third of it with up to four cards on the table, about a fifth with six', () => {
+    for (const [width, height] of PHONES) {
+      const layout = layoutFor(width / height, 'scopa');
+      for (const [count, all, head] of [[4, 0.35, 1 / 3], [6, 0.18, 1 / 8]]) {
+        const [scopa, over] = underThree(layout, count);
+        expect(shown(layout, scopa, over), `${width} x ${height}, ${count} cards`).toBeGreaterThan(all);
+        expect(shown(layout, scopa, over, head), `${width} x ${height}, ${count} cards`).toBe(1);
+      }
+    }
+  });
+
+  it('come out in front of the pile on phones from the seventh card on, where the far row would push them under it', () => {
+    for (const [width, height] of PHONES) {
+      const layout = layoutFor(width / height, 'scopa');
+      const pile = pilePose(layout, 'cpu', 0, 'cups-9');
+      for (const scopa of four(layout, 'cups-9', tableWith(layout, 7).grid)) {
+        expect((scopa.z - pile.z) / scopa.scale, `${width} x ${height}`).toBeGreaterThan(0.9);
+        // The end of the pile still holds them
+        expect(overlap(scopa, pile) / scopa.scale, `${width} x ${height}`).toBeGreaterThan(0.18 * CARD_W);
+      }
+      expect(shown(layout, ...underThree(layout, 7)), `${width} x ${height}`).toBeGreaterThan(0.22);
+    }
+  });
+
+  it('lie the further back the later they were won, so that an edge of each looks out under the next', () => {
+    for (const [width, height] of TALL) {
+      const layout = layoutFor(width / height, 'scopa');
+      for (const grid of layout.grids) {
+        // Each has taken two cards, on which the next one lies
+        const scopas = [0, 1, 2, 3].map((nth) => scopaPose(layout, 'cpu', 3 * nth, nth, 'cups-9', grid));
+        const edges = scopas.map(({ x, y, z, scale }) => project(layout.view, x - 0.7 * scale, y, z + (CARD_W / 2) * scale).y * height);
+        edges.slice(1).forEach((edge, i) => expect(edges[i] - edge, `${width} x ${height}, ${grid.rows} x ${grid.cols}`).toBeGreaterThan(5));
+      }
     }
   });
 });

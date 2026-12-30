@@ -92,6 +92,8 @@ const TIPS = 0.84;
 const FINGERS = 0.16;
 /** So far from the pile a card is laid down beside it: past its crooked edges, for scale 1. */
 const BESIDE = 0.13;
+/** One that lies further from the middle of the pile than this sticks out over its end. */
+const OVER_THE_END = 0.7;
 /** So far it moves away from the others, the way its face looks, before it turns back. */
 const SLIPS = 1.1;
 
@@ -267,13 +269,12 @@ export class Gather {
   /**
    * Where the card of a scopa has room beside the pile, to be pushed in from
    * there. If it will stick out over the end of the pile, it comes from there;
-   * else from the side its owner's hand is on, for which the opponent's passes
-   * under the whole pile: on the other side there is no room on the table.
+   * else from the side its owner's hand is on, where it sticks out.
    */
   private besidePile({ position: { x, z }, scale }: Pose, pile: Point): Point {
     const room = ((CARD_W + CARD_H) / 2 + BESIDE) * scale;
     const beyond = z - pile.z;
-    if (Math.abs(beyond) > (CARD_H / 4) * scale) return { x, z: pile.z + Math.sign(beyond) * room };
+    if (Math.abs(beyond) > OVER_THE_END * scale) return { x, z: pile.z + Math.sign(beyond) * room };
     return { x: pile.x + (this.seat === 'cpu' ? -room : room), z };
   }
 
