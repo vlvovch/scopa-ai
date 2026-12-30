@@ -68,6 +68,9 @@ export function finishedState(
   playerId: MultiplayerPlayerId,
   end: OnlineRoundEnd,
 ): PlayerVisibleGameState {
+  // Come back to after the round's end: it is that state, and `end`, worked out
+  // from it, does not know which cards made a scopa
+  if (state.status !== 'playing') return state;
   const pileOf = (id: MultiplayerPlayerId) => {
     const captured = end.capturedCards[id];
     return {

@@ -2090,8 +2090,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // MULTIPLAYER SOUNDS & ANIMATIONS EFFECT
   // ============================================================================
 
-  // Track which move we've already processed (by card ID) to prevent re-processing
-  const lastProcessedMoveRef = useRef<string | null>(null);
+  // Track which move we've already processed to prevent re-processing. The move
+  // itself, not its card: a new deal may open with the card that was played last.
+  const lastProcessedMoveRef = useRef<typeof multiplayer.lastMove>(null);
 
   // Track card ID played optimistically (hide from hand before server confirms)
   const [multiplayerPlayedCardId, setMultiplayerPlayedCardId] = useState<string | null>(null);
@@ -2201,11 +2202,11 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // sent just before the switch, is no news: it goes ahead of the answer.
     if (isDealing3D || (table3d.waiting && multiplayer.lastMove.byPlayer !== multiplayer.playerId)) return;
 
-    // Skip if we've already processed this exact move (by card ID)
-    if (lastProcessedMoveRef.current === multiplayer.lastMove.move.cardPlayed.id) {
+    // Skip if we've already processed this exact move
+    if (lastProcessedMoveRef.current === multiplayer.lastMove) {
       return;
     }
-    lastProcessedMoveRef.current = multiplayer.lastMove.move.cardPlayed.id;
+    lastProcessedMoveRef.current = multiplayer.lastMove;
 
     const { move, byPlayer } = multiplayer.lastMove;
     const isMyMove = byPlayer === multiplayer.playerId;
@@ -2478,12 +2479,15 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   }, [multiplayer.roundEndData, multiplayer.gameState, multiplayer.playerId]);
 
   // Clear multiplayer round history when leaving multiplayer or starting a new game
+  // (a rematch or a restart: round 1 is under way, and not just over)
+  const multiplayerMatchIsNew = !multiplayer.gameState ||
+    (multiplayer.gameState.roundNumber === 1 && !multiplayer.roundEndData && !multiplayer.gameEndData);
   useEffect(() => {
-    if (!multiplayer.gameState && multiplayerRoundHistory.length > 0) {
+    if (multiplayerMatchIsNew && multiplayerRoundHistory.length > 0) {
       setMultiplayerRoundHistory([]);
       prevMultiplayerRoundNumber.current = 0;
     }
-  }, [multiplayer.gameState, multiplayerRoundHistory.length]);
+  }, [multiplayerMatchIsNew, multiplayerRoundHistory.length]);
 
   // Track multiplayer game starts for analytics. Both the initial
   // GAME_START and a rematch's NEW_GAME_STARTED surface as "gameState
@@ -2506,7 +2510,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   const multiplayerGameRecorded = useRef(false);
   useEffect(() => {
     // Record game when gameEndData appears (game is over)
-    if (multiplayer.gameEndData && multiplayer.playerId && multiplayer.opponentNickname && multiplayer.targetScore && !multiplayerGameRecorded.current) {
+    if (multiplayer.gameEndData && !multiplayer.gameEndData.seenBefore && multiplayer.playerId && multiplayer.opponentNickname && multiplayer.targetScore && !multiplayerGameRecorded.current) {
       const myId = multiplayer.playerId;
       const oppId = myId === 'player1' ? 'player2' : 'player1';
 
@@ -3276,6 +3280,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             opponentNickname={multiplayer.opponentNickname || t.common.opponent}
             onRequestRestart={multiplayer.requestRestart}
             onCancel={multiplayer.requestRestart}
+            onDecline={multiplayer.declineRestart}
           />
         )}
 

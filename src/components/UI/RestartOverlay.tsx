@@ -10,8 +10,10 @@ interface RestartOverlayProps {
   opponentNickname: string;
   /** Callback when user requests/accepts restart */
   onRequestRestart: () => void;
-  /** Callback to cancel the request */
+  /** Callback to cancel one's own request */
   onCancel: () => void;
+  /** Callback to refuse the opponent's request */
+  onDecline: () => void;
 }
 
 export function RestartOverlay({
@@ -19,6 +21,7 @@ export function RestartOverlay({
   opponentNickname,
   onRequestRestart,
   onCancel,
+  onDecline,
 }: RestartOverlayProps) {
   const t = useT();
   if (!requestedBy) return null;
@@ -49,7 +52,7 @@ export function RestartOverlay({
               <button className={styles.acceptButton} onClick={onRequestRestart}>
                 {t.multiplayer.accept}
               </button>
-              <button className={styles.declineButton} onClick={onCancel}>
+              <button className={styles.declineButton} onClick={onDecline}>
                 {t.multiplayer.decline}
               </button>
             </div>

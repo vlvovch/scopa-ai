@@ -129,7 +129,7 @@ export function scorePrime(
 /**
  * Step 5.6: Calculate complete round scores for both players.
  */
-export function calculateRoundScore(state: GameState): {
+export function calculateRoundScore(state: Pick<GameState, 'players'>): {
   human: RoundScore;
   cpu: RoundScore;
 } {

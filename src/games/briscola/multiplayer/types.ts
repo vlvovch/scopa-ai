@@ -127,6 +127,8 @@ export type ClientMessage =
     }
   | { type: 'START_NEW_GAME' }
   | { type: 'RESTART_GAME' }
+  /** Refuses the other player's restart. Servers up to December 2026 ignore it. */
+  | { type: 'DECLINE_RESTART' }
   | { type: 'CONTINUE_ROUND' }
   | { type: 'FORCE_MOVE' }
   | {
@@ -293,6 +295,8 @@ export interface MultiplayerSession {
   roomCode: string;
   playerId: MultiplayerPlayerId;
   nickname: string;
+  /** The end of the match in this room has been shown (so a reload does not count it again). */
+  endSeen?: boolean;
 }
 
 // ============================================================================

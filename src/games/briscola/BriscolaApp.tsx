@@ -30,7 +30,6 @@ import { DealingAnimation, DEALING_HANDS_DURATION } from '../../components/UI/De
 import { BriscolaTable3D } from '../../table3d/ui/BriscolaTable3D';
 import { Table3DNotice } from '../../table3d/ui/Table3DNotice';
 import { useLatest } from '../../table3d/ui/useLatest';
-import { useMoveInTurn } from '../../table3d/ui/useMoveInTurn';
 import { usePreparedTable } from '../../table3d/ui/usePreparedTable';
 import { useTable3D, type Table3DControl } from '../../table3d/ui/useTable3D';
 import dealStyles from '../../components/UI/DealingAnimation.module.css';
@@ -785,8 +784,6 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     followCard: BriscolaCard;
     follower: PlayerId;
     winner: PlayerId;
-    /** Begun at the 3D table: a move that comes in meanwhile waits. */
-    in3d: boolean;
     /** The 3D table is still being laid: the follow card has not been shown yet. */
     held?: boolean;
   } | null>(null);
@@ -1375,7 +1372,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
 
   const multiplayerCompletedTracked = useRef(false);
   useEffect(() => {
-    if (multiplayer.gameEndData && !multiplayerCompletedTracked.current) {
+    if (multiplayer.gameEndData && !multiplayer.gameEndData.seenBefore && !multiplayerCompletedTracked.current) {
       multiplayerCompletedTracked.current = true;
       trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
       noteGameFinished(multiplayer.gameEndData.winner === multiplayer.playerId);
@@ -1662,23 +1659,16 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // bridged state for TRICK_VISIBLE_MS so both cards are visible together
   // before the capture sweeps them into the winner's pile. Lead plays
   // commit immediately — the played card just appears in the trick area.
-  // The 3D table shows a trick longer than the 2D one: there the winner's
-  // next lead may come in meanwhile, and waits. It also shows how the other
-  // player's lead gets to the table (mpLead).
-  const onlineMove = useMoveInTurn(
-    multiplayer.lastMove,
-    mpLead !== null || (mpTrickAnim !== null && (table3d.active || mpTrickAnim.in3d))
-  );
-  const newestMove = useLatest(multiplayer.lastMove);
-  const newestState = useLatest(multiplayer.gameState);
-  const { applyPendingState, clearLastMove } = multiplayer;
+  // The winner's next lead may come in meanwhile: it waits in the hook and
+  // becomes lastMove once this one's state has been applied. The 3D table also
+  // shows how the other player's lead gets to the table (mpLead).
+  const { lastMove: onlineMove, applyPendingState } = multiplayer;
   useEffect(() => {
     if (!onlineMove || !multiplayer.playerId) return;
     const beforeState = multiplayer.gameState;
     const round = beforeState?.round;
     const wasFollow = round?.trick.leadCard != null;
-    const in3d = table3d.active;
-    if (in3d && beforeState && !wasFollow && onlineMove.byPlayer !== multiplayer.playerId) {
+    if (table3d.active && beforeState && !wasFollow && onlineMove.byPlayer !== multiplayer.playerId) {
       setMpLead({ move: onlineMove, before: beforeState, phase: 'wait' });
       return;
     }
@@ -1686,7 +1676,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       // Lead play: the card just appears in the trick area. Play the
       // light "card down" sound immediately and commit.
       play('play');
-      multiplayer.applyPendingState();
+      applyPendingState();
       return;
     }
     // Identify who follows + who wins. Map multiplayer ids to local
@@ -1717,29 +1707,21 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
         if (!gone) next();
       });
     };
-    if (table3d.waiting) setMpTrickAnim({ followCard, follower, winner, in3d, held: true });
+    if (table3d.waiting) setMpTrickAnim({ followCard, follower, winner, held: true });
     whenSeen(() => {
       play('play');
-      setMpTrickAnim({ followCard, follower, winner, in3d });
+      setMpTrickAnim({ followCard, follower, winner });
       t = setTimeout(() => whenSeen(() => {
         play('capture');
         setMpTrickAnim(null);
         mpTrickOverAt.current = performance.now();
-        const next = newestMove.current;
-        if (in3d && newestState.current !== beforeState) {
-          // The server has sent the whole game anew (a reconnect): this move is in it
-          if (next === onlineMove) clearLastMove();
-        } else if (next && next !== onlineMove && next.byPlayer !== multiplayer.playerId) {
-          setMpLead({ move: next, before: onlineMove.pendingState, phase: 'wait' });
-        } else {
-          multiplayer.applyPendingState();
-        }
+        applyPendingState();
       }), turnMs('trickVisible') ?? dur(TRICK_VISIBLE_MS));
     });
     return () => {
       gone = true;
       clearTimeout(t);
-      setMpTrickAnim((trick) => (trick?.held ? null : trick));
+      setMpTrickAnim(null); // Also when the server sent the whole game anew meanwhile
     };
     // Intentionally only depends on lastMove identity — applyPendingState,
     // play, dur are stable; gameState/playerId are read once at trigger.
@@ -1774,11 +1756,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // or the room was left: the lead is history
   const leadUnderWay = useLatest(mpLead);
   useEffect(() => {
-    const lead = leadUnderWay.current;
-    if (!lead) return;
-    setMpLead(null);
-    if (newestMove.current === lead.move) clearLastMove();
-  }, [multiplayer.gameState, leadUnderWay, newestMove, clearLastMove]);
+    if (leadUnderWay.current) setMpLead(null);
+  }, [multiplayer.gameState, leadUnderWay]);
 
   // Append finished rounds to the multiplayer history. Dedup on a key built
   // from the round number + final point split so re-renders of the same
@@ -1839,6 +1818,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       mpWasFreshRef.current = false;
     }
   }, [multiplayer.gameState]);
+  // On its own: a quick first lead changes gameState, but must not stop the deal
+  // halfway, which would leave this player without cards for the whole round.
   useEffect(() => {
     if (!mpDealing || table3d.waiting) return;
     play('deal');
@@ -2092,6 +2073,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             opponentNickname={multiplayer.opponentNickname || t.common.opponent}
             onRequestRestart={multiplayer.requestRestart}
             onCancel={multiplayer.requestRestart}
+            onDecline={multiplayer.declineRestart}
           />
         )}
         {!table3d.active && turnTimer}
@@ -2791,7 +2773,7 @@ function BriscolaBoard({
           ? <span>{t.game.yourTurn}</span>
           : seatAndText(currentSeat ?? 'cpu', t.briscola.thinkingSuffix))}
       {state.status === 'cpuAnimating' && seatAndText(currentSeat ?? 'cpu', t.briscola.playsSuffix)}
-      {state.status === 'animatingTrick' && winner && seatAndText(winner, t.briscola.takesIt(seatIsUser))}
+      {state.status === 'animatingTrick' && winner && seatAndText(winner, t.briscola.takesIt(seatIsUser && humanLabel === t.common.you))}
       {state.status === 'roundEnd' && <span>{t.briscola.roundOver}</span>}
     </>
   );

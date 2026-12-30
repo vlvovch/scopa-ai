@@ -136,6 +136,8 @@ export type ClientMessage =
     }
   | { type: 'START_NEW_GAME' }
   | { type: 'RESTART_GAME' }
+  /** Refuses the other player's restart (RESTART_GAME would be consent) */
+  | { type: 'DECLINE_RESTART' }
   | { type: 'CONTINUE_ROUND' }
   | { type: 'FORCE_MOVE' }
   | {

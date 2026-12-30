@@ -68,6 +68,7 @@ function handleMessage(ws: AuthenticatedWebSocket, message: ClientMessage): void
     case 'PLAY_MOVE':
     case 'START_NEW_GAME':
     case 'RESTART_GAME':
+    case 'DECLINE_RESTART':
     case 'CONTINUE_ROUND':
     case 'FORCE_MOVE':
     case 'UPDATE_NICKNAME':

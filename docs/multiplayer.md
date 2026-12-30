@@ -101,6 +101,8 @@ Game logic (mirrors client-side):
 | `PLAY_MOVE` | Submit a move |
 | `FORCE_MOVE` | Force random move (timer expired) |
 | `START_NEW_GAME` | Request rematch |
+| `RESTART_GAME` | Request a restart mid-match, withdraw one's own request, or accept the opponent's |
+| `DECLINE_RESTART` | Refuse the opponent's restart request; the server answers both with `RESTART_CANCELLED`. Older servers ignore it, and then the request is closed only on the refusing side |
 | `UPDATE_NICKNAME` | Change display name |
 | `LEAVE_ROOM` | Leave the game |
 | `PING` | Keep-alive |
@@ -123,10 +125,18 @@ Game logic (mirrors client-side):
 | `TIMER_UPDATE` | Turn timer countdown |
 | `TIMER_EXPIRED` | Turn timer ran out |
 | `NEW_GAME_REQUESTED` | Opponent wants rematch |
-| `NEW_GAME_STARTED` | Rematch beginning |
+| `NEW_GAME_STARTED` | Rematch or restarted match beginning |
+| `RESTART_REQUESTED` | Opponent wants to restart the match |
+| `RESTART_CANCELLED` | The restart request was withdrawn or refused |
 | `NICKNAME_UPDATED` | Player changed name |
 | `ERROR` | Error occurred |
 | `PONG` | Keep-alive response |
+
+### The last card of a round
+
+The Briscola server announces it like any other card (`MOVE_PLAYED`, then `ROUND_END` and, at the end of the match, `GAME_END`). Older Briscola servers send no `MOVE_PLAYED` for it; the client then finds the card in the captured piles of `ROUND_END` (`src/games/briscola/multiplayer/onlineTable.ts`). The Scopa server sends only `ROUND_END` (and `GAME_END`).
+
+Client and servers are deployed separately: a change must work with the other side still being old.
 
 ## Animation System
 
@@ -144,7 +154,7 @@ Multiplayer animations match single-player behavior:
 
 ### Key Implementation Details
 
-1. **Move tracking**: Uses `lastProcessedMoveRef` to prevent re-processing the same move
+1. **Move tracking**: Scopa uses `lastProcessedMoveRef` to prevent re-processing the same move (the move object, since a new deal may open with the card that was played last). In Briscola moves wait in line (`onlineTable.ts`): `lastMove` is the one to show, and the next follows after `applyPendingState()`
 2. **No cleanup functions**: Timeouts run to completion to avoid race conditions
 3. **State synchronization**: `applyPendingState()` updates game state at precise animation moments
 
@@ -161,7 +171,7 @@ Multiplayer animations match single-player behavior:
 3. Sends `RECONNECT` with session token
 4. Server validates and restores session
 5. Server sends `RECONNECT_SUCCESS` with full state
-6. Client restores UI state
+6. Client restores UI state. At the end of a round or match the state is all there is (`ROUND_END` / `GAME_END` are not sent again): `endOf()` in `src/games/<game>/multiplayer/` rebuilds the summary from it. `endSeen` in the stored session keeps a match from being counted twice
 
 ## Configuration
 

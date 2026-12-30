@@ -1,7 +1,6 @@
 // useBriscolaMultiplayer Hook - WebSocket connection management for Briscola multiplayer
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import type { Card } from '../games/briscola/types';
 import type {
   ClientMessage,
   ServerMessage,
@@ -10,8 +9,11 @@ import type {
   PlayerVisibleGameState,
   MultiplayerSession,
   ConnectionStatus,
-  RoundScore,
 } from '../games/briscola/multiplayer/types';
+import {
+  endOf, laidTable, moveCameIn, moveDropped, moveShown, roundEnded,
+  type OnlineGameEnd, type OnlineMove, type OnlineRoundEnd, type OnlineTable,
+} from '../games/briscola/multiplayer/onlineTable';
 import { resolveWsUrl } from '../multiplayer/wsUrl';
 import { storage } from '../platform/storage';
 
@@ -55,17 +57,8 @@ export interface UseBriscolaMultiplayerReturn {
   canForceMove: boolean;
 
   // Round/Game end
-  roundEndData: {
-    scores: Record<MultiplayerPlayerId, RoundScore>;
-    cumulativeScores: Record<MultiplayerPlayerId, number>;
-    capturedCards: Record<MultiplayerPlayerId, Card[]>;
-  } | null;
-  gameEndData: {
-    winner: MultiplayerPlayerId | 'tie';
-    finalScores: Record<MultiplayerPlayerId, number>;
-    roundScores: Record<MultiplayerPlayerId, RoundScore>;
-    capturedCards: Record<MultiplayerPlayerId, Card[]>;
-  } | null;
+  roundEndData: OnlineRoundEnd | null;
+  gameEndData: OnlineGameEnd | null;
 
   // Rematch
   newGameRequestedBy: MultiplayerPlayerId | null;
@@ -76,12 +69,9 @@ export interface UseBriscolaMultiplayerReturn {
   // Next round
   nextRoundRequests: Set<MultiplayerPlayerId>;
 
-  // Last move (for animations/sounds)
-  lastMove: {
-    move: MultiplayerMove;
-    byPlayer: MultiplayerPlayerId;
-    pendingState: PlayerVisibleGameState; // State to apply after animation
-  } | null;
+  // The move to show now (for animations/sounds). A move that comes in meanwhile
+  // follows once applyPendingState has been called for this one.
+  lastMove: OnlineMove | null;
   clearLastMove: () => void;
   applyPendingState: () => void;
 
@@ -97,6 +87,7 @@ export interface UseBriscolaMultiplayerReturn {
   forceMove: () => void;
   requestNewGame: () => void;
   requestRestart: () => void;
+  declineRestart: () => void;
   continueToNextRound: () => void;
   updateNickname: (nickname: string) => void;
   leaveRoom: () => void;
@@ -143,7 +134,10 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
   const [pileStatsEnabled, setPileStatsEnabled] = useState(false);
 
   // Game state
-  const [gameState, setGameState] = useState<PlayerVisibleGameState | null>(null);
+  const [table, setTable] = useState<OnlineTable>(() => laidTable(null));
+  const gameState = table.state;
+  // The move to show now (for animations/sounds); later ones wait behind it
+  const lastMove = table.moves[0] ?? null;
 
   // Timer state
   const [turnTimerSeconds, setTurnTimerSeconds] = useState<number | null>(null);
@@ -162,9 +156,6 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
 
   // Next round
   const [nextRoundRequests, setNextRoundRequests] = useState<Set<MultiplayerPlayerId>>(new Set());
-
-  // Last move (for animations/sounds)
-  const [lastMove, setLastMove] = useState<UseBriscolaMultiplayerReturn['lastMove']>(null);
 
   // Session ref for reconnection
   const sessionRef = useRef<MultiplayerSession | null>(null);
@@ -204,6 +195,23 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
     } catch {
       // localStorage not available
     }
+  }, []);
+
+  // Remembered with the session, so that a reload at the end of a match does not
+  // count the match once more
+  const noteEndSeen = useCallback((endSeen: boolean) => {
+    const session = loadSession();
+    if (session && !!session.endSeen !== endSeen) saveSession({ ...session, endSeen });
+  }, [loadSession, saveSession]);
+
+  // No turn is under way until the server starts the next one (TIMER_START)
+  const stopTurnTimer = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    setCanForceMove(false);
+    setTurnTimerSeconds(null);
   }, []);
 
   // ============================================================================
@@ -246,35 +254,28 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         break;
 
       case 'GAME_START':
-        setGameState(message.payload.state);
+        setTable(laidTable(message.payload.state));
         setRoundEndData(null);
         setGameEndData(null);
         setNewGameRequestedBy(null);
         break;
 
       case 'GAME_STATE':
-        setGameState(message.payload.state);
+        setTable(laidTable(message.payload.state));
         break;
 
       case 'MOVE_PLAYED':
         // Don't update game state immediately - store it for after animation
         // The animation effect in BriscolaApp.tsx will apply the pending state after animation completes
         // Stop local timer countdown (server will send TIMER_START for next turn)
-        if (timerIntervalRef.current) {
-          clearInterval(timerIntervalRef.current);
-          timerIntervalRef.current = null;
-        }
-        setCanForceMove(false);
-        setTurnTimerSeconds(null);
+        stopTurnTimer();
         // Track last move with pending state for animations
-        setLastMove({
-          move: message.payload.move,
-          byPlayer: message.payload.move.player,
-          pendingState: message.payload.state,
-        });
+        setTable(prev => moveCameIn(prev, message.payload.move, message.payload.state));
         break;
 
       case 'ROUND_END':
+        stopTurnTimer();
+        if (playerId) setTable(prev => roundEnded(prev, playerId, message.payload));
         setRoundEndData({
           scores: message.payload.scores,
           cumulativeScores: message.payload.cumulativeScores,
@@ -289,6 +290,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
           roundScores: message.payload.roundScores,
           capturedCards: message.payload.capturedCards,
         });
+        noteEndSeen(true);
         break;
 
       case 'OPPONENT_DISCONNECTED':
@@ -311,7 +313,24 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         setPileViewEnabled(message.payload.pileViewEnabled);
         setPileStatsEnabled(message.payload.pileStatsEnabled);
         if (message.payload.state) {
-          setGameState(message.payload.state);
+          const { state } = message.payload;
+          setTable(laidTable(state));
+          // The end of the round or match may have been missed, or forgotten in
+          // a reload; or the other player has gone on to the next one meanwhile
+          const { roundEnd, gameEnd } = endOf(state, message.payload.playerId);
+          const known = gameState?.roundNumber === state.roundNumber && (roundEndData || gameEndData);
+          if (!roundEnd) {
+            setRoundEndData(null);
+            setGameEndData(null);
+            setNewGameRequestedBy(null);
+            setNextRoundRequests(new Set());
+          } else {
+            if (!known) setRoundEndData(roundEnd);
+            if (!known || !gameEndData) {
+              setGameEndData(gameEnd && { ...gameEnd, seenBefore: !!loadSession()?.endSeen });
+            }
+          }
+          noteEndSeen(gameEnd !== null);
         }
         break;
 
@@ -354,11 +373,12 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         break;
 
       case 'NEW_GAME_STARTED':
-        setGameState(message.payload.state);
+        setTable(laidTable(message.payload.state));
         setRoundEndData(null);
         setGameEndData(null);
         setNewGameRequestedBy(null);
         setRestartRequestedBy(null);
+        noteEndSeen(false);
         break;
 
       case 'RESTART_REQUESTED':
@@ -374,7 +394,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         break;
 
       case 'NEXT_ROUND_STARTED':
-        setGameState(message.payload.state);
+        setTable(laidTable(message.payload.state));
         setRoundEndData(null);
         setNextRoundRequests(new Set());
         break;
@@ -402,7 +422,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
           clearSession();
           setRoomCode(null);
           setPlayerId(null);
-          setGameState(null);
+          setTable(laidTable(null));
           setRoundEndData(null);
           setGameEndData(null);
           setConnectionStatus('disconnected');
@@ -423,7 +443,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         // Keep-alive response, nothing to do
         break;
     }
-  }, [nickname, playerId, saveSession, clearSession]);
+  }, [nickname, playerId, gameState, roundEndData, gameEndData, saveSession, loadSession, clearSession, noteEndSeen, stopTurnTimer]);
 
   // Keep the ref updated with the latest callback
   handleServerMessageRef.current = handleServerMessage;
@@ -707,6 +727,14 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
     }
   }, [sendMessage, playerId]);
 
+  // Refuses the other player's restart. RESTART_GAME would be taken for consent.
+  // A server that does not know the message yet ignores it: then the request is
+  // only closed on this side, and the other player can cancel it.
+  const declineRestart = useCallback(() => {
+    sendMessage({ type: 'DECLINE_RESTART' });
+    setRestartRequestedBy(null);
+  }, [sendMessage]);
+
   const continueToNextRound = useCallback(() => {
     sendMessage({ type: 'CONTINUE_ROUND' });
     // Optimistically add ourselves to the set (UI feedback while waiting for opponent)
@@ -752,14 +780,13 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
     setPlayerId(null);
     setOpponentNickname(null);
     setIsOpponentConnected(false);
-    setGameState(null);
+    setTable(laidTable(null));
     setRoundEndData(null);
     setGameEndData(null);
     setNewGameRequestedBy(null);
     setRestartRequestedBy(null);
     setTurnTimerSeconds(null);
     setCanForceMove(false);
-    setLastMove(null);
     setConnectionError(null);
   }, [sendMessage, disconnect, clearSession]);
 
@@ -772,17 +799,12 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
   }, []);
 
   const clearLastMove = useCallback(() => {
-    setLastMove(null);
+    setTable(moveDropped);
   }, []);
 
   const applyPendingState = useCallback(() => {
-    // Apply the pending state from lastMove and clear lastMove
-    setLastMove(prev => {
-      if (prev?.pendingState) {
-        setGameState(prev.pendingState);
-      }
-      return null;
-    });
+    // Go on with the state after lastMove; the next move takes its place
+    setTable(moveShown);
   }, []);
 
   // ============================================================================
@@ -860,6 +882,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
     forceMove,
     requestNewGame,
     requestRestart,
+    declineRestart,
     continueToNextRound,
     updateNickname,
     leaveRoom,

@@ -78,6 +78,13 @@ describe('the steps of the last move', () => {
 });
 
 describe('finishedState', () => {
+  it('leaves the state of a round alone that was over when the player came back', () => {
+    const over: PlayerVisibleGameState = { ...state([], 0), status: 'roundEnd' };
+    over.self = { ...over.self, scopaCount: 2 };
+    // What is worked out from such a state does not know the cards of the scopas
+    expect(finishedState(over, 'player2', end(['cups-2'], ['cups-1'], []))).toBe(over);
+  });
+
   it('puts every card on the pile of its owner', () => {
     const done = finishedState(state([], 1), 'player2', end(['cups-2', 'clubs-2', 'coins-7', 'cups-3'], ['cups-1', 'clubs-1'], []));
     expect(done).toMatchObject({

@@ -52,6 +52,10 @@ export function handleGameMessage(
       handleRestartGame(ws);
       break;
 
+    case 'DECLINE_RESTART':
+      handleDeclineRestart(ws);
+      break;
+
     case 'CONTINUE_ROUND':
       handleContinueRound(ws);
       break;
@@ -365,6 +369,19 @@ function handleRestartGame(ws: AuthenticatedWebSocket): void {
 
     console.log(`Game restarted in room ${room.code}`);
   }
+}
+
+/**
+ * Handle DECLINE_RESTART message: the opponent's restart request is refused.
+ * Idempotent, so a request that was withdrawn meanwhile does no harm.
+ */
+function handleDeclineRestart(ws: AuthenticatedWebSocket): void {
+  const room = getRoom(ws.roomCode!);
+  if (!room || room.restartRequests.size === 0) return;
+
+  room.restartRequests.clear();
+  broadcastToRoom(room, { type: 'RESTART_CANCELLED' });
+  console.log(`Player ${ws.playerId} declined the restart in room ${room.code}`);
 }
 
 /**

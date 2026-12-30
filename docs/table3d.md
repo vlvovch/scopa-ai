@@ -573,8 +573,8 @@ figure is there at once on the next visit. In high quality an opponent takes
   one after it behind it. The server knows nothing of this: its turn timer
   runs on. The 3D table keeps to normal speed, whatever the setting, but the
   other player may sit at a quicker 2D table: a move that comes in during a
-  deal or while a trick is still shown waits until that is over
-  (`ui/useMoveInTurn.ts` in Briscola). The Scopa server does not send the last
+  deal or while a trick is still shown waits until that is over (in Briscola
+  in `multiplayer/onlineTable.ts`, for both tables). The Scopa server does not send the last
   move of a round, only its result; `ui/useOnlineLastMove.ts` works the move out
   and plays it before the summary.
 - The summaries lie over the scene. While 3D is shown, `body` has

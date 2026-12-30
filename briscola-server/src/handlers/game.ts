@@ -5,6 +5,7 @@ import type {
   ServerMessage,
   AuthenticatedWebSocket,
   MultiplayerMove,
+  RoomState,
 } from '../types.js';
 import {
   getRoom,
@@ -48,6 +49,10 @@ export function handleGameMessage(
 
     case 'RESTART_GAME':
       handleRestartGame(ws);
+      break;
+
+    case 'DECLINE_RESTART':
+      handleDeclineRestart(ws);
       break;
 
     case 'CONTINUE_ROUND':
@@ -110,6 +115,64 @@ function applyMoveToRoom(
 }
 
 /**
+ * Tell both players about a move that has just been applied, and end the round
+ * if it was the last one. The last card is announced like any other, before
+ * ROUND_END: without it the clients would neither show the card nor learn that
+ * the round is over.
+ */
+function announceMove(room: RoomState, move: MultiplayerMove): void {
+  const ended = shouldEndRound(room) ? endRound(room) : null;
+
+  const p1State = getPlayerVisibleState(room, 'player1');
+  const p2State = getPlayerVisibleState(room, 'player2');
+
+  if (p1State) {
+    sendToPlayer(room, 'player1', {
+      type: 'MOVE_PLAYED',
+      payload: { move, state: p1State },
+    });
+  }
+  if (p2State) {
+    sendToPlayer(room, 'player2', {
+      type: 'MOVE_PLAYED',
+      payload: { move, state: p2State },
+    });
+  }
+
+  if (!ended) {
+    // Reset turn timer AFTER sending MOVE_PLAYED so client processes them in order
+    resetTurnTimer(room);
+    return;
+  }
+
+  const state = room.gameState!;
+  const capturedCards = {
+    player1: state.players.player1.captured,
+    player2: state.players.player2.captured,
+  };
+  broadcastToRoom(room, {
+    type: 'ROUND_END',
+    payload: { scores: ended.scores, cumulativeScores: state.scores, capturedCards },
+  });
+
+  if (ended.gameOver) {
+    broadcastToRoom(room, {
+      type: 'GAME_END',
+      payload: {
+        winner: ended.winner!,
+        finalScores: state.scores,
+        roundScores: ended.scores,
+        capturedCards,
+      },
+    });
+  } else {
+    // Clear any previous next round requests; wait for both players to
+    // click "Next Round" before continuing.
+    room.nextRoundRequests.clear();
+  }
+}
+
+/**
  * Handle PLAY_MOVE message
  */
 function handlePlayMove(ws: AuthenticatedWebSocket, move: MultiplayerMove): void {
@@ -159,66 +222,8 @@ function handlePlayMove(ws: AuthenticatedWebSocket, move: MultiplayerMove): void
   // Apply the move (this also handles drawing and trick resolution)
   applyMoveToRoom(state, gameMove);
 
-  // Check if the round just ended
-  if (shouldEndRound(room)) {
-    const { scores, gameOver, winner } = endRound(room);
-
-    broadcastToRoom(room, {
-      type: 'ROUND_END',
-      payload: {
-        scores,
-        cumulativeScores: state.scores,
-        capturedCards: {
-          player1: state.players.player1.captured,
-          player2: state.players.player2.captured,
-        },
-      },
-    });
-
-    if (gameOver) {
-      broadcastToRoom(room, {
-        type: 'GAME_END',
-        payload: {
-          winner: winner!,
-          finalScores: state.scores,
-          roundScores: scores,
-          capturedCards: {
-            player1: state.players.player1.captured,
-            player2: state.players.player2.captured,
-          },
-        },
-      });
-    } else {
-      // Clear any previous next round requests; wait for both players to
-      // click "Next Round" before continuing.
-      room.nextRoundRequests.clear();
-    }
-  } else {
-    // Send the (now server-canonical) move to both players
-    const serverMove: MultiplayerMove = {
-      player: playerId,
-      cardPlayed: move.cardPlayed,
-    };
-
-    const p1State = getPlayerVisibleState(room, 'player1');
-    const p2State = getPlayerVisibleState(room, 'player2');
-
-    if (p1State) {
-      sendToPlayer(room, 'player1', {
-        type: 'MOVE_PLAYED',
-        payload: { move: serverMove, state: p1State },
-      });
-    }
-    if (p2State) {
-      sendToPlayer(room, 'player2', {
-        type: 'MOVE_PLAYED',
-        payload: { move: serverMove, state: p2State },
-      });
-    }
-
-    // Reset turn timer AFTER sending MOVE_PLAYED so client processes them in order
-    resetTurnTimer(room);
-  }
+  // Send the (now server-canonical) move to both players
+  announceMove(room, { player: playerId, cardPlayed: move.cardPlayed });
 
   console.log(
     `Move played in room ${room.code}: ${playerId} played ${move.cardPlayed.id}`
@@ -360,6 +365,19 @@ function handleRestartGame(ws: AuthenticatedWebSocket): void {
 }
 
 /**
+ * Handle DECLINE_RESTART message: the opponent's restart request is refused.
+ * Idempotent, so a request that was withdrawn meanwhile does no harm.
+ */
+function handleDeclineRestart(ws: AuthenticatedWebSocket): void {
+  const room = getRoom(ws.roomCode!);
+  if (!room || room.restartRequests.size === 0) return;
+
+  room.restartRequests.clear();
+  broadcastToRoom(room, { type: 'RESTART_CANCELLED' });
+  console.log(`Player ${ws.playerId} declined the restart in room ${room.code}`);
+}
+
+/**
  * Handle CONTINUE_ROUND message (when player clicks "Next Round" after round end)
  */
 function handleContinueRound(ws: AuthenticatedWebSocket): void {
@@ -463,61 +481,7 @@ function handleForceMove(ws: AuthenticatedWebSocket): void {
 
   applyMoveToRoom(state, randomMove);
 
-  if (shouldEndRound(room)) {
-    const { scores, gameOver, winner } = endRound(room);
-
-    broadcastToRoom(room, {
-      type: 'ROUND_END',
-      payload: {
-        scores,
-        cumulativeScores: state.scores,
-        capturedCards: {
-          player1: state.players.player1.captured,
-          player2: state.players.player2.captured,
-        },
-      },
-    });
-
-    if (gameOver) {
-      broadcastToRoom(room, {
-        type: 'GAME_END',
-        payload: {
-          winner: winner!,
-          finalScores: state.scores,
-          roundScores: scores,
-          capturedCards: {
-            player1: state.players.player1.captured,
-            player2: state.players.player2.captured,
-          },
-        },
-      });
-    } else {
-      room.nextRoundRequests.clear();
-    }
-  } else {
-    const multiplayerMove: MultiplayerMove = {
-      player: currentPlayer,
-      cardPlayed: randomMove.cardPlayed,
-    };
-
-    const p1State = getPlayerVisibleState(room, 'player1');
-    const p2State = getPlayerVisibleState(room, 'player2');
-
-    if (p1State) {
-      sendToPlayer(room, 'player1', {
-        type: 'MOVE_PLAYED',
-        payload: { move: multiplayerMove, state: p1State },
-      });
-    }
-    if (p2State) {
-      sendToPlayer(room, 'player2', {
-        type: 'MOVE_PLAYED',
-        payload: { move: multiplayerMove, state: p2State },
-      });
-    }
-
-    resetTurnTimer(room);
-  }
+  announceMove(room, { player: currentPlayer, cardPlayed: randomMove.cardPlayed });
 
   console.log(`Forced random move in room ${room.code} for ${currentPlayer}`);
 }

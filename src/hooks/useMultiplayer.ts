@@ -1,7 +1,6 @@
 // useMultiplayer Hook - WebSocket connection management for multiplayer
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import type { Card } from '../games/scopa/types';
 import type {
   ClientMessage,
   ServerMessage,
@@ -10,8 +9,8 @@ import type {
   PlayerVisibleGameState,
   MultiplayerSession,
   ConnectionStatus,
-  RoundScore,
 } from '../games/scopa/multiplayer/types';
+import { endOf, type OnlineGameEnd, type OnlineRoundEnd } from '../games/scopa/multiplayer/onlineEnd';
 import { resolveWsUrl } from '../multiplayer/wsUrl';
 import { storage } from '../platform/storage';
 
@@ -55,22 +54,8 @@ export interface UseMultiplayerReturn {
   canForceMove: boolean;
 
   // Round/Game end
-  roundEndData: {
-    scores: Record<MultiplayerPlayerId, RoundScore>;
-    cumulativeScores: Record<MultiplayerPlayerId, number>;
-    capturedCards: Record<MultiplayerPlayerId, Card[]>;
-    /** Cards captured during each scopa (for highlighting in round summary) */
-    scopaCaptures: Record<MultiplayerPlayerId, Card[][]>;
-    lastCapture: MultiplayerPlayerId;
-    /** Cards remaining on table that go to lastCapture player (for animation) */
-    remainingTableCards: Card[];
-  } | null;
-  gameEndData: {
-    winner: MultiplayerPlayerId | 'tie';
-    finalScores: Record<MultiplayerPlayerId, number>;
-    roundScores: Record<MultiplayerPlayerId, RoundScore>;
-    capturedCards: Record<MultiplayerPlayerId, Card[]>;
-  } | null;
+  roundEndData: OnlineRoundEnd | null;
+  gameEndData: OnlineGameEnd | null;
 
   // Rematch
   newGameRequestedBy: MultiplayerPlayerId | null;
@@ -102,6 +87,7 @@ export interface UseMultiplayerReturn {
   forceMove: () => void;
   requestNewGame: () => void;
   requestRestart: () => void;
+  declineRestart: () => void;
   continueToNextRound: () => void;
   updateNickname: (nickname: string) => void;
   leaveRoom: () => void;
@@ -211,6 +197,13 @@ export function useMultiplayer(): UseMultiplayerReturn {
     }
   }, []);
 
+  // Remembered with the session, so that a reload at the end of a match does not
+  // count the match once more
+  const noteEndSeen = useCallback((endSeen: boolean) => {
+    const session = loadSession();
+    if (session && !!session.endSeen !== endSeen) saveSession({ ...session, endSeen });
+  }, [loadSession, saveSession]);
+
   // ============================================================================
   // WebSocket Message Handling
   // ============================================================================
@@ -297,6 +290,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
           roundScores: message.payload.roundScores,
           capturedCards: message.payload.capturedCards,
         });
+        noteEndSeen(true);
         break;
 
       case 'OPPONENT_DISCONNECTED':
@@ -319,7 +313,25 @@ export function useMultiplayer(): UseMultiplayerReturn {
         setPileViewEnabled(message.payload.pileViewEnabled);
         setPileStatsEnabled(message.payload.pileStatsEnabled);
         if (message.payload.state) {
-          setGameState(message.payload.state);
+          const { state } = message.payload;
+          setGameState(state);
+          setLastMove(null); // It is in the state
+          // The end of the round or match may have been missed, or forgotten in
+          // a reload; or the other player has gone on to the next one meanwhile
+          const { roundEnd, gameEnd } = endOf(state, message.payload.playerId);
+          const known = gameState?.roundNumber === state.roundNumber && (roundEndData || gameEndData);
+          if (!roundEnd) {
+            setRoundEndData(null);
+            setGameEndData(null);
+            setNewGameRequestedBy(null);
+            setNextRoundRequests(new Set());
+          } else {
+            if (!known) setRoundEndData(roundEnd);
+            if (!known || !gameEndData) {
+              setGameEndData(gameEnd && { ...gameEnd, seenBefore: !!loadSession()?.endSeen });
+            }
+          }
+          noteEndSeen(gameEnd !== null);
         }
         break;
 
@@ -363,10 +375,12 @@ export function useMultiplayer(): UseMultiplayerReturn {
 
       case 'NEW_GAME_STARTED':
         setGameState(message.payload.state);
+        setLastMove(null); // A move of the old game must not be applied to the new one
         setRoundEndData(null);
         setGameEndData(null);
         setNewGameRequestedBy(null);
         setRestartRequestedBy(null);
+        noteEndSeen(false);
         break;
 
       case 'RESTART_REQUESTED':
@@ -431,7 +445,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
         // Keep-alive response, nothing to do
         break;
     }
-  }, [nickname, playerId, saveSession, clearSession]);
+  }, [nickname, playerId, gameState, roundEndData, gameEndData, saveSession, loadSession, clearSession, noteEndSeen]);
 
   // Keep the ref updated with the latest callback
   handleServerMessageRef.current = handleServerMessage;
@@ -715,6 +729,14 @@ export function useMultiplayer(): UseMultiplayerReturn {
     }
   }, [sendMessage, playerId]);
 
+  // Refuses the other player's restart. RESTART_GAME would be taken for consent.
+  // A server that does not know the message yet ignores it: then the request is
+  // only closed on this side, and the other player can cancel it.
+  const declineRestart = useCallback(() => {
+    sendMessage({ type: 'DECLINE_RESTART' });
+    setRestartRequestedBy(null);
+  }, [sendMessage]);
+
   const continueToNextRound = useCallback(() => {
     sendMessage({ type: 'CONTINUE_ROUND' });
     // Optimistically add ourselves to the set (UI feedback while waiting for opponent)
@@ -868,6 +890,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
     forceMove,
     requestNewGame,
     requestRestart,
+    declineRestart,
     continueToNextRound,
     updateNickname,
     leaveRoom,
