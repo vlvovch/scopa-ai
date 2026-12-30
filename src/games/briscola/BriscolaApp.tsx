@@ -42,7 +42,7 @@ import type { GameAppProps } from '../gameLoaders';
 import pileStyles from '../../components/Table/CapturedPile.module.css';
 import { StarIcon } from '../../components/Table/PileIcons';
 import modalStyles from '../../components/UI/CapturedCardsModal.module.css';
-import { applyMove, trickWinner } from './rules';
+import { applyMove, isValidMove, trickWinner } from './rules';
 import { calculateRoundScore, sumPoints } from './scoring';
 import { createDeck, shuffleDeck, dealInitialHands } from './deck';
 import { POINT_VALUES, CARDS_PER_HAND } from './constants';
@@ -356,7 +356,9 @@ function reducer(state: AppState, action: Action): AppState {
       return { status: 'playing', game: state.game };
 
     case 'HUMAN_PLAY': {
-      if (state.status !== 'playing') return state;
+      // Never a card that is not in the hand: played twice, a card would leave
+      // this hand one card longer than the other, and the round could not end.
+      if (state.status !== 'playing' || !isValidMove(state.game, action.move)) return state;
       const r = applyOrDeferTrick(state.game, action.move);
       return r.kind === 'direct'
         ? { status: 'playing', game: r.next }
@@ -1818,20 +1820,23 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     return () => clearTimeout(t);
   }, [mpDealing, play, dur, turnMs, table3d.waiting]);
 
+  // The state as it is, not as it was when a card on the screen got its click
+  // handler: two quick clicks on a stalled page both come with the same one.
+  const stateNow = useLatest(state);
   const onPlayerCardClick = useCallback(
     (card: BriscolaCard) => {
-      if (state.status !== 'playing') return;
-      if (state.game.round.currentPlayer !== 'human') return;
       // Watch mode: the 'human' seat is bot-controlled — ignore clicks so
       // we don't double-play.
       if (gameMode === 'watch') return;
+      const now = stateNow.current;
       const move: Move = { player: 'human', cardPlayed: card };
+      if (now.status !== 'playing' || !isValidMove(now.game, move)) return;
       lastMovesRef.current.human = move;
       roundMovesRef.current.push(move);
       play('play');
       dispatch({ type: 'HUMAN_PLAY', move });
     },
-    [state, play, gameMode]
+    [play, gameMode, stateNow]
   );
 
   // Which player's captured pile is currently open as a modal (null = closed)
