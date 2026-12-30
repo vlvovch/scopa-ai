@@ -6,7 +6,7 @@
 // rules modal, Multiplayer lobby entry.
 
 import { useEffect, useState } from 'react';
-import { isAppleAvailable } from './ai/apple';
+import type { AvailableOpponents } from './opponents';
 import { AppleIntelligenceIcon } from '../../components/UI/AppleIntelligenceIcon';
 import { useT } from '../../i18n/LanguageContext';
 import type { Translation } from '../../i18n/en';
@@ -30,27 +30,23 @@ import { CustomDropdown } from '../../components/UI/CustomDropdown';
 import { GeminiIcon } from '../../components/UI/GeminiIcon';
 import { OpenAIIcon } from '../../components/UI/OpenAIIcon';
 import { ClaudeIcon } from '../../components/UI/ClaudeIcon';
-import { isGeminiFreeAvailable, getGeminiFreeRateLimitInfo } from './ai/gemini-free';
+import { getGeminiFreeRateLimitInfo } from './ai/gemini-free';
 import {
-  isGeminiAvailable,
   fetchGeminiModels,
   getCachedGeminiModels,
   type GeminiModelInfo,
 } from './ai/gemini';
 import {
-  isOpenAIAvailable,
   fetchOpenAIModels,
   getCachedOpenAIModels,
   type OpenAIModelInfo,
 } from './ai/openai';
 import {
-  isClaudeAvailable,
   fetchClaudeModels,
   getCachedClaudeModels,
   type ClaudeModelInfo,
 } from './ai/claude';
 import {
-  isOpenRouterAvailable,
   fetchOpenRouterModels,
   getCachedOpenRouterModels,
   type OpenRouterModelInfo,
@@ -120,6 +116,8 @@ function getOpponentDescription(name: BriscolaOpponentName, t: Translation): str
 }
 
 interface StartScreenProps {
+  /** Who can play here and now: only they are offered. */
+  available: AvailableOpponents;
   opponentName: BriscolaOpponentName;
   onSetOpponentName: (name: BriscolaOpponentName) => void;
   geminiModel: string;
@@ -155,6 +153,7 @@ interface StartScreenProps {
 }
 
 export function StartScreen({
+  available,
   opponentName,
   onSetOpponentName,
   geminiModel,
@@ -192,13 +191,7 @@ export function StartScreen({
     setBestOf(defaultBestOf);
   }, [defaultBestOf]);
 
-  // Provider availability (computed once per render; cheap).
-  const geminiFreeOk = isGeminiFreeAvailable();
-  const geminiOk = isGeminiAvailable();
-  const openaiOk = isOpenAIAvailable();
-  const claudeOk = isClaudeAvailable();
-  const openrouterOk = isOpenRouterAvailable();
-  const appleOk = isAppleAvailable();
+  const { 'gemini-free': geminiFreeOk, gemini: geminiOk, openai: openaiOk, claude: claudeOk, openrouter: openrouterOk, apple: appleOk } = available;
   const anyAIOk = geminiOk || openaiOk || claudeOk || openrouterOk;
 
   // Default provider for the AI category (first one with a valid key).

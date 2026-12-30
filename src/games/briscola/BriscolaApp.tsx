@@ -66,7 +66,7 @@ import { ThinkingBubble } from '../../components/UI/ThinkingBubble';
 import { useSettings, SPEED_MULTIPLIER, type GameSettings, type TableView } from '../../hooks/useSettings';
 import { useBriscolaStats } from './hooks/useStats';
 import { trackGameStarted, trackGameCompleted } from '../../analytics/events';
-import { setAiThinkingLevel, type AiThinkingLevel } from '../../ai/effort';
+import { setAiThinkingLevel } from '../../ai/effort';
 import { GameControls } from '../../components/UI/GameControls';
 import { MultiplayerLobby } from '../../components/UI/MultiplayerLobby';
 import { OpponentDisconnected } from '../../components/UI/OpponentDisconnected';
@@ -97,7 +97,6 @@ import {
   getGeminiBriscolaTokenStats,
   getGeminiBriscolaTokenDelta,
   DEFAULT_GEMINI_MODEL,
-  type ConversationMode,
 } from './ai/gemini';
 import {
   getOpenAIBriscolaAI,
@@ -136,6 +135,7 @@ import {
   AIPlayerLabel,
 } from '../../components/UI/AIPlayerLabel';
 import { isAsyncAI, type AnyAIPlayer, type LLMAIContext } from './ai/types';
+import { availableOpponents, whoCanPlay } from './opponents';
 import { getAppleBriscolaAI, startAppleBriscolaRound, endAppleBriscolaRound, cancelOnDeviceRequests } from './ai/apple';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
 import type { AIPlayer, AIContext } from './ai/types';
@@ -684,37 +684,37 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       body.classList.add(`table-${settings.tableStyle}`);
     }
   }, [settings.tableStyle]);
-  // The active Play-mode opponent. May be a sync CPU bot or an async LLM.
-  const [opponentName, setOpponentName] = useState<BriscolaOpponentName>(
-    settings.briscolaCpuBot
-  );
-  // Selected model per provider when the matching opponent is chosen.
-  // We reuse Scopa's saved settings as the seed so picking models in one
-  // game persists into the other.
-  const [geminiModel, setGeminiModel] = useState<string>(
-    settings.geminiModel || DEFAULT_GEMINI_MODEL
-  );
-  const [openaiModel, setOpenAIModel] = useState<string>(
-    settings.openaiModel || DEFAULT_OPENAI_MODEL
-  );
-  const [claudeModel, setClaudeModel] = useState<string>(
-    settings.claudeModel || DEFAULT_CLAUDE_MODEL
-  );
-  const [openrouterModel, setOpenRouterModel] = useState<string>(
-    settings.openrouterModel || DEFAULT_OPENROUTER_MODEL
-  );
+  // The start screen's choices, saved with the settings: who plays, CPU bots and
+  // LLMs alike, whoever is saved and can play now, and how the LLMs do it. Their
+  // models and the thinking level are the same settings as Scopa's: chosen in one
+  // game, they hold in the other.
+  const available = availableOpponents(settings);
+  const chosen = {
+    opponent: whoCanPlay(settings.briscolaCpuBot, available),
+    player1: whoCanPlay(settings.briscolaWatch1, available),
+    player2: whoCanPlay(settings.briscolaWatch2, available),
+    geminiModel: settings.geminiModel || DEFAULT_GEMINI_MODEL,
+    openaiModel: settings.openaiModel || DEFAULT_OPENAI_MODEL,
+    claudeModel: settings.claudeModel || DEFAULT_CLAUDE_MODEL,
+    openrouterModel: settings.openrouterModel || DEFAULT_OPENROUTER_MODEL,
+    thinkingLevel: settings.thinkingLevel,
+    conversationMode: settings.briscolaConversationMode,
+  };
+  // A match keeps to what it began with, also when the settings are reset or a
+  // key is removed meanwhile: its record names the opponent and the model, and a
+  // bot's memory of the round hangs on the model, thinking and chat mode.
+  const [began, setBegan] = useState<typeof chosen | null>(null);
+  const lineUp = state.status !== 'idle' && began ? began : chosen;
+  const { opponent: opponentName, geminiModel, openaiModel, claudeModel, openrouterModel, thinkingLevel, conversationMode } = lineUp;
+  // Watch mode: both seats accept any opponent (CPU or LLM), same as Scopa.
+  // Burning LLM quota there is the user's call.
+  const { player1, player2 } = lineUp;
+  const watchOpponents = useMemo(() => ({ player1, player2 }), [player1, player2]);
   const [bestOf, setBestOf] = useState<number>(settings.defaultBestOf);
-  // Game mode + watch-mode opponents. Both seats accept any opponent
-  // (CPU or LLM) — same as Scopa. Burning LLM quota in watch mode is the
-  // user's call.
   const [gameMode, setGameMode] = useState<BriscolaGameMode>('play');
   // Watch mode has no touch input for minutes: keep the screen from locking
   // while the bots play (released at game end, reset or unmount).
   useKeepAwake(gameMode === 'watch' && state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver));
-  const [watchOpponents, setWatchOpponents] = useState<{
-    player1: BriscolaOpponentName;
-    player2: BriscolaOpponentName;
-  }>({ player1: 'heuristic', player2: 'expert' });
 
   // Multiplayer: separate flag (not part of gameMode) since the lobby
   // replaces the StartScreen UI flow entirely. Seed it from a stored
@@ -880,9 +880,6 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // cleared; we only want to append once per (roundNumber, points-pair).
   const recordedRoundEndRef = useRef<string | null>(null);
 
-  // Single thinking toggle applied to Gemini + Claude (OpenAI uses its own
-  // server-side reasoning). Mirrors Scopa's behavior.
-  const [thinkingLevel, setThinkingLevel] = useState<AiThinkingLevel>('high');
   // Bot wiring and instance caches key on the boolean; level refines depth.
   const useThinking = thinkingLevel !== 'off';
   useEffect(() => {
@@ -905,13 +902,6 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     }
   }, [swUpdatePending, state.status, isMultiplayerMode]);
 
-
-  // Multi-turn (server-side chat history) vs single-turn (full round history
-  // embedded in each prompt). Applies to all three BYOK LLMs. Gemini Free
-  // is hardcoded to multi-turn (the proxy doesn't expose a single-turn
-  // endpoint).
-  const [conversationMode, setConversationMode] =
-    useState<ConversationMode>('multiturn');
 
   // Last move each player made (used as `lastSelfMove` / `lastOpponentMove`
   // when building the LLM prompt). Reset at the start of every round.
@@ -2230,46 +2220,36 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     return (
       <>
         <StartScreen
+          available={available}
           opponentName={opponentName}
-          onSetOpponentName={setOpponentName}
+          onSetOpponentName={(name) => updateSetting('briscolaCpuBot', name)}
           geminiModel={geminiModel}
-          onSetGeminiModel={(m) => {
-            setGeminiModel(m);
-            // Keep the setting in sync so it's the default next session.
-            updateSetting('geminiModel', m);
-          }}
+          onSetGeminiModel={(m) => updateSetting('geminiModel', m)}
           openaiModel={openaiModel}
-          onSetOpenAIModel={(m) => {
-            setOpenAIModel(m);
-            updateSetting('openaiModel', m);
-          }}
+          onSetOpenAIModel={(m) => updateSetting('openaiModel', m)}
           claudeModel={claudeModel}
-          onSetClaudeModel={(m) => {
-            setClaudeModel(m);
-            updateSetting('claudeModel', m);
-          }}
+          onSetClaudeModel={(m) => updateSetting('claudeModel', m)}
           openrouterModel={openrouterModel}
-          onSetOpenRouterModel={(m) => {
-            setOpenRouterModel(m);
-            updateSetting('openrouterModel', m);
-          }}
+          onSetOpenRouterModel={(m) => updateSetting('openrouterModel', m)}
           thinkingLevel={thinkingLevel}
-          onCycleThinking={() =>
-            setThinkingLevel((l) => (l === 'off' ? 'medium' : l === 'medium' ? 'high' : 'off'))
-          }
+          onCycleThinking={() => {
+            const next = thinkingLevel === 'off' ? 'medium' : thinkingLevel === 'medium' ? 'high' : 'off';
+            updateSetting('thinkingLevel', next);
+            // Scopa's bots go by the boolean
+            updateSetting('useThinking', next !== 'off');
+          }}
           onOpenSettings={() => setIsSettingsOpen(true)}
           conversationMode={conversationMode}
-          onToggleConversationMode={setConversationMode}
+          onToggleConversationMode={(mode) => updateSetting('briscolaConversationMode', mode)}
           watchOpponents={watchOpponents}
-          onSetWatchOpponent={(p, name) =>
-            setWatchOpponents((prev) => ({ ...prev, [p]: name }))
-          }
+          onSetWatchOpponent={(p, name) => updateSetting(p === 'player1' ? 'briscolaWatch1' : 'briscolaWatch2', name)}
           // Pull the default directly from settings so changes in the
           // Settings modal flow through to the start screen live.
           defaultBestOf={settings.defaultBestOf}
           onStartGame={(n, mode) => {
             setBestOf(n);
             setGameMode(mode);
+            setBegan(chosen);
             // Anonymous player analytics: one event per match the visitor
             // actually plays. Watch mode is spectating — excluded.
             if (mode === 'play') {

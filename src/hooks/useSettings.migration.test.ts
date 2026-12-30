@@ -51,6 +51,21 @@ describe('migrateStoredSettings', () => {
     expect(s.speechBubbles).toBe(false);
   });
 
+  it("keeps Briscola's opponents, language models too, and replaces names it does not know", () => {
+    const before = migrateStoredSettings({ briscolaCpuBot: 'heuristic', settingsVersion: 2 });
+    expect([before.briscolaCpuBot, before.briscolaWatch1, before.briscolaWatch2]).toEqual(['heuristic', 'heuristic', 'expert']);
+    const kept = migrateStoredSettings({ briscolaCpuBot: 'claude', briscolaWatch1: 'gemini-free', briscolaWatch2: 'random' });
+    expect([kept.briscolaCpuBot, kept.briscolaWatch1, kept.briscolaWatch2]).toEqual(['claude', 'gemini-free', 'random']);
+    const damaged = migrateStoredSettings({ briscolaCpuBot: 'toString', briscolaWatch1: null, briscolaWatch2: { name: 'claude' } });
+    expect([damaged.briscolaCpuBot, damaged.briscolaWatch1, damaged.briscolaWatch2]).toEqual(['heuristic', 'heuristic', 'expert']);
+  });
+
+  it("keeps Briscola's single-turn choice and falls back to multi-turn", () => {
+    expect(migrateStoredSettings({ briscolaConversationMode: 'singleturn' }).briscolaConversationMode).toBe('singleturn');
+    expect(migrateStoredSettings({}).briscolaConversationMode).toBe('multiturn');
+    expect(migrateStoredSettings({ briscolaConversationMode: 'conversation' }).briscolaConversationMode).toBe('multiturn');
+  });
+
   it('keeps the chosen table view, quality, cloth, voices, music and bubbles, and replaces values it does not know', () => {
     const kept = migrateStoredSettings({ tableView: '3d', view3dQuality: 'low', tableCloth: 'lemon', opponentVoice: 'murmur', tableMusic: false, speechBubbles: true });
     expect(kept.tableView).toBe('3d');

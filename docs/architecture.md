@@ -1208,6 +1208,8 @@ const response = await client.beta.messages.create({
 **useSettings Hook:**
 - Persists to localStorage under key `scopa-settings`
 - Settings: `defaultTargetScore` (number), `animationSpeed`, `cpuAI`, `deck`, `geminiModel`
+- The chosen opponents are remembered: Scopa's in `cpuAI` (watch mode: keys `scopa-spectator-ais` and `scopa-spectator-models`), Briscola's in `briscolaCpuBot`, `briscolaWatch1` and `briscolaWatch2`. In Briscola a saved opponent that cannot play now (its key is gone) is replaced by Furbo without changing what is saved (`whoCanPlay` in `src/games/briscola/opponents.ts`), and a match keeps the opponents, models, thinking level and chat mode it began with, whatever happens to the settings meanwhile
+- Both games share the model of each provider (`geminiModel`, `openaiModel`, `claudeModel`, `openrouterModel`) and the thinking level (`thinkingLevel`, with `useThinking` as its on/off). Multi-turn or single-turn: in Scopa part of the opponent's name (`claude-singleturn`), in Briscola one choice for all seats, `briscolaConversationMode`
 - Auto-saves on any change
 
 **SettingsModal:**

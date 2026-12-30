@@ -13,7 +13,7 @@ import { PREVIEWS } from './portraits/previews';
 
 const nothing = () => {};
 
-// Briscola's start screen asks the settings for keys
+// The start screens look there for what is left of the free AI's games
 beforeAll(() => void vi.stubGlobal('localStorage', { getItem: () => null, setItem: nothing, removeItem: nothing }));
 afterAll(() => void vi.unstubAllGlobals());
 
@@ -33,6 +33,7 @@ const scopa = (tableView: TableView, more: Partial<ComponentProps<typeof ScopaSt
 const briscola = (tableView: TableView, more: Partial<ComponentProps<typeof BriscolaStart>> = {}) =>
   renderToStaticMarkup(
     <BriscolaStart
+      available={{ random: true, heuristic: true, expert: true, 'gemini-free': true, gemini: true, openai: true, claude: true, openrouter: true, apple: true }}
       opponentName="expert" onSetOpponentName={nothing} geminiModel="" onSetGeminiModel={nothing} openaiModel="" onSetOpenAIModel={nothing}
       claudeModel="" onSetClaudeModel={nothing} openrouterModel="" onSetOpenRouterModel={nothing} thinkingLevel="off" onCycleThinking={nothing}
       conversationMode="multiturn" onToggleConversationMode={nothing} watchOpponents={{ player1: 'heuristic', player2: 'random' }} onSetWatchOpponent={nothing}

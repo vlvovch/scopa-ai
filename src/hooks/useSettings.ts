@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ExtendedAIType } from '../games/scopa/ai';
+import type { BriscolaOpponentName } from '../games/briscola/StartScreen';
 import { isAppleTouchDevice, isPhone } from '../platform/device';
 import { HAS_TABLE_3D } from '../platform/native';
 import { storage } from '../platform/storage';
@@ -46,8 +47,13 @@ export interface GameSettings {
   showCardValues: boolean;
   /** CPU AI type (Scopa) */
   cpuAI: ExtendedAIType;
-  /** Default Briscola CPU bot */
-  briscolaCpuBot: 'random' | 'heuristic' | 'expert';
+  /** The opponent in Briscola, a language model too (the name is from when it could only be a CPU bot) */
+  briscolaCpuBot: BriscolaOpponentName;
+  /** The two players of Briscola's watch mode (Scopa's have a storage key of their own) */
+  briscolaWatch1: BriscolaOpponentName;
+  briscolaWatch2: BriscolaOpponentName;
+  /** Briscola's language models: one chat for the round, or everything in each request (in Scopa this is part of the opponent's name). Not for the free Gemini, whose proxy only chats. */
+  briscolaConversationMode: 'multiturn' | 'singleturn';
   /** Card deck style */
   deck: DeckType;
   /** Table background style */
@@ -137,6 +143,9 @@ const DEFAULT_SETTINGS: GameSettings = {
   showCardValues: true,
   cpuAI: 'heuristic',
   briscolaCpuBot: 'heuristic',
+  briscolaWatch1: 'heuristic',
+  briscolaWatch2: 'expert',
+  briscolaConversationMode: 'multiturn',
   deck: 'napoletane',
   tableStyle: 'green',
   // The 3D test version (.env.3d) opens in 3D
@@ -177,6 +186,11 @@ const DEFAULT_SETTINGS: GameSettings = {
   settingsVersion: SETTINGS_VERSION,
 };
 
+/** Everybody who can play Briscola. A Record, so that the compiler asks for a new one here too. */
+const BRISCOLA_OPPONENTS: Record<BriscolaOpponentName, true> = {
+  random: true, heuristic: true, expert: true, 'gemini-free': true, gemini: true, openai: true, claude: true, openrouter: true, apple: true,
+};
+
 /** Former default models, mapped to the current default of the same
  *  provider: an install still on one of them was never a deliberate
  *  choice for most players, so it follows the default; any other saved
@@ -203,11 +217,15 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
     }
   }
   // A value this version does not know (written by a later one, or damaged) or this device does not offer
-  // must not leave the game without a table to draw.
+  // must not leave the game without a table to draw, or without an opponent.
   if (!TABLE_VIEWS.includes(merged.tableView)) merged.tableView = DEFAULT_SETTINGS.tableView;
   if (!VIEW_3D_QUALITIES.includes(merged.view3dQuality)) merged.view3dQuality = DEFAULT_SETTINGS.view3dQuality;
   if (!TABLE_CLOTHS.includes(merged.tableCloth)) merged.tableCloth = DEFAULT_SETTINGS.tableCloth;
   if (!OPPONENT_VOICES.includes(merged.opponentVoice)) merged.opponentVoice = DEFAULT_SETTINGS.opponentVoice;
+  for (const seat of ['briscolaCpuBot', 'briscolaWatch1', 'briscolaWatch2'] as const) {
+    if (!Object.keys(BRISCOLA_OPPONENTS).includes(merged[seat])) merged[seat] = DEFAULT_SETTINGS[seat];
+  }
+  if (merged.briscolaConversationMode !== 'singleturn') merged.briscolaConversationMode = 'multiturn';
   if (typeof merged.tableMusic !== 'boolean') merged.tableMusic = DEFAULT_SETTINGS.tableMusic;
   if (typeof merged.speechBubbles !== 'boolean') merged.speechBubbles = DEFAULT_SETTINGS.speechBubbles;
   merged.settingsVersion = SETTINGS_VERSION;
@@ -246,8 +264,7 @@ export function getGeminiApiKey(): string | null {
 /**
  * Check if Gemini API key is valid (user key must be validated, env key assumed valid)
  */
-export function isGeminiKeyValid(): boolean {
-  const settings = loadSettings();
+export function isGeminiKeyValid(settings: GameSettings = loadSettings()): boolean {
   // User-provided key requires validation
   if (settings.geminiApiKey) {
     return settings.geminiKeyValid;
@@ -270,8 +287,7 @@ export function getOpenAIApiKey(): string | null {
 /**
  * Check if OpenAI API key is valid (user key must be validated, env key assumed valid)
  */
-export function isOpenAIKeyValid(): boolean {
-  const settings = loadSettings();
+export function isOpenAIKeyValid(settings: GameSettings = loadSettings()): boolean {
   // User-provided key requires validation
   if (settings.openaiApiKey) {
     return settings.openaiKeyValid;
@@ -294,8 +310,7 @@ export function getClaudeApiKey(): string | null {
 /**
  * Check if Claude API key is valid (user key must be validated, env key assumed valid)
  */
-export function isClaudeKeyValid(): boolean {
-  const settings = loadSettings();
+export function isClaudeKeyValid(settings: GameSettings = loadSettings()): boolean {
   // User-provided key requires validation
   if (settings.claudeApiKey) {
     return settings.claudeKeyValid;
@@ -318,8 +333,7 @@ export function getOpenRouterApiKey(): string | null {
 /**
  * Check if OpenRouter API key is valid (user key must be validated, env key assumed valid)
  */
-export function isOpenRouterKeyValid(): boolean {
-  const settings = loadSettings();
+export function isOpenRouterKeyValid(settings: GameSettings = loadSettings()): boolean {
   // User-provided key requires validation
   if (settings.openrouterApiKey) {
     return settings.openrouterKeyValid;

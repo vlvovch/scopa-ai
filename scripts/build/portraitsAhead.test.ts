@@ -56,7 +56,7 @@ describe('withPortraitsAhead', () => {
     }
   });
 
-  it('asks for them too when a language model is stored: that is the opponent in Scopa, and Briscola may come up', () => {
+  it('asks for them too when a language model is stored: that is the opponent in one game, and the other may come up', () => {
     expect(asked('3d', '', JSON.stringify({ cpuAI: 'claude' }))).toEqual(three);
   });
 

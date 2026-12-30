@@ -20,8 +20,8 @@ export function withPortraitsAhead(html: string, files: readonly string[], base:
 /**
  * Which table comes up is decided as in the app (src/hooks/useSettings.ts):
  * `?table=`, else the player's choice, else what the build opens with. Not
- * whether the stored opponent is one of the three: that is Scopa's, Briscola
- * always comes up with them, and which game it will be is not known here. The
+ * whether the stored opponent is one of the three: each game has its own, and
+ * which game it will be is not known here. The
  * pictures are held in a variable: what nobody holds may have to be fetched again.
  */
 const script = (portraits: string[], opensWith: string) => `
