@@ -5,9 +5,9 @@
 #   sh scripts/upload-3d.sh user@server:/var/www/scopa-ai
 #
 # Pages go last. The server answers a file it does not have with the live
-# version's page, and the live service worker keeps such an answer for good:
-# a player who got the new page before its scripts were there could never
-# start it again. Nothing is deleted, so that open tabs still find their
+# version's page, and a live service worker from before 2026-12-30 keeps such an
+# answer for good: a player who got the new page before its scripts were there
+# could never start it again. Nothing is deleted, so that open tabs still find their
 # files. See docs/deployment.md.
 set -eu
 cd "$(dirname "$0")/.."

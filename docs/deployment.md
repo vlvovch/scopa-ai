@@ -45,9 +45,13 @@ On your local machine:
 # Build with production URLs
 VITE_WS_URL=wss://your-domain.com/ws VITE_PROXY_URL=https://your-domain.com npm run build
 
-# Upload (replace YOUR_SERVER_IP)
-rsync -avz dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/
+# Upload (replace YOUR_SERVER_IP): pages and the service worker last
+rsync -avz --exclude='*.html' --exclude='/sw.js' dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/ &&
+  rsync -avz dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/
 ```
+
+In one pass `index.html` would arrive before the scripts it names, and whoever opens the
+site in between would get a page in place of a script.
 
 ## Step 3: Build and upload the WebSocket server
 
@@ -262,7 +266,9 @@ sh scripts/upload-3d.sh user@YOUR_SERVER_IP:/var/www/scopa-ai
 
 The script sends the pages last and deletes nothing. A plain `rsync` sends
 `index.html` before its scripts; a script asked for in between is answered with
-the live `index.html`, which the live service worker then keeps for good.
+the live `index.html`. A live service worker from before 2026-12-30 kept that answer
+until `VITE_STATIC_CACHE_VER` was raised (for the live site's own `/assets/`: until the
+next deploy); `public/sw.js` no longer stores a page in place of a file.
 
 - **No change to Caddy:** the `{path}/index.html` entry of `try_files` serves
   `/3d`, `/3d/scopa` and `/3d/briscola`, for which the build writes pages. Any
@@ -285,6 +291,49 @@ the live `index.html`, which the live service worker then keeps for good.
   `tableView` into the same storage, and a visit to `/3d` would undo a 3D
   choice made on the live site.
 
+## When the live sites get the 3D table
+
+Every web build contains it, so an ordinary deploy is the release. Around it:
+
+1. **Before the deploy, Caddy** (both sites, in the block that has `root` and serves the
+   files; not tried yet, so `caddy validate` first). Today a missing file under `/assets/` is answered with
+   `index.html`, status 200 and a year of caching, and the new kinds of files (`.voice`,
+   `.music`, `.pack`, `.webp`) have no caching at all. Everything under `/assets/` has its
+   hash in the name:
+
+   ```caddyfile
+   encode zstd gzip            # playbriscola.com does not have it yet
+
+   # In place of the @static matcher and its header line that are there now (the
+   # rules for sw.js and manifest.json stay): only files that exist are kept for a year
+   @static {
+       path /assets/* *.js *.css *.png *.jpg *.svg *.woff2 *.ogg *.mp3
+       not path /sw.js
+       file {path}
+   }
+   header @static Cache-Control "public, max-age=31536000, immutable"
+
+   # In place of the try_files line: a missing file under /assets/ is a 404
+   @page {
+       not path /assets/*
+       file {path} {path}/index.html /index.html
+   }
+   rewrite @page {file_match.relative}
+   ```
+
+2. **Deploy** both sites.
+3. **After it, `/3d`** (playscopa.net): send its visitors to the live version, then delete
+   the folder `3d`. An invitation keeps its `?join=`:
+
+   ```caddyfile
+   redir /3d/briscola* "/briscola?table=3d&{query}" 302
+   redir /3d/scopa* "/scopa?table=3d&{query}" 302
+   redir /3d* "/?table=3d&{query}" 302
+   ```
+
+4. **Look:** `curl -sI https://playscopa.net/assets/no-such-file.js` says 404, a voice and a
+   script under `/assets/` say `immutable`, `/3d` leads to the 3D table.
+
 ## Verification
 
 1. Visit `https://your-domain.com` - should load the game
@@ -299,7 +348,8 @@ the live `index.html`, which the live service worker then keeps for good.
 ```bash
 # Local: rebuild and upload
 VITE_WS_URL=wss://your-domain.com/ws VITE_PROXY_URL=https://your-domain.com npm run build
-rsync -avz dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/
+rsync -avz --exclude='*.html' --exclude='/sw.js' dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/ &&
+  rsync -avz dist/ user@YOUR_SERVER_IP:/var/www/scopa-ai/
 ```
 
 ### WebSocket server

@@ -154,6 +154,12 @@ self.addEventListener('activate', (event) => {
 //   - everything else same-origin (cards of non-default decks, etc.) ->
 //     cache-first into STATIC_CACHE, so once used it works offline and
 //     survives deploys.
+// A page is never stored in place of a file: the server answers a path it does
+// not have with index.html and status 200 (a script asked for while a deploy is
+// still uploading), and cache-first would hand that out until its cache is
+// replaced: the next deploy, or for STATIC_CACHE the next raised version.
+const isPage = (response) => (response.headers.get('content-type') || '').includes('text/html');
+
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
@@ -208,7 +214,7 @@ self.addEventListener('fetch', (event) => {
       if (cached) return cached;
       return fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          if (networkResponse && networkResponse.status === 200 && !isPage(networkResponse)) {
             const copy = networkResponse.clone();
             caches.open(targetCache).then((cache) => cache.put(event.request, copy));
           }
