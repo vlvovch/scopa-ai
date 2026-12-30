@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { SPEED_MULTIPLIER } from '../hooks/useSettings';
 import type { QualityLevel, QualitySetting, TableSnapshot } from './contract';
 import { Director } from './director/Director';
+import { Music } from './music/Music';
 import { CardSounds } from './sound/CardSounds';
 import { Speaker } from './speech/Speaker';
 import { known, learn, meet } from './stage/aptitude';
@@ -42,6 +43,7 @@ const world = vi.hoisted(() => ({
   keepSculptures: vi.fn(),
   /** Asks the server for a voice; whoever wants an answer has to give it. */
   fetch: vi.fn<(url: string) => Promise<Response>>(() => new Promise(() => {})),
+  musicUrl: vi.fn<() => string | null>(() => null),
 }));
 
 const built = vi.hoisted(() => <T,>(name: string, thing: T) => new Promise<T>((resolve, reject) => {
@@ -115,8 +117,9 @@ vi.mock('./characters', () => ({
 }));
 vi.mock('./characters/sculpt/sculptor', () => ({ startSculpting: world.startSculpting, stopSculpting: world.stopSculpting }));
 vi.mock('./characters/sculpt/keep', () => ({ keepSculptures: world.keepSculptures }));
-// What is fetched here are voices; the card sounds have a test of their own
+// What is fetched here are voices; the card sounds and the music have tests of their own
 vi.mock('./sound/packUrl', () => ({ KIT_URL: null }));
+vi.mock('./music/packUrls', () => ({ musicUrl: world.musicUrl }));
 vi.mock('./speech/packUrls', () => ({ packUrl: (persona: string, language: string) => `${persona}.${language}` }));
 vi.mock('./effects/Effects', () => ({ Effects: class { object = new Object3D(); setQuality = world.setEffectsQuality; setViewHeight = vi.fn(); dispose = vi.fn(); } }));
 vi.mock('./cards/CardTable', () => ({
@@ -146,7 +149,7 @@ const round: TableSnapshot = {
 
 const options: EngineOptions = {
   opponent: 'furbo', deck: 'napoletane', tableCloth: 'place', speed: 'normal',
-  quality: 'auto', soundEnabled: false, voice: 'speech', language: 'en',
+  quality: 'auto', soundEnabled: false, voice: 'speech', music: true, language: 'en',
 };
 
 describe('TableEngine', () => {
@@ -980,6 +983,64 @@ describe('TableEngine', () => {
     expect(now()).toBe('seen');
     leave();
     expect(now()).toBe('away');
+  });
+
+  it('has music where the table is seen, for its opponent, and only if both sound and music are on', async () => {
+    const show = vi.spyOn(Music.prototype, 'show');
+    const configured = vi.spyOn(Music.prototype, 'configure');
+    const silent: EngineOptions = { ...loud, voice: 'off' };
+    const told = () => configured.mock.lastCall![0];
+    const leave = attach();
+    void engine.configure(silent);
+    expect(told()).toEqual({ on: true, persona: 'furbo', venue: 'osteria' });
+    expect(show.mock.lastCall![0]).toBe('away');
+    await finish('osteria', 'furbo');
+    expect(show.mock.lastCall![0]).toBe('seen');
+    void engine.configure({ ...silent, music: false });
+    expect(told().on).toBe(false);
+    void engine.configure({ ...silent, soundEnabled: false });
+    expect(told().on).toBe(false);
+    // At once, not when the next opponent sits there
+    void engine.configure({ ...silent, opponent: 'esperto' });
+    expect(told()).toEqual({ on: true, persona: 'esperto', venue: 'studio' });
+    leave();
+    expect(show.mock.lastCall![0]).toBe('away');
+  });
+
+  it('has the music make room for the voice', () => {
+    const cast = vi.spyOn(Speaker.prototype, 'cast');
+    const giveWay = vi.spyOn(Music.prototype, 'giveWay');
+    void engine.configure(loud);
+    const speaker = cast.mock.contexts[0] as Speaker;
+    speaker.onVoice(true);
+    expect(giveWay).toHaveBeenLastCalledWith(true);
+    speaker.onVoice(false);
+    expect(giveWay).toHaveBeenLastCalledWith(false);
+  });
+
+  it('fetches the music after the voice, which somebody waits for', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    world.musicUrl.mockReturnValue('furbo.music');
+    let voice!: (response: Response) => void;
+    world.fetch.mockImplementationOnce(() => new Promise((resolve) => (voice = resolve)));
+    attach();
+    void engine.configure(loud);
+    await finish('osteria', 'furbo');
+    // The table does not wait for ever, the music does
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(asked()).toEqual(['furbo.en']);
+    voice(new Response('', { status: 404 }));
+    await settle();
+    expect(asked()).toEqual(['furbo.en', 'furbo.music']);
+    world.musicUrl.mockReturnValue(null);
+  });
+
+  it('takes the music along when it goes', () => {
+    const dispose = vi.spyOn(Music.prototype, 'dispose');
+    void engine.configure(loud);
+    expect(dispose).not.toHaveBeenCalled();
+    releaseEngine(engine);
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it('takes a game that went on without a view as it is, and a new one as news', async () => {

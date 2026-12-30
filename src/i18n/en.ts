@@ -528,6 +528,8 @@ export const en = {
     voices: 'Opponents’ voices',
     voiceOptions: { speech: 'Speak', murmur: 'Murmur', off: 'Silent' },
     voicesNeedSound: 'The sound is off: you will not hear them.',
+    music: 'Music',
+    musicNeedsSound: 'The sound is off: you will not hear it.',
     bubbles: 'Always show speech bubbles',
     bubblesHint: 'Useful if your device is muted: otherwise they appear only when no voice plays.',
     cloths: {

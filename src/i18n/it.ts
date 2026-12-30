@@ -525,6 +525,8 @@ export const it: Translation = {
     voices: 'Voci degli avversari',
     voiceOptions: { speech: 'Parlano', murmur: 'Mormorano', off: 'Mute' },
     voicesNeedSound: 'L’audio è disattivato: non le sentirai.',
+    music: 'Musica',
+    musicNeedsSound: 'L’audio è disattivato: non la sentirai.',
     bubbles: 'Mostra sempre i fumetti',
     bubblesHint: 'Utile se il dispositivo è silenziato: altrimenti compaiono solo se il gioco è senza voce.',
     cloths: {

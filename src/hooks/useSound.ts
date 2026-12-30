@@ -49,7 +49,8 @@ const loadingPromises: Map<string, Promise<AudioBuffer>> = new Map();
 
 /**
  * Get or create the global AudioContext. The voices and the cards at the 3D
- * table use it too (src/table3d/speech/Speaker.ts, src/table3d/sound/CardSounds.ts).
+ * table use it too, and the music there (src/table3d/speech/Speaker.ts,
+ * src/table3d/sound/CardSounds.ts, src/table3d/music/Music.ts).
  */
 export function getAudioContext(): AudioContext {
   if (!audioContext) {

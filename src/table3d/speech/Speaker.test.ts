@@ -407,6 +407,53 @@ describe('Speaker', () => {
     expect(heard()).toEqual({ spoken: 1, murmured: false });
   });
 
+  describe('tells the music', () => {
+    const told: boolean[] = [];
+    beforeEach(() => {
+      told.length = 0;
+      speaker.onVoice = (speaking) => told.push(speaking);
+    });
+
+    it('when a recording is heard: not when it is asked for, but when it begins, until it has ended', async () => {
+      speaker.cast(furbo);
+      await speaker.ready;
+      speaker.say(LINE, unheard);
+      expect(told).toEqual([]);
+      await settled();
+      expect(told).toEqual([true]);
+      ctx.runTo(10.9);
+      expect(told).toEqual([true]);
+      ctx.runTo(11);
+      expect(told).toEqual([true, false]);
+    });
+
+    it('when a line takes over from another, whose end is no news then', async () => {
+      speaker.cast(furbo);
+      await speaker.ready;
+      speaker.say(LINE, unheard);
+      await settled();
+      speaker.say('Before.', unheard);
+      await settled();
+      expect(told).toEqual([true, false, true]);
+      ctx.runTo(10.5);
+      expect(told).toEqual([true, false, true]);
+      ctx.turn('interrupted');
+      expect(told).toEqual([true, false, true, false]);
+    });
+
+    it('when it is murmured, for as long as that lasts, and nothing when it is silent', async () => {
+      speaker.cast({ ...furbo, voice: 'murmur' });
+      speaker.say(LINE, unheard);
+      expect(told).toEqual([true]);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(told).toEqual([true, false]);
+      speaker.cast({ ...furbo, voice: 'off' });
+      told.length = 0;
+      speaker.say(LINE, unheard);
+      expect(told).toEqual([]);
+    });
+  });
+
   it('waits for the browser to allow sound, and does not begin in a hidden tab', async () => {
     speaker.cast(furbo);
     await speaker.ready;

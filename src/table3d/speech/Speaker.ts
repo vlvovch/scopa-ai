@@ -61,7 +61,8 @@ class Utterance implements Lips {
   private seconds = 0;
   private lost: () => void = () => {};
 
-  constructor(private readonly ctx: AudioContext, room: Room) {
+  /** `heard` is told when it begins to be heard, and when that is over. */
+  constructor(private readonly ctx: AudioContext, room: Room, private readonly heard: (speaking: boolean) => void) {
     this.out = ctx.createGain();
     this.out.connect(room.input);
   }
@@ -95,6 +96,7 @@ class Utterance implements Lips {
     source.buffer = buffer;
     source.connect(this.out);
     source.onended = () => {
+      if (!this.over) this.heard(false);
       this.ended = true;
       this.out.disconnect();
       this.ctx.removeEventListener('statechange', this.onState);
@@ -104,6 +106,15 @@ class Utterance implements Lips {
     this.startedAt = this.ctx.currentTime;
     this.seconds = buffer.duration;
     this.track = readLips(buffer.getChannelData(0), buffer.sampleRate, shut);
+    this.heard(true);
+  }
+
+  /** A murmur into `out` that lasts so long. */
+  murmurs(seconds: number): void {
+    this.heard(true);
+    window.setTimeout(() => {
+      if (!this.over) this.heard(false);
+    }, seconds * 1000);
   }
 
   now(): { open: number; round: number } | null {
@@ -121,6 +132,7 @@ class Utterance implements Lips {
   stop(): void {
     if (this.over || this.ended) return;
     this.over = true;
+    this.heard(false);
     this.ctx.removeEventListener('statechange', this.onState);
     const { ctx: { currentTime: now }, out, source } = this;
     out.gain.setValueAtTime(out.gain.value, now);
@@ -132,6 +144,9 @@ class Utterance implements Lips {
 }
 
 export class Speaker {
+  /** Told when the opponent begins to be heard, and when that is over: the music makes room. */
+  onVoice: (speaking: boolean) => void = () => {};
+
   private casting: Casting | null = null;
   /** Of which voice the pack was asked for last, `<persona>.<language>`; null: nobody is to speak, or it did not come. */
   private wanted: string | null = null;
@@ -241,14 +256,15 @@ export class Speaker {
   }
 
   private murmur(ctx: AudioContext, casting: Casting, text: string, manner: VoiceSpec): void {
-    const { out } = this.begin(ctx, casting);
+    const line = this.begin(ctx, casting), { out } = line;
     const seconds = murmur(ctx, out, text, manner);
+    line.murmurs(seconds);
     window.setTimeout(() => out.disconnect(), (seconds + 1) * 1000);
   }
 
   private begin(ctx: AudioContext, { venue }: Casting): Utterance {
     this.room ??= new Room(ctx, venue);
-    return (this.line = new Utterance(ctx, this.room));
+    return (this.line = new Utterance(ctx, this.room, (speaking) => this.onVoice(speaking)));
   }
 
   private breakOff(): void {

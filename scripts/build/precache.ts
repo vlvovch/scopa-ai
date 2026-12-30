@@ -1,9 +1,9 @@
 /**
  * Which files of /assets/ the service worker fetches for everybody when it is
  * installed. The scripts of the 3D table (scriptName in vite.config.ts), its
- * stylesheet (named after TableView.tsx), its opponents' portraits (table3d-*)
- * and voices and the sounds of its cards are not worth that: sw.js caches them
- * when they are first asked for, like any other file under /assets/. Used by
+ * stylesheet (named after TableView.tsx), its opponents' portraits (table3d-*),
+ * voices and music and the sounds of its cards are not worth that: sw.js caches
+ * them when they are first asked for, like any other file under /assets/. Used by
  * vite.config.ts and unit-tested.
  */
 export function precachedAssets(files: readonly string[]): string[] {
@@ -15,4 +15,4 @@ export function precachedAssets(files: readonly string[]): string[] {
   return precached;
 }
 
-const OF_THE_TABLE = /^table3d-|^TableView-.*\.css$|\.(voice|pack)$/;
+const OF_THE_TABLE = /^table3d-|^TableView-.*\.css$|\.(voice|music|pack)$/;

@@ -299,7 +299,9 @@ decodes. `src/hooks/useSound.ts` requests that
 extension in native builds and `.mp3` on the website, whose precache list
 stays as it is. On a Mac the app delegate also activates a playback audio
 session; phones and iPads keep the default so the mute switch is
-respected.
+respected. With that session the music of the 3D table probably sounds over
+a podcast or the player's own music as well (read from the code, not tried
+on a device); Settings has a switch for it (`tableMusic`).
 
 ## On-device AI opponent (Apple Intelligence)
 

@@ -79,10 +79,10 @@ export function useEngine(
   }, [container, latest, configure, setReady, fail, onProgress]);
 
   const { options, actions, snapshot } = feed;
-  const { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm } = options;
+  const { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, music, language, calm } = options;
   useEffect(() => {
-    if (engine) configure(engine, { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm });
-  }, [engine, configure, opponent, deck, tableCloth, speed, quality, soundEnabled, voice, language, calm]);
+    if (engine) configure(engine, { opponent, deck, tableCloth, speed, quality, soundEnabled, voice, music, language, calm });
+  }, [engine, configure, opponent, deck, tableCloth, speed, quality, soundEnabled, voice, music, language, calm]);
 
   useLayoutEffect(() => {
     engine?.setActions(actions);

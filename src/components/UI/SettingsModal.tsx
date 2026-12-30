@@ -572,6 +572,20 @@ export function SettingsModal({
                       <p className={styles.settingHint}>{t.table3d.bubblesHint}</p>
                     </>
                   )}
+                  <div className={styles.toggleRow}>
+                    <span className={styles.toggleLabel}>{t.table3d.music}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.tableMusic}
+                      aria-label={t.table3d.music}
+                      className={`${styles.toggle} ${settings.tableMusic ? styles.on : ''}`}
+                      onClick={() => onUpdateSetting('tableMusic', !settings.tableMusic)}
+                    >
+                      <span className={styles.toggleKnob} />
+                    </button>
+                  </div>
+                  {!settings.soundEnabled && <p className={styles.settingHint}>{t.table3d.musicNeedsSound}</p>}
                 </>
               )}
             </div>

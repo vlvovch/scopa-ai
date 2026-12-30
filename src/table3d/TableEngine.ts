@@ -21,6 +21,7 @@ import { Effects } from './effects/Effects';
 import { diffSnapshots } from './director/events';
 import type { Language } from './director/lines';
 import { PERSONAS } from './director/personas';
+import { Music } from './music/Music';
 import { CardSounds } from './sound/CardSounds';
 import { OPPONENT_SEAT } from './space';
 import { Speaker } from './speech/Speaker';
@@ -43,6 +44,8 @@ export interface EngineOptions {
   soundEnabled: boolean;
   /** How the opponent is heard; without sound, not at all. */
   voice: OpponentVoice;
+  /** Whether somebody plays in the background; without sound, nobody. */
+  music: boolean;
   language: Language;
   /** The viewer prefers reduced motion: the camera stays still, nothing flies about. */
   calm?: boolean;
@@ -117,6 +120,7 @@ export class TableEngine {
   private readonly director: Director;
   private readonly effects = new Effects();
   private readonly sounds = new CardSounds();
+  private readonly music = new Music(() => this.speaker.ready);
   private measuring: Measuring | null = null;
 
   private options: EngineOptions | null = null;
@@ -160,6 +164,7 @@ export class TableEngine {
     this.stage.measure(false);
     this.stage.scene.add(this.effects.object);
     this.effects.sounds = this.sounds;
+    this.speaker.onVoice = (speaking) => this.music.giveWay(speaking);
     this.stage.onQuality((shadows, hair, sparse) => {
       this.venue?.setQuality(this.shadowsFor(shadows));
       this.effects.setQuality(shadows);
@@ -298,6 +303,7 @@ export class TableEngine {
       persona: next.opponent, language: next.language, venue: this.venueFor(next), voice: next.soundEnabled ? next.voice : 'off',
     });
     this.sounds.configure({ on: next.soundEnabled, venue: this.venueFor(next), cloth: this.clothFor(next) });
+    this.music.configure({ on: next.soundEnabled && next.music, persona: next.opponent, venue: this.venueFor(next) });
     const calm = next.calm ?? false;
     this.director.calm = calm;
     this.stage.calm = calm;
@@ -392,9 +398,11 @@ export class TableEngine {
     if (live && this.snapshot) this.show(this.snapshot);
   }
 
-  /** The cards are heard while there is a picture of them. In the dark, and without a view, the game makes its own sounds. */
+  /** Cards and music are heard while there is a picture of the table. In the dark, and without a view, the game makes its own sounds. */
   private listen(): void {
-    this.sounds.show(!this.container || !this.live ? 'away' : document.hidden ? 'hidden' : 'seen');
+    const presence = !this.container || !this.live ? 'away' : document.hidden ? 'hidden' : 'seen';
+    this.sounds.show(presence);
+    this.music.show(presence);
   }
 
   private async build(): Promise<void> {
@@ -759,6 +767,7 @@ export class TableEngine {
     this.speaker.dispose();
     this.player.dispose();
     this.sounds.dispose();
+    this.music.dispose();
     this.removeCharacter();
     this.removeVenue();
     this.cards?.dispose();

@@ -12,11 +12,12 @@ import type { EngineOptions } from '../TableEngine';
 export function useEngineOptions(opponent: PersonaId, settings: GameSettings): EngineOptions {
   const { language } = useLanguage();
   const calm = useReducedMotion() ?? false;
-  const { deck, tableCloth, animationSpeed, view3dQuality, soundEnabled, opponentVoice } = settings;
+  const { deck, tableCloth, animationSpeed, view3dQuality, soundEnabled, opponentVoice, tableMusic } = settings;
   return useMemo(
     () => ({
-      opponent, deck, tableCloth, speed: animationSpeed, quality: view3dQuality, soundEnabled, voice: opponentVoice, language, calm,
+      opponent, deck, tableCloth, speed: animationSpeed, quality: view3dQuality, soundEnabled, voice: opponentVoice, music: tableMusic,
+      language, calm,
     }),
-    [opponent, deck, tableCloth, animationSpeed, view3dQuality, soundEnabled, opponentVoice, language, calm],
+    [opponent, deck, tableCloth, animationSpeed, view3dQuality, soundEnabled, opponentVoice, tableMusic, language, calm],
   );
 }

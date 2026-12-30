@@ -6,7 +6,7 @@ const APP = ['BriscolaApp-CxyA12.js', 'framer-motion-Bq.js', 'index-B1.css', 'in
 describe('precachedAssets', () => {
   it('leaves the 3D table to those who sit down at it', () => {
     const table = [
-      'TableView-Ab.css', 'cards-CfX_4WAM.pack', 'furbo.it-Zz.voice', 'gpt.en-Dv.voice', 'table3d-TableView-Qq.js', 'table3d-sculpt.worker-CQ.js', 'table3d-three-Rr.js',
+      'TableView-Ab.css', 'cards-CfX_4WAM.pack', 'furbo-Dq1.music', 'furbo.it-Zz.voice', 'gpt.en-Dv.voice', 'table3d-TableView-Qq.js', 'table3d-sculpt.worker-CQ.js', 'table3d-three-Rr.js',
     ];
     expect(precachedAssets([...APP, ...table].sort())).toEqual(APP);
   });

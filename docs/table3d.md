@@ -9,8 +9,8 @@ their own time.
 Status: online only as a test version, playscopa.net/3d
 ([deployment.md](deployment.md#the-3d-test-version-at-3d)). Nothing keeps it out
 of the other builds. One for the iOS app contains the 3D table and its switch
-too, with the voices of all opponents (about 9 MB) and the sounds of the cards
-(0.2 MB), and it has not been tried in the app's web view.
+too, with the voices of all opponents (about 9 MB), their music (about 1 MB) and
+the sounds of the cards (0.2 MB), and it has not been tried in the app's web view.
 
 ## How it fits together
 
@@ -27,6 +27,7 @@ ScopaApp / BriscolaApp                  state machine, timers, handlers (shared 
                   ├─ effects/           broom, coins, confetti
                   ├─ speech/            the opponent's voice: recordings, lips, the echo of the place
                   ├─ sound/             what is heard of cards, coins and the broom
+                  ├─ music/             who plays in the background: pages, instruments, when
                   └─ director/          snapshot diff → events → reactions, looks, camera, remarks
 ```
 
@@ -318,6 +319,9 @@ hear: the phone on silent, no loudspeaker, hard of hearing. Settings offer it on
 with `speech` and the sound on, for in all other cases the bubbles are there
 anyway. See [How they speak](#how-they-speak).
 
+**The music** is the setting `tableMusic`, on by default; `soundEnabled` off silences
+it too. A change applies at once. See [Music](#music).
+
 ### What the levels are
 
 `QUALITY` in `stage/quality.ts` says it in one place. `high` is the picture as it was
@@ -403,14 +407,15 @@ three.js, the view, every opponent and every place are lazy chunks of their
 own (`table3d-*.js`, and `TableView-*.css`; named in `vite.config.ts`). The
 view is loaded when 3D is chosen or first shown, opponent and place when they
 are needed; if 3D is the chosen view, all of it already on the start screen
-(below). The service worker does not precache them, nor the voices and the
-sounds of the cards; it keeps what has been loaded until the next release.
+(below). The service worker does not precache them, nor the voices, the music and
+the sounds of the cards; it keeps what has been loaded until the next release.
 `scripts/build/precache.ts` says what everybody gets, and stops the build at a
 kind of file it does not know.
 
 The opponent's voice is fetched meanwhile. A finished scene waits two seconds
 for it at most (`VOICE_MS` in `TableEngine.ts`); until it is there, the opponent
-murmurs. The 3D table never fails for want of a voice.
+murmurs. The 3D table never fails for want of a voice. The music is fetched only
+when the table is up and the voice has come or failed: nobody waits for it.
 
 The opponent is sculpted in web workers and the place photographed in the
 browser, which takes a few seconds. `ui/LoadingTable.tsx` covers that, and
@@ -934,6 +939,7 @@ Players only load the recordings.
   (`laugh` in `noises.ts`) shakes the whole body in time with the recording
   (`Talk.shake`), instead of the act's own laughing, and brings its smile along.
 - **The place** is heard as well: `speech/room.ts` has a quiet echo for each.
+- **The music** gets softer as long as something of all this is heard (`onVoice`).
 - **Silence** is there within 0.2 s, the echo included, when the player goes back
   to 2D or to the start screen, changes the setting, turns the sound off or
   leaves the page in the background.
@@ -1185,6 +1191,48 @@ The pack is `sound/cards.pack` (format: `sound/kit.ts`), less than 300 kB, made 
 is played, put a function into `__cardSounds`: it is told the name, time, loudness,
 side, pitch and length of every sound.
 
+### Music
+
+Somebody plays in the corner while two play cards, for each opponent something
+else: music of our own, computed from scores. Furbo has a guitar and a mandolin that let
+each other finish, Scimmietta a street organ across the square, Esperto a vibraphone over
+a soft piano. The language models sit at a felt or an electric piano or with a guitar, each
+with tunes of its own. The masked guest, a person online, has a guitar that rocks like a boat.
+It is meant to sound like somebody who plays with ease: a quiet accompaniment that runs on
+by itself, and above it one tune in real phrases.
+
+- **Pages.** A pack (`music/packs/<persona>.music`, format: `music/pack.ts`) holds
+  the tones of two to four instruments and 14 to 19 pages of finished notes, 21 to 41
+  seconds each, together 7.6 to 9.1 minutes; 92 to 176 kB, all nine 1.27 MB. A page can
+  follow any other, so it never simply goes round: `Programme.ts` chooses the one that has
+  not been heard for longest, more or less. Two others come before a name returns, and
+  then in another form; the same page returns only when two thirds of the book have been
+  played since, after 9 to 11 minutes as a rule and never before 5. Between two pages
+  there is a rest of 3 to 8 seconds.
+- **`Band.ts`** makes a note sound: a tone that goes round and dies away, a low-pass, a
+  side, the echo of the place (`speech/room.ts`). At most twelve at once. Notes are
+  handed over 1.5 s ahead, from a timer; the frame loop knows nothing of it.
+- **When** (`Music.ts`). It comes up softly about 6 seconds after the table, but not into a
+  word: if the opponent speaks before its first note is heard, it begins 1.5 seconds after
+  the last word. It goes on through the results of a round. It fades within
+  a second when the player goes to 2D or to the start screen or somebody else sits
+  down, and within 0.25 s when it is turned off or the tab is hidden. Whoever comes back
+  hears a new page after two seconds, never the middle of one. While the browser holds
+  the sound up nothing is kept for later.
+- **How loud.** Every pack is at -23 LUFS and `LEVEL` takes 9 dB from it: 14 dB below the
+  voices (-18 LUFS). While the opponent is heard, speaking or murmuring, it is 5 dB
+  softer: down with a time constant of 0.12 s, and up again with 0.9 s, 0.35 s after the
+  last word. `Speaker.onVoice` says when that is, so it follows what is really heard and
+  not what was to be said.
+- **When it fails** there is a line in the console and no music; the next change of an
+  option, or the next view of the table, asks for the pack again.
+
+**To change a tune**, change its score and run one command:
+[scripts/music/README.md](../scripts/music/README.md). `lab3d.html?lab=music&who=furbo`
+plays every page through the player of the game, also with the opponent talking into it.
+To see what is played, put a function into `__tableMusic`: it is told every page and
+when it begins.
+
 ### Making another opponent
 
 1. `contract.ts`: its name in `PersonaId` and `PERSONA_IDS`, its place in
@@ -1200,6 +1248,8 @@ side, pitch and length of every sound.
 6. Its voice: a description in `scripts/voices/cast.py`, then record and pack it
    in both languages (`scripts/voices/README.md`). Until the packs are there it
    murmurs, and `speech/packs.test.ts` fails.
+   Its music: a score in `scripts/music/scores/`, then
+   `npx tsx scripts/music/build.ts <id>`. `music/packs.test.ts` asks for it.
 7. How far it opens its mouth: the kit's figures do that by themselves
    (`talkOver` in `rig/Humanoid.ts`). One with a rig of its own, like Esperto,
    calls `Talk.update` and `Talk.lead` in its `update`.
