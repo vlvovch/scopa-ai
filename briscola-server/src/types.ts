@@ -279,6 +279,9 @@ export type ServerMessage =
         pileViewEnabled: boolean;
         pileStatsEnabled: boolean;
         state: PlayerVisibleGameState | null;
+        /** Who waits for an answer to a restart, and for the next round. Older servers leave both out. */
+        restartRequestedBy?: MultiplayerPlayerId | null;
+        nextRoundRequestedBy?: MultiplayerPlayerId[];
       };
     }
   | {

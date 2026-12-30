@@ -1210,6 +1210,10 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
 
   useEffect(() => {
     if (!pendingInvite) return;
+    if (pendingInvite === multiplayer.roomCode) {
+      onInviteHandled?.(); // Already in this room, which leaving would close
+      return;
+    }
     const soloInProgress =
       state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
     const multiplayerInProgress = inMultiplayer && !!multiplayer.roomCode;
@@ -1873,7 +1877,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     const bridged = mpToBriscolaAppState(mp, myId);
     const patchedGame: GameState = {
       ...bridged.game,
-      roundHistory: multiplayerRoundHistory,
+      // After a reload only the later rounds are known: no summary rather than a wrong one
+      roundHistory: multiplayerRoundHistory.length === mp.roundNumber ? multiplayerRoundHistory : [],
     };
     let bridgedState: Exclude<AppState, { status: 'idle' }>;
     if (bridged.status === 'roundEnd') {

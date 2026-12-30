@@ -112,14 +112,6 @@ const MP_SESSION_KEY = 'scopa-mp-session';
 // site, "/scopa" when Scopa is the switched-to game on the Briscola site.
 const HOME_PATH = gameHomePath('scopa');
 
-function hasStoredMpSession(): boolean {
-  try {
-    return storage.get(MP_SESSION_KEY) !== null;
-  } catch {
-    return false;
-  }
-}
-
 // Check for join code from URL on initial load
 // Only clear session if joining a DIFFERENT room than the stored session
 // Note: URL cleanup is done via useEffect to avoid side effects in useState initializer
@@ -267,9 +259,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   // Multiplayer state
   const multiplayer = useMultiplayer();
-  // From a stored session after a reload: the hook reconnects by itself, and
-  // without this a room still waiting for its second player would be gone from the screen
-  const [isMultiplayerMode, setIsMultiplayerMode] = useState(hasStoredMpSession);
+  const [isMultiplayerMode, setIsMultiplayerMode] = useState(false);
   const [initialJoinCode, setInitialJoinCode] = useState(getInitialJoinCode);
   const [multiplayerRoundHistory, setMultiplayerRoundHistory] = useState<RoundHistoryEntry[]>([]);
 
@@ -414,12 +404,19 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     matchIsOn,
     useCallback((view) => updateSetting('tableView', view), [updateSetting]),
   );
+  /**
+   * Choosing or playing an online game. After a reload the hook returns to its
+   * room by itself; a stored session alone does not count, because without a
+   * network, or once the room is gone, the start screen is the place to be.
+   */
+  const inMultiplayerFlow = isMultiplayerMode || initialJoinCode !== undefined
+    || multiplayer.isReconnecting || multiplayer.roomCode !== null;
   /** For the analytics events: a ref, so that switching tables sends nothing. */
   const viewShown = useLatest<TableView>(table3d.active ? '3d' : '2d');
   // Until then the 3D table is made for whoever would sit there
   const [startMode, setStartMode] = useState<StartMode>('play');
   const nextOpponent = (): ExtendedAIType => {
-    if (isMultiplayerMode || initialJoinCode !== undefined || startMode === 'multiplayer') return 'multiplayer';
+    if (inMultiplayerFlow || startMode === 'multiplayer') return 'multiplayer';
     return startMode === 'watch' ? spectatorAIs.player2 : settings.cpuAI;
   };
   usePreparedTable(matchIsOn ? null : nextOpponent(), settings);
@@ -867,10 +864,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     return () => window.removeEventListener('sw-updated', onSwUpdated);
   }, []);
   useEffect(() => {
-    if (swUpdatePending && activeState.status === 'idle' && !isMultiplayerMode) {
+    if (swUpdatePending && activeState.status === 'idle' && !inMultiplayerFlow) {
       window.location.reload();
     }
-  }, [swUpdatePending, activeState.status, isMultiplayerMode]);
+  }, [swUpdatePending, activeState.status, inMultiplayerFlow]);
 
 
   // Track deck count to detect deals (more reliable than hand count)
@@ -2632,7 +2629,6 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // is abandoned only after the existing confirmation, and cancelling the
   // dialog leaves the current game untouched. App.tsx swaps the mounted
   // game once this component has cleaned up after itself.
-  const inMultiplayerFlow = isMultiplayerMode || initialJoinCode !== undefined;
 
   const performSwitchGame = useCallback((target: GameId) => {
     setConfirmSwitchGame(null);
@@ -2734,6 +2730,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   useEffect(() => {
     if (!pendingInvite) return;
+    if (pendingInvite === multiplayer.roomCode) {
+      onInviteHandled?.(); // Already in this room, which leaving would close
+      return;
+    }
     const soloInProgress =
       activeState.status === 'playing' || activeState.status === 'roundEnd' || workerIsRunning;
     const multiplayerInProgress = inMultiplayerFlow && !!multiplayer.roomCode;
@@ -3605,7 +3605,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // If game hasn't started, show start screen or multiplayer UI
   if (activeState.status === 'idle') {
     // Multiplayer mode - show lobby or waiting screen
-    if (isMultiplayerMode || initialJoinCode) {
+    if (inMultiplayerFlow) {
       // Reconnecting after a refresh / transient drop. Gate on the hook's
       // isReconnecting (true from RECONNECT sent until success/terminal
       // failure) — connectionStatus flips to 'connected' the instant the

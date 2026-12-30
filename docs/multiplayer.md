@@ -121,7 +121,7 @@ Game logic (mirrors client-side):
 | `GAME_END` | Game complete, includes winner |
 | `OPPONENT_DISCONNECTED` | Opponent lost connection |
 | `OPPONENT_RECONNECTED` | Opponent reconnected |
-| `RECONNECT_SUCCESS` | Session restored successfully |
+| `RECONNECT_SUCCESS` | Session restored successfully; also says who waits for an answer to a restart and for the next round (older servers leave that out) |
 | `TIMER_UPDATE` | Turn timer countdown |
 | `TIMER_EXPIRED` | Turn timer ran out |
 | `NEW_GAME_REQUESTED` | Opponent wants rematch |

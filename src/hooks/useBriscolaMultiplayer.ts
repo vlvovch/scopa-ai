@@ -290,6 +290,7 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
           roundScores: message.payload.roundScores,
           capturedCards: message.payload.capturedCards,
         });
+        setRestartRequestedBy(null); // From here on it is a rematch
         noteEndSeen(true);
         break;
 
@@ -312,9 +313,14 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
         setTurnTimerEnabled(message.payload.turnTimerEnabled);
         setPileViewEnabled(message.payload.pileViewEnabled);
         setPileStatsEnabled(message.payload.pileStatsEnabled);
-        // An answer to a restart request may have been missed. The server says
-        // next if one is still waiting (Cancel would make a new one of an old one)
-        setRestartRequestedBy(null);
+        // An answer to a restart request may have been missed, and Cancel would
+        // make a new one of the old one. (An older server does not say)
+        if (message.payload.restartRequestedBy !== undefined) {
+          setRestartRequestedBy(message.payload.restartRequestedBy);
+        }
+        // One's own "Next round" may have been lost with the connection: the
+        // button would wait for ever. Asking once more does no harm
+        setNextRoundRequests(new Set(message.payload.nextRoundRequestedBy));
         // (While the room still waits for the other player there is no table yet)
         if (message.payload.state && message.payload.state.status !== 'waiting') {
           const { state } = message.payload;
@@ -327,7 +333,6 @@ export function useBriscolaMultiplayer(): UseBriscolaMultiplayerReturn {
             setRoundEndData(null);
             setGameEndData(null);
             setNewGameRequestedBy(null);
-            setNextRoundRequests(new Set());
           } else {
             if (!known) setRoundEndData(roundEnd);
             if (!known || !gameEndData) {

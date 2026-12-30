@@ -251,6 +251,7 @@ export function startGame(room: RoomState): void {
 
   room.lastActivity = Date.now();
   room.newGameRequests.clear();
+  room.restartRequests.clear();
 
   // Start turn timer if enabled
   if (room.turnTimerEnabled) {
@@ -331,6 +332,7 @@ export function endRound(room: RoomState): {
       winner = 'tie';
     }
     state.status = 'gameEnd';
+    room.restartRequests.clear(); // From here on it is a rematch
     state.winner = winner;
   }
 
