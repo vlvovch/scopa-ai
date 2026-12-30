@@ -60,8 +60,8 @@ describe('decideAnalytics in the native app', () => {
   });
   it('refuses the Simulator whatever the configuration', () => {
     expect(decideAnalytics(app({ nativeBuild: { configuration: 'Release', debug: false, simulator: true } })))
-      .toEqual({ enabled: false, reason: 'iOS Simulator' });
-    expect(decideAnalytics(app({ nativeBuild: { configuration: 'Debug', debug: true, simulator: true } })).reason).toBe('iOS Simulator');
+      .toEqual({ enabled: false, reason: 'simulator or emulator' });
+    expect(decideAnalytics(app({ nativeBuild: { configuration: 'Debug', debug: true, simulator: true } })).reason).toBe('simulator or emulator');
   });
   it('refuses Debug builds on a device', () => {
     expect(decideAnalytics(app({ nativeBuild: { configuration: 'Debug', debug: true, simulator: false } })))

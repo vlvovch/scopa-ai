@@ -9,7 +9,7 @@ export default tseslint.config(
   // (they'd be double-linted against the main checkout).
   // Build outputs and the native projects (the iOS app embeds a copy of the
   // built bundle under ios/App/App/public) are never linted.
-  { ignores: ['dist', 'dist-*', 'ios', 'scopa-server', 'briscola-server', '.claude'] },
+  { ignores: ['dist', 'dist-*', 'ios', 'android', 'android-twa', 'scopa-server', 'briscola-server', '.claude'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],

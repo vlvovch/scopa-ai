@@ -4,6 +4,7 @@
 
 import { useState, useEffect } from 'react';
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './MultiplayerLobby.module.css';
 import { storage } from '../../platform/storage';
 
@@ -151,6 +152,8 @@ export function MultiplayerLobby({
     // Limit to prefix plus 4 character code
     setJoinCode(codePrefix + suffix.slice(0, 4));
   };
+
+  useBackButton(true, () => (mode === 'select' ? onBack() : setMode('select')));
 
   // Selection screen
   if (mode === 'select') {

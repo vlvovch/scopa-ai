@@ -8,6 +8,7 @@ import { CardImage } from '../Card/CardImage';
 import { assetUrl } from '../../assetUrl';
 import { useDeck } from '../../contexts/DeckContext';
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './CapturedCardsModal.module.css';
 
 interface CapturedCardsModalProps {
@@ -31,6 +32,7 @@ function DenariIcon({ size = 16 }: { size?: number }) {
 
 export function CapturedCardsModal({ isOpen, onClose, cards, playerName }: CapturedCardsModalProps) {
   const t = useT();
+  useBackButton(isOpen, onClose);
   // Calculate stats
   const stats = useMemo(() => {
     const denariCount = cards.filter(c => c.suit === 'coins').length;

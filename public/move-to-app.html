@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<!--
+  One use only: the Android app that carries everything inside it (android/, docs/android.md)
+  opens this page once, in the browser that ran the app before it (a Trusted Web Activity, so
+  its data is this site's localStorage), and the page hands that data over.
+
+  - The app puts a random key into the fragment (#k=…), which no server ever sees. The data is
+    encrypted with it and leaves through an Android intent addressed to the app's package, on
+    this phone. The page sends nothing: the policy below allows it no request at all.
+  - The other half is android/app/src/main/java/net/vovchenko/scopaai/PreviousAppPlugin.java
+    (decrypts) and src/platform/movedData.ts (puts it in place). KEYS and SEAL must be the same
+    there; scripts/build/moveToApp.test.ts checks both, and runs this script.
+  - Apps out there keep opening this address: do not rename it, and keep reading version 1.
+  - Self-contained like the rules pages: the service worker never refreshes other files.
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="google" content="notranslate">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1B5E20">
+<title>Scopa AI</title>
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa-192.png">
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.25rem; background: #1b5e20; color: #fff; font: 1.0625rem/1.5 system-ui, Roboto, "Helvetica Neue", Arial, sans-serif; }
+main { width: 100%; max-width: 27rem; padding: 1.5rem 1.25rem; border: 2px solid #d4af37; border-radius: 12px; background: linear-gradient(180deg, #1e3a2f 0%, #0d1f17 100%); box-shadow: 0 8px 32px rgba(0, 0, 0, .5); text-align: center; }
+img { width: 72px; height: 72px; border-radius: 16px; }
+h1 { margin: .6rem 0 .5rem; font-size: 1.45rem; line-height: 1.25; color: #d4af37; }
+p { margin: 0 0 1rem; color: rgba(255, 255, 255, .85); }
+ul { margin: 0 0 1.2rem; padding: .7rem 1rem; list-style: none; border-radius: 8px; background: rgba(0, 0, 0, .28); }
+li { margin: .2rem 0; }
+.go { display: block; margin: 0 0 1.1rem; padding: .95em 1.2em; border-radius: 8px; background: #d4af37; color: #1c1a0c; font-weight: 700; text-decoration: none; }
+.go:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.note { margin: 0; font-size: .875rem; color: rgba(255, 255, 255, .7); }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/pwa-192.png" alt="" width="72" height="72">
+  <h1 id="title">Scopa AI</h1>
+  <p id="text"></p>
+  <ul id="found" hidden></ul>
+  <a id="go" class="go" hidden></a>
+  <p id="note" class="note"></p>
+</main>
+<script>
+// The keys of src/platform/movedData.ts (MOVED_KEYS). Nothing else in this storage is touched.
+const KEYS = ['scopa-settings', 'scopa-game-stats', 'briscola-game-stats', 'scopa-game-state', 'scopa-language', 'selected-game', 'mp-nickname', 'scopa-spectator-ais', 'scopa-spectator-models', 'ai-data-consent', 'other-game-announced'];
+const API_KEYS = ['geminiApiKey', 'openaiApiKey', 'claudeApiKey', 'openrouterApiKey'];
+const SEAL = 'scopa-move-1';
+const APP = 'net.vovchenko.scopaai';
+// Android carries about half a megabyte at once, and before version 11 every letter counts twice
+const MAX_LENGTH = 150000;
+
+const TEXTS = {
+  en: {
+    title: 'Bring your games to the new app',
+    text: 'This is what the previous version kept in this browser:',
+    scopa: (n) => n === 1 ? '1 game of Scopa' : n + ' games of Scopa',
+    briscola: (n) => n === 1 ? '1 match of Briscola' : n + ' matches of Briscola',
+    settings: 'Your settings',
+    apiKeys: (n) => n === 1 ? '1 API key' : n + ' API keys',
+    match: 'The saved match',
+    go: 'Move to the app',
+    note: 'It goes straight to the app on this phone, encrypted, and not over the internet. Nothing is deleted here.',
+    emptyTitle: 'Nothing to bring over',
+    emptyText: 'The previous version left no games or settings in this browser.',
+    back: 'Back to the app',
+    aloneTitle: 'This page belongs to the app',
+    aloneText: 'The Scopa AI app for Android opens it to bring over your statistics and settings. There is nothing to do here without it.',
+    play: 'Play Scopa',
+    failedTitle: 'That did not work',
+    failedText: 'This browser could not prepare your data. Nothing was changed. Please update the browser and try again from the app.',
+  },
+  it: {
+    title: 'Porta le tue partite nella nuova app',
+    text: 'Ecco che cosa la versione precedente ha salvato in questo browser:',
+    scopa: (n) => n === 1 ? '1 partita a Scopa' : n + ' partite a Scopa',
+    briscola: (n) => n === 1 ? '1 partita a Briscola' : n + ' partite a Briscola',
+    settings: 'Le tue impostazioni',
+    apiKeys: (n) => n === 1 ? '1 chiave API' : n + ' chiavi API',
+    match: 'La partita in corso',
+    go: 'Trasferisci nell’app',
+    note: 'I dati passano direttamente all’app su questo telefono, cifrati e senza passare da internet. Qui non viene cancellato nulla.',
+    emptyTitle: 'Niente da trasferire',
+    emptyText: 'La versione precedente non ha lasciato partite o impostazioni in questo browser.',
+    back: 'Torna all’app',
+    aloneTitle: 'Questa pagina appartiene all’app',
+    aloneText: 'La apre l’app Scopa AI per Android per trasferire statistiche e impostazioni. Senza l’app qui non c’è nulla da fare.',
+    play: 'Gioca a Scopa',
+    failedTitle: 'Non ha funzionato',
+    failedText: 'Il browser non è riuscito a preparare i dati. Non è cambiato nulla. Aggiorna il browser e riprova dall’app.',
+  },
+};
+
+function parse(json) {
+  try { return JSON.parse(json); } catch { return null; }
+}
+
+function read() {
+  const data = {};
+  for (const key of KEYS) {
+    const value = localStorage.getItem(key);
+    if (value !== null) data[key] = value;
+  }
+  return data;
+}
+
+const list = (data, key, field) => { const kept = parse(data[key]); return kept && Array.isArray(kept[field]) ? kept[field] : []; };
+
+function summary(data) {
+  const settings = parse(data['scopa-settings']) || {};
+  const match = parse(data['scopa-game-state']);
+  return {
+    scopa: list(data, 'scopa-game-stats', 'games').length,
+    briscola: list(data, 'briscola-game-stats', 'matches').length,
+    settings: 'scopa-settings' in data,
+    apiKeys: API_KEYS.filter((field) => settings[field]).length,
+    match: !!match && match.status !== 'idle' && match.status !== 'gameEnd',
+  };
+}
+
+function base64url(bytes) {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/** gzip, then AES-GCM with the app's key: nonce (12 bytes), ciphertext, tag. */
+async function seal(content, key) {
+  const packed = await new Response(new Blob([JSON.stringify(content)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const secret = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(SEAL) }, secret, packed));
+  const all = new Uint8Array(iv.length + sealed.length);
+  all.set(iv);
+  all.set(sealed, iv.length);
+  return base64url(all);
+}
+
+/** The data without its oldest games: `share` of them stay. */
+function newest(data, share) {
+  const kept = { ...data };
+  let left = 0;
+  for (const [key, field] of [['scopa-game-stats', 'games'], ['briscola-game-stats', 'matches']]) {
+    const games = list(data, key, field);
+    const n = Math.ceil(games.length * share);
+    left += games.length - n;
+    if (games.length) kept[key] = JSON.stringify({ ...parse(data[key]), [field]: n ? games.slice(-n) : [] });
+  }
+  return { data: kept, left };
+}
+
+/** All of it, or as many of the newest games as one hand-over carries (some five thousand). */
+async function pack(data, key, limit = MAX_LENGTH) {
+  let sealed = await seal({ v: 1, data, left: 0 }, key);
+  for (let share = 0.85; sealed.length > limit && share > 0.01; share *= 0.85) sealed = await seal({ v: 1, ...newest(data, share) }, key);
+  if (sealed.length > limit) throw new Error('too much data');
+  return sealed;
+}
+
+async function show() {
+  const asked = new URLSearchParams(location.hash.slice(1));
+  const key = asked.get('k') || '';
+  const lang = (asked.get('l') || navigator.language || 'en').startsWith('it') ? 'it' : 'en';
+  const t = TEXTS[lang];
+  const el = (id) => document.getElementById(id);
+  const say = (title, text, note = '') => { el('title').textContent = title; el('text').textContent = text; el('note').textContent = note; };
+  const offer = (label, href) => { el('go').textContent = label; el('go').href = href; el('go').hidden = false; };
+  document.documentElement.lang = lang;
+
+  if (!/^[\w-]{43}$/.test(key)) {
+    say(t.aloneTitle, t.aloneText);
+    offer(t.play, '/scopa');
+    return;
+  }
+  try {
+    const data = read();
+    const found = summary(data);
+    const link = `intent://import/${await pack(data, key)}#Intent;scheme=playscopa;package=${APP};end`;
+    const lines = [
+      found.scopa && t.scopa(found.scopa),
+      found.briscola && t.briscola(found.briscola),
+      found.settings && t.settings,
+      found.apiKeys && t.apiKeys(found.apiKeys),
+      found.match && t.match,
+    ].filter(Boolean);
+    if (!lines.length) {
+      say(t.emptyTitle, t.emptyText);
+      offer(t.back, link);
+      return;
+    }
+    say(t.title, t.text, t.note);
+    for (const line of lines) el('found').appendChild(document.createElement('li')).textContent = line;
+    el('found').hidden = false;
+    offer(t.go, link);
+  } catch {
+    say(t.failedTitle, t.failedText);
+  }
+}
+
+show();
+</script>
+</body>
+</html>

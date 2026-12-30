@@ -7,7 +7,7 @@ only analytics provider; the older Umami and Plausible tags are gone.
 
 ## Configuration
 
-| Setting | Website | Native app (`.env.ios`) |
+| Setting | Website | Native app (`.env.ios`, `.env.android`) |
 |---|---|---|
 | `VITE_SWETRIX_SCRIPT_URL` | `.env.local` / `.env.production` on the build machine (not committed) | `https://swetrix.org/swetrix.js` |
 | `VITE_SWETRIX_API_URL` | same | the website's API URL: `https://swetrix-api.vvlabs.net/log` since 2026-09-19 (was `swetrix-api.vovchenko.net`; the dashboard is `swetrix.vvlabs.net`, which is not the API) |
@@ -39,7 +39,7 @@ Several independent signals must agree, and a missing signal counts as
 | Production build not served over http(s) (`file:`) | off |
 | Production build on a public host over http(s) | **on** |
 | Native app: the shell reported no build information | off: native build information unavailable |
-| Native app: running in the iOS Simulator | off: iOS Simulator |
+| Native app: running in the iOS Simulator or an Android emulator | off: simulator or emulator |
 | Native app: compiled with `DEBUG` (the Debug configuration) | off: native Debug build |
 | Native app: any configuration other than `Release` | off |
 | Native app: `Release`, no `DEBUG`, real device | **on** |
@@ -75,8 +75,8 @@ a rejected call or a missing plugin all become "unavailable"), and
 
 ## What is sent, and the privacy declarations
 
-Every gameplay event carries `platform` (`ios` for the Capacitor app,
-`android` for the Trusted Web Activity or the site installed on Android,
+Every gameplay event carries `platform` (`ios` for the iPhone and iPad app,
+`android` for the Android app, old or new, or the site installed on Android,
 `web` otherwise; `src/analytics/platform.ts`) next to the game, mode and
 opponent kind. `GAME_STARTED` and `GAME_COMPLETED` also carry `view`, `2d` or `3d`: the
 table that is on screen at that moment. Fewer games completed in 3D than started

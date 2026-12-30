@@ -10,6 +10,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { keepOnMainThread } from './mainThreadMotion';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './RulesModal.module.css';
 
 interface RulesModalProps {
@@ -19,6 +20,7 @@ interface RulesModalProps {
 }
 
 export function RulesModal({ isOpen, onClose, game = 'scopa' }: RulesModalProps) {
+  useBackButton(isOpen, onClose);
   const { language, t } = useLanguage();
   const italian = language === 'it';
   return (

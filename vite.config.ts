@@ -13,6 +13,7 @@ import { withPortraitsAhead } from './scripts/build/portraitsAhead'
 import { ITALIAN_HOME, withGameHead, withLanguageAlternates, withoutLanguageAlternates } from './scripts/build/gamePageHead'
 import { precachedAssets } from './scripts/build/precache'
 import { isKeptByWorker } from './scripts/build/staticCache'
+import { voicesToOpus } from './scripts/build/nativeVoices'
 
 /**
  * Vite plugin: after the build is written to disk, copy every file in
@@ -65,10 +66,11 @@ function nativeSounds(native: boolean, format: string | undefined) {
       outDir = config.build.outDir
     },
     closeBundle() {
-      if (!native) return
+      // Android's web view decodes the MP3s as they are
+      if (!native || format === 'mp3') return
       const ext = (format ?? 'wav') as keyof typeof NATIVE_SOUND_FORMATS
       const spec = NATIVE_SOUND_FORMATS[ext]
-      if (!spec) throw new Error(`native sounds: VITE_NATIVE_SOUND_FORMAT must be m4a or wav, got "${format}"`)
+      if (!spec) throw new Error(`native sounds: VITE_NATIVE_SOUND_FORMAT must be m4a, wav or mp3, got "${format}"`)
       const srcDir = path.resolve('public/sounds')
       const dstDir = path.join(outDir, 'sounds')
       mkdirSync(dstDir, { recursive: true })
@@ -84,6 +86,28 @@ function nativeSounds(native: boolean, format: string | undefined) {
         if (existsSync(shippedMp3)) unlinkSync(shippedMp3)
       }
       console.log(`native sounds: ${mp3s.length} effects converted to ${spec.label}`)
+    },
+  }
+}
+
+/**
+ * Vite plugin (native builds with the 3D table only): the opponents' voices in
+ * Opus where VITE_NATIVE_VOICE_FORMAT says so (scripts/build/nativeVoices.ts).
+ * The app carries all of them; a visitor of the website loads one, as MP3.
+ */
+function nativeVoices(native: boolean, format: string | undefined) {
+  let outDir = 'dist'
+  return {
+    name: 'briscola-scopa:native-voices',
+    configResolved(config: { build: { outDir: string } }) {
+      outDir = config.build.outDir
+    },
+    async closeBundle() {
+      if (!native || !format || format === 'mp3') return
+      if (format !== 'opus') throw new Error(`native voices: VITE_NATIVE_VOICE_FORMAT must be opus or mp3, got "${format}"`)
+      const { packs, before, after } = await voicesToOpus(path.join(outDir, 'assets'))
+      if (!packs) throw new Error('native voices: no voice packs in this build with the 3D table')
+      console.log(`native voices: ${packs} packs in Opus, ${(before / 1e6).toFixed(1)} MB became ${(after / 1e6).toFixed(1)} MB`)
     },
   }
 }
@@ -396,7 +420,7 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true' || !!folder), testVersion(folder)],
+  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), nativeVoices(native && env.VITE_TABLE_3D !== 'false', env.VITE_NATIVE_VOICE_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true' || !!folder), testVersion(folder)],
   base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {

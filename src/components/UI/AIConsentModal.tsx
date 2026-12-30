@@ -4,6 +4,7 @@
 // like ConfirmDialog and, like it, above every other overlay.
 
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import type { AIDataDestination } from '../../ai/consent';
 import { MAIN_SITE_URL } from '../../platform/links';
 
@@ -17,6 +18,7 @@ interface AIConsentModalProps {
 
 export function AIConsentModal({ isOpen, destinations, onAllow, onDecline }: AIConsentModalProps) {
   const t = useT();
+  useBackButton(isOpen, onDecline);
   if (!isOpen) return null;
   return (
     <div

@@ -49,11 +49,12 @@ Thumbs.db
 # Local development files (SVG sources, etc)
 local/
 
-# Android build
+# The first Android app (Bubblewrap TWA), its keystore included
 android-twa/
 
 # Native (Capacitor) web bundle
 dist-ios
+dist-android
 
 # Capacitor iOS build products (the ios/ project itself is committed)
 ios/build
@@ -61,6 +62,10 @@ ios/build-release
 ios/App/App/public
 ios/App/App/capacitor.config.json
 ios/DerivedData
+
+# Capacitor Android: build products are in android/.gitignore. Where your
+# upload keystore is (see android/release.sh)
+android/keystore.properties
 
 # Your Apple team id for device builds (see ios/Signing.xcconfig)
 ios/Signing.local.xcconfig

@@ -1,5 +1,6 @@
 // How the native binary was built, from the app's own BuildInfo plugin
-// (ios/App/App/BuildInfoPlugin.swift, registered in MainViewController).
+// (ios/App/App/BuildInfoPlugin.swift, registered in MainViewController, and
+// BuildInfoPlugin.java in MainActivity).
 // Feeds the analytics gate: anything but a Release build on a real device
 // keeps analytics off, and a missing or malformed report counts as
 // "unknown", which also keeps it off.

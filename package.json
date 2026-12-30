@@ -18,6 +18,12 @@
     "ios:run": "npm run ios:sync && cap run ios",
     "ios:build": "xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build build",
     "ios:release": "sh ios/release.sh",
+    "build:android": "tsc -b && vite build --mode android --outDir dist-android",
+    "android:sync": "npm run build:android && cap sync android",
+    "android:open": "cap open android",
+    "android:build": "sh android/gradle.sh assembleDebug",
+    "android:install": "sh android/gradle.sh installDebug",
+    "android:release": "sh android/release.sh",
     "lint": "eslint .",
     "preview": "vite preview",
     "preview:briscola": "vite preview --outDir dist-briscola",
@@ -48,6 +54,7 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^8.5.2",
     "@capacitor/cli": "^8.5.2",
     "@capacitor/ios": "^8.5.2",
     "@eslint/js": "^9.17.0",

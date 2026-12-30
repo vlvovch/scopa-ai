@@ -1,0 +1,65 @@
+import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { startPreviousApp } from './previousAppStart';
+import { previousApp } from './previousApp';
+import type { NativeStorage } from './storage';
+
+function setup(saved: Record<string, string> = {}, degraded: string[] = []) {
+  const map = new Map(Object.entries(saved));
+  const flush = vi.fn(async () => {});
+  const storage = {
+    get: (k: string) => map.get(k) ?? null, set: (k: string, v: string) => void map.set(k, v), remove: (k: string) => void map.delete(k), flush, degraded,
+  } as unknown as NativeStorage;
+  return { map, storage, flush };
+}
+const plugin = (taken: { data?: string; failed?: boolean }, updated = true) => ({
+  take: async () => taken, status: async () => ({ updated }), open: async () => {}, addListener: vi.fn(async () => ({ remove: async () => {} })),
+});
+const DATA = JSON.stringify({ v: 1, left: 0, data: { 'scopa-language': 'it', 'scopa-game-stats': '{"games":[{"id":"a","timestamp":1}]}' } });
+
+describe('startPreviousApp', () => {
+  beforeEach(() => previousApp.set({ available: false, dialog: null, moved: null }));
+
+  it('offers it once after the update, and only with a connection', async () => {
+    await startPreviousApp(setup().storage, plugin({}), true);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: 'offer' });
+    await startPreviousApp(setup().storage, plugin({}), false);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: null });
+    await startPreviousApp(setup({ 'previous-app': 'later' }).storage, plugin({}), true);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: null });
+  });
+
+  it('says nothing in a new installation or once it is done', async () => {
+    await startPreviousApp(setup().storage, plugin({}, false), true);
+    expect(previousApp.get()).toMatchObject({ available: false, dialog: null });
+    await startPreviousApp(setup({ 'previous-app': 'moved' }).storage, plugin({}), true);
+    expect(previousApp.get()).toMatchObject({ available: false, dialog: null });
+  });
+
+  it('puts in place what has arrived, saves it and tells', async () => {
+    const { map, storage, flush } = setup();
+    await startPreviousApp(storage, plugin({ data: DATA }), true);
+    expect(map.get('scopa-language')).toBe('it');
+    expect(map.get('previous-app')).toBe('moved');
+    expect(flush).toHaveBeenCalledOnce();
+    expect(previousApp.get()).toMatchObject({ available: false, dialog: 'moved', moved: { scopa: 1 } });
+  });
+
+  it('keeps the way open when the browser had nothing', async () => {
+    const { map, storage } = setup();
+    await startPreviousApp(storage, plugin({ data: '{"v":1,"left":0,"data":{"scopa-language":"it"}}' }), true);
+    expect(map.get('previous-app')).toBe('later');
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: 'moved' });
+  });
+
+  it.each([
+    ['a link that does not decrypt', setup(), plugin({ failed: true })],
+    ['data of another kind', setup(), plugin({ data: '{"v":9}' })],
+    ['saved data that could not be read', setup({}, ['files:*']), plugin({ data: DATA })],
+  ])('changes nothing after %s, and lets the player try again', async (_, { map, storage }, sent) => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await startPreviousApp(storage, sent, true);
+    expect(map.size).toBe(0);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: 'failed' });
+    quiet.mockRestore();
+  });
+});

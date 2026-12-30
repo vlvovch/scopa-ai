@@ -18,6 +18,7 @@ import { preloadGame } from '../../games/gameLoaders';
 import { CardImage } from '../Card/CardImage';
 import { SIGNATURE_CARD } from './signatureCards';
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './OtherGameAnnouncement.module.css';
 
 interface OtherGameAnnouncementProps {
@@ -30,13 +31,14 @@ interface OtherGameAnnouncementProps {
 export function OtherGameAnnouncement({ game, onSwitchGame }: OtherGameAnnouncementProps) {
   const t = useT();
   const [open, setOpen] = useState(() => game === DEFAULT_GAME && shouldAnnounceOtherGame());
-  if (!open) return null;
-  const target = otherGame(DEFAULT_GAME);
-  const name = GAME_NAMES[target];
   const dismiss = () => {
     markOtherGameAnnounced();
     setOpen(false);
   };
+  useBackButton(open, dismiss);
+  if (!open) return null;
+  const target = otherGame(DEFAULT_GAME);
+  const name = GAME_NAMES[target];
   const tryIt = () => {
     markOtherGameAnnounced();
     setOpen(false);

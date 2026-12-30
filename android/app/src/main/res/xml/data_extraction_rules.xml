@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What moves to a new phone: settings, statistics and the saved game
+     (src/platform/nativeStores.ts). Not the API keys: they are encrypted with
+     a key that never leaves this device (SecureStoragePlugin.java). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="ScopaAI.xml" />
+        <include domain="file" path="scopa-data/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="ScopaAI.xml" />
+        <include domain="file" path="scopa-data/" />
+    </device-transfer>
+</data-extraction-rules>

@@ -136,7 +136,7 @@ const STORAGE_KEY = 'scopa-settings';
  *  1 (implicit) up to 2026-09-19, 2 moves the former default models. */
 const SETTINGS_VERSION = 2;
 
-const DEFAULT_SETTINGS: GameSettings = {
+export const DEFAULT_SETTINGS: GameSettings = {
   defaultTargetScore: 11,
   defaultBestOf: 1,
   animationSpeed: 'normal',

@@ -935,7 +935,8 @@ Players only load the recordings.
   `speech/pack.ts`). `packUrls.ts` finds them. The build puts them under
   `/assets/` with hashed names, so that a voice made again reaches everybody. A
   player loads the pack of the opponent at the table, in the language of the
-  interface. The service worker does not precache them.
+  interface. The service worker does not precache them. The Android app, if built
+  with the 3D table, has them in Opus: made during its build, `docs/android.md`.
 - **`speech/Speaker.ts`** says the lines, one at a time; the next one lets the
   one before it fade out. Without a recording it murmurs (`director/voice.ts`,
   made with Web Audio from the persona's `voice`): a line that is not in the

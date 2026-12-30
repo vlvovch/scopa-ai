@@ -21,6 +21,7 @@ import {
   GameLoadingScreen,
 } from './components/UI/GameLoader';
 import { GameChooser } from './components/UI/GameChooser';
+import { PreviousAppImport } from './components/UI/PreviousAppImport';
 import { trackGameChosen, trackGameSwitched } from './analytics/events';
 import { LanguageProvider } from './i18n/LanguageContext';
 
@@ -153,6 +154,7 @@ function App() {
     return (
       <LanguageProvider>
         <GameChooser defaultGame={DEFAULT_GAME} onChoose={chooseGame} />
+        <PreviousAppImport />
       </LanguageProvider>
     );
   }
@@ -181,6 +183,7 @@ function App() {
           </Suspense>
         </GameLoadBoundary>
       </MotionConfig>
+      <PreviousAppImport />
     </LanguageProvider>
   );
 }

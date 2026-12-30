@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { keepOnMainThread } from './mainThreadMotion';
 import { useLanguage, useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './StatsModal.module.css';
 
 export interface StatsModalSummary {
@@ -157,6 +158,7 @@ export function StatsModal({
     onClose();
   };
   const handleBack = () => setSelectedKey(null);
+  useBackButton(isOpen, () => (selectedKey ? handleBack() : handleClose()));
   const handleClearStats = () => {
     if (confirmClear) {
       onClearStats();

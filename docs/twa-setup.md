@@ -1,5 +1,8 @@
 # Android TWA (Trusted Web Activity) Setup
 
+> This is the app now on Google Play. A Capacitor app that carries everything
+> inside it is ready to replace it: [android.md](android.md).
+
 This guide packages the existing Scopa AI PWA into an Android app using a Trusted Web Activity (TWA). It assumes the web app is already deployed to a stable HTTPS URL.
 
 ## 1) Prerequisites

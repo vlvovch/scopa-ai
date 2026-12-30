@@ -21,7 +21,7 @@ export const PUBLIC_ORIGINS: Record<GameId, string> = {
   briscola: 'https://playbriscola.com',
 };
 
-/** Custom URL scheme registered by the iOS app (Info.plist CFBundleURLSchemes). */
+/** Custom URL scheme registered by the apps (Info.plist CFBundleURLSchemes, AndroidManifest.xml). */
 export const APP_URL_SCHEME = 'playscopa';
 
 /**
@@ -93,22 +93,23 @@ export interface IncomingLink {
   game: GameId | null;
 }
 
+const CUSTOM_SCHEME = new RegExp(`^${APP_URL_SCHEME}:/*(localhost(?=[/?#]|$)/*)?`, 'i');
+
 /** Parse a URL the app was opened with. Never throws. */
 export function parseIncomingLink(url: string | null | undefined): IncomingLink {
   const none: IncomingLink = { joinCode: null, game: null };
   if (!url) return none;
   let parsed: URL;
   try {
-    // Custom-scheme URLs may lack the `//` authority: playscopa:join/X
-    parsed = new URL(url.replace(/^([a-z][a-z0-9+.-]*):(?!\/\/)/i, '$1://'));
+    // playscopa://join/CODE, with any number of slashes or a localhost in
+    // front: read as a path of an ordinary address. What a browser makes of a
+    // scheme it does not know differs (Android web views before Chrome 130
+    // find no host in it), so it is not asked.
+    parsed = new URL(url.replace(CUSTOM_SCHEME, 'https://localhost/'));
   } catch {
     return none;
   }
-  let pathname = parsed.pathname;
-  // playscopa://join/CODE parses "join" as the host: fold it back into the path.
-  if (parsed.protocol === `${APP_URL_SCHEME}:` && parsed.hostname && parsed.hostname !== 'localhost') {
-    pathname = `/${parsed.hostname}${pathname === '/' ? '' : pathname}`;
-  }
+  const pathname = parsed.pathname;
   const joinCode = parseJoinCode(pathname, parsed.search);
   const pathMatch = pathname.match(/^\/(scopa|briscola)\/?$/i);
   const queryGame = parsed.searchParams.get('game')?.toLowerCase();

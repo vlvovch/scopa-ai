@@ -11,7 +11,7 @@
 // load, completeOpenRouterLogin() strips the parameter, exchanges the code
 // plus verifier for the key (POST /api/v1/auth/keys) and hands it over.
 //
-// Website only: the iOS app's web view is not a URL OpenRouter can return
+// Website only: the apps' web view is not a URL OpenRouter can return
 // to (that would need the system browser plus a deep link back), so the
 // button is hidden there and the paste field stays.
 

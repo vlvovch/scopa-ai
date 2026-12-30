@@ -20,6 +20,7 @@ import { OtherGameAnnouncement } from '../../components/UI/OtherGameAnnouncement
 import { AIConsentModal } from '../../components/UI/AIConsentModal';
 import { StoreBadges, StoreCredits } from '../../components/UI/StoreBadges';
 import { RulesPageLink } from '../../components/UI/RulesPageLink';
+import { PreviousAppLink } from '../../components/UI/PreviousAppImport';
 import { OfflineStatus } from '../../components/UI/OfflineStatus';
 import { aiDataDestinations, hasAIDataConsent, grantAIDataConsent, type AIDataDestination } from '../../ai/consent';
 import switcherStyles from '../../components/UI/GameSwitcher.module.css';
@@ -820,7 +821,7 @@ export function StartScreen({
         <StoreBadges />
 
         <footer className={styles.footer}>
-          © 2026 VV Labs | <a href="https://github.com/vlvovch/scopa-ai" target="_blank" rel="noopener noreferrer">GitHub</a><RulesPageLink game="briscola" />. <span title={__APP_BUILD_INFO__} style={{ opacity: 0.55, fontSize: '0.75em', whiteSpace: 'nowrap' }}>· v{__APP_VERSION__}</span><OfflineStatus />
+          © 2026 VV Labs | <a href="https://github.com/vlvovch/scopa-ai" target="_blank" rel="noopener noreferrer">GitHub</a><RulesPageLink game="briscola" /><PreviousAppLink />. <span title={__APP_BUILD_INFO__} style={{ opacity: 0.55, fontSize: '0.75em', whiteSpace: 'nowrap' }}>· v{__APP_VERSION__}</span><OfflineStatus />
           <StoreCredits />
         </footer>
       </div>

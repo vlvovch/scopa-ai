@@ -55,7 +55,7 @@ describe('startAnalytics', () => {
     expect(info.mock.calls.map((c) => c[0])).toEqual([
       '[analytics] off: not a production build',
       '[analytics] off: development host (localhost)',
-      '[analytics] off: iOS Simulator',
+      '[analytics] off: simulator or emulator',
       '[analytics] off: native Debug build',
       '[analytics] off: native build information unavailable',
     ]);

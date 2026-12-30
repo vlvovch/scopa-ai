@@ -4,6 +4,7 @@
 // primary button).
 
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -25,6 +26,7 @@ export function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const t = useT();
+  useBackButton(isOpen, onCancel);
   if (!isOpen) return null;
   const confirmText = confirmLabel ?? t.common.confirm;
   const cancelText = cancelLabel ?? t.common.cancel;

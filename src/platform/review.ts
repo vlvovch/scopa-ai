@@ -1,4 +1,5 @@
-// The App Store rating prompt of the iOS app.
+// The store's rating prompt in the apps. Written for the App Store; on Android
+// the same rules ask Google Play's in-app review (ReviewPlugin.java).
 //
 // Apple allows one way to ask for a rating: the system's own prompt
 // (StoreKit, through ios/App/App/ReviewPlugin.swift). The system decides
@@ -61,7 +62,7 @@ export function recordFinishedGame(won: boolean, now: Date = new Date()): boolea
   return ask;
 }
 
-/** Called when the player's own game ends (not a watched one): the iOS app may ask for a rating. */
+/** Called when the player's own game ends (not a watched one): the apps may ask for a rating. */
 export function noteGameFinished(won: boolean): void {
   if (!IS_NATIVE_BUILD) return;
   if (!recordFinishedGame(won)) return;

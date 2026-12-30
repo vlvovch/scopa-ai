@@ -1,5 +1,5 @@
 // The language the operating system chose for the app, where the shell can
-// say so: the iOS app sets it before the first render
+// say so: the iOS and Android apps set it before the first render
 // (src/platform/bootstrap.ts). iOS picks it from the languages the bundle
 // declares (English, Italian) and looks past device languages the app does
 // not have, while the web view reports only the first device language. A

@@ -35,6 +35,30 @@ export const en = {
     announceLater: 'Not now',
   },
 
+  /** Android app: bringing over what its first version left in the browser (src/platform/previousApp.ts). */
+  previousApp: {
+    offerTitle: 'Bring your games with you',
+    offerBody: 'This version works without a connection. Your statistics, settings, API keys and saved match are still in the browser, where the previous version kept them.',
+    offerHow: 'A page on playscopa.net opens. Tap the button there and you are back here with everything.',
+    bring: 'Bring them over',
+    later: 'Not now',
+    link: 'Bring over earlier games',
+    movedTitle: 'Your games are here',
+    scopa: (n: number) => n === 1 ? '1 game of Scopa' : `${n} games of Scopa`,
+    briscola: (n: number) => n === 1 ? '1 match of Briscola' : `${n} matches of Briscola`,
+    settings: 'Your settings',
+    apiKeys: (n: number) => n === 1 ? '1 API key' : `${n} API keys`,
+    match: 'The saved match',
+    matchKept: 'The match saved in the browser stayed there, because you have one going on here.',
+    left: (n: number) => `The oldest ${n} games were too many to bring along. They are still in the browser.`,
+    emptyTitle: 'Nothing to bring over',
+    emptyBody: 'The previous version left nothing new in the browser.',
+    done: 'Play',
+    failedTitle: 'That did not work',
+    failedBody: 'Your games did not arrive. Nothing was lost: they are still in the browser.',
+    again: 'Try again',
+  },
+
   controls: {
     newGame: 'Start New Game',
     restartGame: 'Restart Game',

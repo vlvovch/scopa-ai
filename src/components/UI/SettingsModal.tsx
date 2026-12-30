@@ -85,6 +85,7 @@ function fontSizeIndex(scale: number | undefined): number {
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
 import { HAS_TABLE_3D } from '../../platform/native';
+import { useBackButton } from '../../platform/backButton';
 import type { GameId } from '../../games/gameSelection';
 
 interface SettingsModalProps {
@@ -297,6 +298,10 @@ export function SettingsModal({
         return <span className={`${styles.apiKeyStatus} ${styles.configured}`}>{t.settings.keyConfigured}</span>;
     }
   };
+
+  useBackButton(isOpen, onClose);
+  useBackButton(showDeckSelector, () => setShowDeckSelector(false));
+  useBackButton(showApiKeyWarning, handleWarningCancel);
 
   return (
     <AnimatePresence>

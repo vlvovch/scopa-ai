@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { APP_STORE_URL, GOOGLE_PLAY_URL, inviteUrl, parseIncomingLink, pathForIncomingLink, showsAppStoreBadge, showsGooglePlayBadge } from './links';
 
 describe('inviteUrl', () => {
@@ -18,11 +18,19 @@ describe('inviteUrl', () => {
 });
 
 describe('parseIncomingLink', () => {
+  it('reads the custom scheme without asking the browser, which may find no host in it (Android web views before Chrome 130)', () => {
+    const asked = vi.spyOn(globalThis, 'URL');
+    parseIncomingLink('playscopa://join/BRISCOLA-AB12');
+    expect(asked.mock.calls.map((call) => call[0])).toEqual(['https://localhost/join/BRISCOLA-AB12']);
+    asked.mockRestore();
+  });
   it('reads universal links, the query form and the custom scheme', () => {
     expect(parseIncomingLink('https://playscopa.net/join/briscola-ab12')).toEqual({ joinCode: 'BRISCOLA-AB12', game: null });
     expect(parseIncomingLink('https://playbriscola.com/?join=scopa-zz99')).toEqual({ joinCode: 'SCOPA-ZZ99', game: null });
     expect(parseIncomingLink('playscopa://join/BRISCOLA-AB12')).toEqual({ joinCode: 'BRISCOLA-AB12', game: null });
     expect(parseIncomingLink('playscopa:///join/SCOPA-AB12')).toEqual({ joinCode: 'SCOPA-AB12', game: null });
+    expect(parseIncomingLink('playscopa://localhost/join/SCOPA-AB12')).toEqual({ joinCode: 'SCOPA-AB12', game: null });
+    expect(parseIncomingLink('playscopa://?join=SCOPA-AB12')).toEqual({ joinCode: 'SCOPA-AB12', game: null });
   });
 
   it('reads game links and ignores everything else', () => {

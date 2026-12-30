@@ -1,24 +1,26 @@
 // Which distribution this copy of the app is, for the `platform` field of
 // every gameplay event:
-//   - 'ios':     the Capacitor app (a build-time fact, VITE_NATIVE=true);
-//   - 'android': the Android app, which is the website inside a Trusted
-//                Web Activity. It opens the site with an `android-app://`
-//                referrer; as a fallback, the site installed to an Android
-//                home screen (standalone display mode) counts too;
+//   - 'ios':     the iPhone and iPad app (a build-time fact, NATIVE_PLATFORM);
+//   - 'android': the Android app (the same fact), and its first version,
+//                which is the website inside a Trusted Web Activity. That
+//                one opens the site with an `android-app://` referrer; as a
+//                fallback, the site installed to an Android home screen
+//                (standalone display mode) counts too;
 //   - 'web':     everything else, including the site installed on iOS.
-import { IS_NATIVE_BUILD } from '../platform/native';
+import { NATIVE_PLATFORM } from '../platform/native';
 
 export type Platform = 'ios' | 'android' | 'web';
 
 export interface PlatformSignals {
-  native: boolean;
+  /** The packaged app this bundle is for, null on the website. */
+  native: 'ios' | 'android' | null;
   userAgent: string;
   referrer: string;
   standalone: boolean;
 }
 
 export function platformFromSignals(signals: PlatformSignals): Platform {
-  if (signals.native) return 'ios';
+  if (signals.native) return signals.native;
   const android = /android/i.test(signals.userAgent);
   if (android && (signals.referrer.startsWith('android-app://') || signals.standalone)) return 'android';
   return 'web';
@@ -36,7 +38,7 @@ export function currentPlatformSignals(): PlatformSignals {
     // no media queries (tests, odd embedders)
   }
   return {
-    native: IS_NATIVE_BUILD,
+    native: NATIVE_PLATFORM,
     userAgent: nav?.userAgent ?? '',
     referrer: doc?.referrer ?? '',
     standalone,

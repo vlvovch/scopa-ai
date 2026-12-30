@@ -5,7 +5,8 @@
 // Web (and the Android TWA): a straight pass-through to localStorage —
 // same keys, same JSON, same exceptions, existing data untouched.
 //
-// Native (the Capacitor iOS app): an in-memory map, hydrated ONCE from
+// Native (the Capacitor apps; the stores named here are the iOS ones, for
+// Android's see docs/android.md): an in-memory map, hydrated ONCE from
 // native stores before React renders (src/main.tsx awaits `ready()`), with
 // write-through persistence:
 //   - Preferences (UserDefaults)  — small values: settings, language,

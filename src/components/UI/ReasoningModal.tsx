@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { keepOnMainThread } from './mainThreadMotion';
 import { CardImage, CardBack } from '../Card/CardImage';
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import { openRouterModelDisplayName } from '../../ai/openrouterProvider';
 import styles from './ReasoningModal.module.css';
 import type { Card, PlayerId } from '../../games/scopa/types';
@@ -49,6 +50,7 @@ interface ReasoningModalProps {
 
 export function ReasoningModal({ isOpen, lastMove, onClose, locked = true, position = 'center' }: ReasoningModalProps) {
   const t = useT();
+  useBackButton(isOpen, onClose);
   if (!lastMove) return null;
 
   const { cardPlayed, tableCards, capturedCards, reasoning, aiName, opponentHandCount, otherHandCards, fallback, servedModel } = lastMove;

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A debug build has its own id (build.gradle) and sits next to the app from the store -->
+<resources>
+    <string name="app_name">Scopa debug</string>
+    <string name="title_activity_main">Scopa debug</string>
+</resources>

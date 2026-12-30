@@ -1,6 +1,6 @@
 // Decides whether this running copy of the app may talk to the analytics
 // backends at all. The rule the whole app relies on: website development,
-// native Debug builds and the iOS Simulator send ZERO requests to the
+// native Debug builds, the iOS Simulator and the Android emulator send ZERO requests to the
 // production analytics projects, whatever the server side allows (Swetrix
 // can be told to accept localhost traffic; the client never depends on
 // that filter).
@@ -14,17 +14,17 @@
 //     like are where `vite preview`, LAN testing and Playwright runs live.
 //   - Native app: the shell must have reported its build information, the
 //     build must be the Release configuration compiled without DEBUG, and
-//     it must not be running in the Simulator. No report means no
+//     it must not be running in the Simulator or an emulator. No report means no
 //     analytics.
 // Provider configuration (ids and URLs) is checked separately by the
 // loader; the native .env.ios leaves it empty on purpose.
 
 export interface NativeBuildInfo {
-  /** Xcode configuration name from Info.plist (`AppBuildConfiguration`): "Debug", "Release", … */
+  /** Xcode configuration name from Info.plist (`AppBuildConfiguration`), or the Android build type written the same way: "Debug", "Release", … */
   configuration: string;
-  /** Compiled with the DEBUG condition (the Debug configuration). */
+  /** Compiled with the DEBUG condition (the Debug configuration), or a debuggable Android app. */
   debug: boolean;
-  /** Built for, or running in, the iOS Simulator. */
+  /** Built for, or running in, the iOS Simulator, or running in the Android emulator. */
   simulator: boolean;
 }
 
@@ -68,7 +68,7 @@ export function decideAnalytics(env: AnalyticsEnvironment): AnalyticsDecision {
   if (env.native) {
     const build = env.nativeBuild;
     if (!build) return off('native build information unavailable');
-    if (build.simulator) return off('iOS Simulator');
+    if (build.simulator) return off('simulator or emulator');
     if (build.debug) return off('native Debug build');
     if (build.configuration !== 'Release') {
       return off(`native ${build.configuration || 'unknown'} configuration`);

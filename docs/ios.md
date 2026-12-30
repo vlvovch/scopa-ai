@@ -5,7 +5,8 @@ The iOS app is the same React/TypeScript web app packaged with
 CPU/Esperto bots, every card deck and sound are bundled inside the app, so
 Scopa and Briscola play offline from the first launch, including switching
 between them. Nothing is loaded from the website at runtime; the packaged
-bundle is the `vite build --mode ios` output (`dist-ios/`).
+bundle is the `vite build --mode ios` output (`dist-ios/`). The Android app
+is built from the same code: [android.md](android.md) says what differs.
 
 Status: **release candidate**. Runs in the iOS Simulator with ad-hoc
 signing; `npm run ios:release` produces the App Store build signed by the

@@ -13,6 +13,8 @@ import { initNativeStorage, storage } from './storage';
 import { parseIncomingLink, pathForIncomingLink } from './links';
 import { readAppLanguage, readNativeBuildInfo } from './buildInfo';
 import { probeAppleIntelligence } from './appleIntelligence';
+import { pressBack } from './backButton';
+import { NATIVE_PLATFORM } from './native';
 import { setOnDeviceModel } from '../ai/onDeviceModel';
 import { setSystemLanguage } from '../i18n/systemLanguage';
 import type { NativeBuildInfo } from '../analytics/gate';
@@ -39,7 +41,7 @@ function applyFontScale(): void {
 /**
  * Links meant for a new tab (target="_blank": the privacy policy, GitHub,
  * the provider sites) open in an in-app browser sheet with a Done button
- * instead of switching to Safari, from which a "back" link on the page
+ * (a Custom Tab on Android) instead of switching to Safari, from which a "back" link on the page
  * lands on the website rather than in the app (TestFlight feedback,
  * 2026-09-18). Only http(s) links; anything else keeps the web view's
  * default handling. The plugin is loaded on the first such tap.
@@ -80,6 +82,18 @@ function installKeyboardDismissal(): void {
   );
 }
 
+/**
+ * Android's back button closes what is open over the game, else the app goes
+ * to the background with the game as it is. Without a listener Capacitor
+ * would go back in the page's history, of which this app has none, and the
+ * button would do nothing at all.
+ */
+function installBackButton(): void {
+  CapApp.addListener('backButton', () => {
+    if (!pressBack()) CapApp.minimizeApp().catch(() => {});
+  }).catch(() => {});
+}
+
 export interface NativeBootstrap {
   /** How the binary was built (analytics gate); null when unknown. */
   nativeBuild: NativeBuildInfo | null;
@@ -92,15 +106,18 @@ export interface NativeBootstrap {
 export async function bootstrapNative(): Promise<NativeBootstrap> {
   document.documentElement.classList.add('native');
   installViewportVars();
-  const [, nativeBuild, onDevice, appLanguage] = await Promise.all([
+  const [nativeStorage, nativeBuild, onDevice, appLanguage] = await Promise.all([
     initNativeStorage(),
     readNativeBuildInfo(),
-    probeAppleIntelligence(),
+    // The plugin exists in the iOS app only
+    NATIVE_PLATFORM === 'ios' ? probeAppleIntelligence() : { model: null, reason: 'none on Android' },
     readAppLanguage(),
   ]);
-  // The language iOS chose for the app; the first render reads it when the
+  // The language the system chose for the app; the first render reads it when the
   // player has not picked one (src/i18n/LanguageContext.tsx).
   setSystemLanguage(appLanguage);
+  // What the first Android app left in the browser, if the player has just sent it
+  if (NATIVE_PLATFORM === 'android') await (await import('./previousAppStart')).startPreviousApp(nativeStorage);
   console.info(`[native] app language: ${appLanguage ?? 'unknown'}`);
   // One line of evidence for the analytics gate in the device console.
   console.info(`[native] build info: ${nativeBuild ? JSON.stringify(nativeBuild) : 'unavailable'}`);
@@ -141,6 +158,7 @@ export async function bootstrapNative(): Promise<NativeBootstrap> {
 
   installKeyboardDismissal();
   installExternalLinkSheet();
+  if (NATIVE_PLATFORM === 'android') installBackButton();
   StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
   return { nativeBuild };
 }

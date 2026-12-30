@@ -7,6 +7,7 @@ import { moveKey } from '../../games/scopa/ai/winOdds';
 import type { MoveOdds } from '../../games/scopa/ai/winOdds';
 import { CardImage } from '../Card/CardImage';
 import { useT } from '../../i18n/LanguageContext';
+import { useBackButton } from '../../platform/backButton';
 import styles from './CaptureChoiceModal.module.css';
 
 interface CaptureChoiceModalProps {
@@ -29,6 +30,7 @@ export function CaptureChoiceModal({
   perMoveOdds,
 }: CaptureChoiceModalProps) {
   const t = useT();
+  useBackButton(isOpen && !!playedCard, onCancel);
   if (!isOpen || !playedCard) return null;
 
   // Best option (highest expected score margin) among the ones we have

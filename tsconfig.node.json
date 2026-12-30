@@ -20,6 +20,7 @@
   "include": [
     "vite.config.ts",
     "scripts/build/webOnlyHtml.ts",
+    "scripts/build/nativeVoices.ts",
     "scripts/build/testVersionHtml.ts",
     "scripts/build/table3dFiles.ts",
     "scripts/build/portraitsAhead.ts",
