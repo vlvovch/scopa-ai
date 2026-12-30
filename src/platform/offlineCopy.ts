@@ -29,7 +29,7 @@ interface Answer {
 const RECHECK_MS = 3000;
 /** The longest pause while nothing more arrives. */
 const LONGEST_RECHECK_MS = 60_000;
-/** The page registers the worker on window load; stop looking after this many tries. */
+/** The page registers the worker on window load; stop looking this many tries after it. */
 const MAX_REGISTRATION_TRIES = 10;
 /** A busy phone may answer late; a worker from before this message never does. */
 const MAX_SILENCES = 5;
@@ -79,14 +79,19 @@ export async function watchOfflineCopy(report: (state: OfflineCopy) => void, all
     if (!registration?.active) {
       // Not registered yet, or a first installation that failed
       if (registration) report('saving');
-      else if (++registrationTries >= MAX_REGISTRATION_TRIES) return report(null);
+      else if (document.readyState === 'complete' && ++registrationTries >= MAX_REGISTRATION_TRIES) return report(null);
       await pause(RECHECK_MS);
       continue;
     }
     const answer = await ask(registration.active, allDecks);
     if (answer?.ready) return report('ready');
     if (!answer) {
-      if (++silences >= MAX_SILENCES) return report(null);
+      if (++silences >= MAX_SILENCES) {
+        report(null);
+        // The next one will know: it is being installed, or comes with an update
+        await new Promise((resolve) => navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }));
+        silences = 0;
+      }
     } else {
       silences = 0;
       report('saving');

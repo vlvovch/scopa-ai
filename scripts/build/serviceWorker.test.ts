@@ -225,6 +225,21 @@ describe('the offline copy', () => {
     expect([...sw.kept.keys()]).not.toContain('__GAME__-static-v2');
   });
 
+  it('leaves the cards of the next version alone while they are being saved', async () => {
+    const sw = offlineWorker('v2');
+    await sw.send('install', {});
+    await sw.send('activate', {});
+    const next = offlineWorker('v3', sw.kept);
+    await next.send('install', {});
+    // The old worker still runs, and the player opens the game once more
+    await sw.open('/');
+    await sw.status(false);
+    expect(sw.kept.get('__GAME__-static-v3')?.has(card)).toBe(true);
+    await next.send('activate', {});
+    expect(await next.status(false)).toEqual([{ ready: true, missing: 0 }]);
+    expect([...next.kept.keys()]).not.toContain('__GAME__-static-v2');
+  });
+
   it('drops the caches of older builds, and older cards once the new ones are there', async () => {
     const kept = new Map([['__GAME__-app-old', new Map()], ['__GAME__-static-v1', new Map()], ['__GAME__-v18', new Map()], ['other', new Map()]]);
     const sw = offlineWorker('v2', kept);

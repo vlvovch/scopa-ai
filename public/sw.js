@@ -177,7 +177,11 @@ const topUpDecks = () => onePass('decks', () => topUp(EXTRA_DECK_ASSETS));
 // ones are complete: offline, an old card is better than none (the fetch
 // handler looks there last). Until then this device's set is the base set and
 // the files of other decks that it held before.
-const isOlderMedia = (name) => name.startsWith('__GAME__-static-') && name !== STATIC_CACHE;
+// Only a lower version is older: while a new worker installs, this one must not
+// take the cache it is filling for a leftover.
+const isMedia = (name) => name.startsWith('__GAME__-static-');
+const versionOf = (name) => Number(name.slice('__GAME__-static-v'.length));
+const isOlderMedia = (name) => isMedia(name) && versionOf(name) < versionOf(STATIC_CACHE);
 async function mediaOfThisDevice() {
   const before = new Set();
   for (const name of (await caches.keys()).filter(isOlderMedia)) {
@@ -252,7 +256,7 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const old = (name) => name.startsWith('__GAME__-') && name !== APP_CACHE && name !== STATIC_CACHE && !isOlderMedia(name);
+      const old = (name) => name.startsWith('__GAME__-') && name !== APP_CACHE && !isMedia(name);
       await Promise.all((await caches.keys()).filter(old).map((name) => caches.delete(name)));
       await dropOlderMedia();
     })()
