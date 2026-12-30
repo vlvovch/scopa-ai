@@ -11,17 +11,17 @@ afterEach(() => {
 });
 
 describe('analytics', () => {
-  it('sends GAME_STARTED with game/mode/opponent/platform meta and no unique flag', () => {
+  it('sends GAME_STARTED with game/mode/opponent/view/platform meta and no unique flag', () => {
     const track = vi.fn();
     g.window = { swetrix: { track }, __swetrixReady: true };
 
-    trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'cpu' });
+    trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'cpu', view: '2d' });
 
     expect(track).toHaveBeenCalledTimes(1);
     const payload = track.mock.calls[0][0];
     expect(payload).toEqual({
       ev: 'GAME_STARTED',
-      meta: { game: 'scopa', mode: 'solo', opponent: 'cpu', platform: 'web' },
+      meta: { game: 'scopa', mode: 'solo', opponent: 'cpu', view: '2d', platform: 'web' },
     });
     expect('unique' in payload).toBe(false);
   });
@@ -30,11 +30,11 @@ describe('analytics', () => {
     const track = vi.fn();
     g.window = { swetrix: { track }, __swetrixReady: true };
 
-    trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human' });
+    trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human', view: '3d' });
 
     expect(track).toHaveBeenCalledWith({
       ev: 'GAME_COMPLETED',
-      meta: { game: 'briscola', mode: 'multiplayer', opponent: 'human', platform: 'web' },
+      meta: { game: 'briscola', mode: 'multiplayer', opponent: 'human', view: '3d', platform: 'web' },
     });
   });
 
@@ -63,7 +63,7 @@ describe('analytics', () => {
     const track = vi.fn();
     g.window = { swetrix: { track }, __swetrixReady: false };
 
-    trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'ai' });
+    trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'ai', view: '2d' });
     trackGameSwitched({ from: 'scopa', to: 'briscola' });
 
     expect(track).not.toHaveBeenCalled();
@@ -72,7 +72,7 @@ describe('analytics', () => {
   it('no-ops without throwing when the CDN script is absent (offline)', () => {
     g.window = { __swetrixReady: true };
 
-    expect(() => trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'cpu' })).not.toThrow();
+    expect(() => trackGameStarted({ game: 'scopa', mode: 'solo', opponent: 'cpu', view: '2d' })).not.toThrow();
     expect(() => trackGameSwitched({ from: 'briscola', to: 'scopa' })).not.toThrow();
   });
 
@@ -82,7 +82,7 @@ describe('analytics', () => {
       __swetrixReady: true,
     };
 
-    expect(() => trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: 'cpu' })).not.toThrow();
+    expect(() => trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: 'cpu', view: '2d' })).not.toThrow();
     expect(() => trackGameSwitched({ from: 'scopa', to: 'briscola' })).not.toThrow();
   });
 });

@@ -64,7 +64,7 @@ import { RulesModal } from '../../components/UI/RulesModal';
 import { ConfirmDialog } from '../../components/UI/ConfirmDialog';
 import { ReasoningModal, type LastMoveData } from '../../components/UI/ReasoningModal';
 import { ThinkingBubble } from '../../components/UI/ThinkingBubble';
-import { useSettings, SPEED_MULTIPLIER, type GameSettings } from '../../hooks/useSettings';
+import { useSettings, SPEED_MULTIPLIER, type GameSettings, type TableView } from '../../hooks/useSettings';
 import { useBriscolaStats } from './hooks/useStats';
 import { trackGameStarted, trackGameCompleted } from '../../analytics/events';
 import { setAiThinkingLevel, type AiThinkingLevel } from '../../ai/effort';
@@ -1098,6 +1098,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     matchIsOn,
     useCallback((view) => updateSetting('tableView', view), [updateSetting]),
   );
+  /** For the analytics events: a ref, so that switching tables sends nothing. */
+  const viewShown = useLatest<TableView>(table3d.active ? '3d' : '2d');
   // Until then the 3D table is made for whoever would sit there
   const [startMode, setStartMode] = useState<BriscolaGameMode>('play');
   const nextOpponent = () => {
@@ -1343,9 +1345,9 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       bestOf,
       state.game.roundHistory
     );
-    trackGameCompleted({ game: 'briscola', mode: 'solo', opponent: opponentName === 'apple' || modelFor(opponentName) ? 'ai' : 'cpu' });
+    trackGameCompleted({ game: 'briscola', mode: 'solo', opponent: opponentName === 'apple' || modelFor(opponentName) ? 'ai' : 'cpu', view: viewShown.current });
     noteGameFinished(state.game.scores.human > state.game.scores.cpu);
-  }, [state, opponentName, bestOf, stats, gameMode, modelFor]);
+  }, [state, opponentName, bestOf, stats, gameMode, modelFor, viewShown]);
 
   // Clear the dedup id whenever a new match starts.
   useEffect(() => {
@@ -1364,24 +1366,24 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     if (multiplayer.gameState && !multiplayer.gameEndData) {
       if (!multiplayerStartTracked.current) {
         multiplayerStartTracked.current = true;
-        trackGameStarted({ game: 'briscola', mode: 'multiplayer', opponent: 'human' });
+        trackGameStarted({ game: 'briscola', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
       }
     } else {
       multiplayerStartTracked.current = false;
     }
-  }, [multiplayer.gameState, multiplayer.gameEndData]);
+  }, [multiplayer.gameState, multiplayer.gameEndData, viewShown]);
 
   const multiplayerCompletedTracked = useRef(false);
   useEffect(() => {
     if (multiplayer.gameEndData && !multiplayerCompletedTracked.current) {
       multiplayerCompletedTracked.current = true;
-      trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human' });
+      trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
       noteGameFinished(multiplayer.gameEndData.winner === multiplayer.playerId);
     }
     if (!multiplayer.gameEndData) {
       multiplayerCompletedTracked.current = false;
     }
-  }, [multiplayer.gameEndData, multiplayer.playerId]);
+  }, [multiplayer.gameEndData, multiplayer.playerId, viewShown]);
 
   // Reset the per-round last-move pointers + reset the LLM conversation
   // history at the start of every round (dealing → playing transition).
@@ -2290,7 +2292,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             // Anonymous player analytics: one event per match the visitor
             // actually plays. Watch mode is spectating — excluded.
             if (mode === 'play') {
-              trackGameStarted({ game: 'briscola', mode: 'solo', opponent: opponentName === 'apple' || modelFor(opponentName) ? 'ai' : 'cpu' });
+              trackGameStarted({ game: 'briscola', mode: 'solo', opponent: opponentName === 'apple' || modelFor(opponentName) ? 'ai' : 'cpu', view: viewShown.current });
             }
             dispatch({ type: 'START', bestOf: n });
           }}

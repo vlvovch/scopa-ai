@@ -78,7 +78,10 @@ a rejected call or a missing plugin all become "unavailable"), and
 Every gameplay event carries `platform` (`ios` for the Capacitor app,
 `android` for the Trusted Web Activity or the site installed on Android,
 `web` otherwise; `src/analytics/platform.ts`) next to the game, mode and
-opponent kind.
+opponent kind. `GAME_STARTED` and `GAME_COMPLETED` also carry `view`, `2d` or `3d`: the
+table that is on screen at that moment. Fewer games completed in 3D than started
+there means that players went back to the classic table or left, or that the 3D table
+failed on their device.
 
 Invitation URLs name a room a stranger could enter, so they never leave
 the device: the Swetrix pageview callback (`src/analytics/sanitize.ts`)

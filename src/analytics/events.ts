@@ -4,8 +4,9 @@
 //
 // Contract (see public/privacy.html):
 //   - No cookies, no persistent identifiers, no profileId, no personal
-//     data — events carry only which game, the game mode and the
-//     opponent *kind* (plus, for a switch, the two game names).
+//     data — events carry only which game, the game mode, the opponent
+//     *kind* and which table is shown (plus, for a switch, the two game
+//     names).
 //   - `platform` on every event: 'ios' (the Capacitor app), 'android' (the
 //     Trusted Web Activity) or 'web' (./platform.ts).
 //   - No `unique` flag: monthly-unique players come from Swetrix's own
@@ -19,6 +20,7 @@
 // deployment reports to its own Swetrix project, so without it a Briscola
 // match played on the Scopa site would be indistinguishable from Scopa.
 import type { GameId } from '../games/gameSelection';
+import type { TableView } from '../hooks/useSettings';
 import { detectPlatform } from './platform';
 
 export interface GameEventMeta {
@@ -28,6 +30,8 @@ export interface GameEventMeta {
   mode: 'solo' | 'multiplayer';
   /** What kind of opponent: local bot, LLM, or human. */
   opponent: 'cpu' | 'ai' | 'human';
+  /** The table on screen at that moment: the classic one or the 3D one. '3d' at the start and '2d' at the end: the player went back, or the 3D table failed. */
+  view: TableView;
 }
 
 export interface GameSwitchMeta {
@@ -61,12 +65,12 @@ function trackEvent(ev: string, meta: Record<string, string>): void {
 
 /** Fire once when cards are dealt and a game genuinely begins. */
 export function trackGameStarted(meta: GameEventMeta): void {
-  trackEvent('GAME_STARTED', { game: meta.game, mode: meta.mode, opponent: meta.opponent });
+  trackEvent('GAME_STARTED', { game: meta.game, mode: meta.mode, opponent: meta.opponent, view: meta.view });
 }
 
 /** Fire once when a game reaches its final result. */
 export function trackGameCompleted(meta: GameEventMeta): void {
-  trackEvent('GAME_COMPLETED', { game: meta.game, mode: meta.mode, opponent: meta.opponent });
+  trackEvent('GAME_COMPLETED', { game: meta.game, mode: meta.mode, opponent: meta.opponent, view: meta.view });
 }
 
 /** Fire when the user switches between Scopa and Briscola in-app. */

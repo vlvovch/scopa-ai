@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useGame, clearPersistedGame } from './hooks/useGame';
-import { useSettings } from '../../hooks/useSettings';
+import { useSettings, type TableView } from '../../hooks/useSettings';
 import { useSound } from '../../hooks/useSound';
 import { useStats, gameOutcome } from '../../hooks/useStats';
 import { useMultiplayer } from '../../hooks/useMultiplayer';
@@ -404,6 +404,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     matchIsOn,
     useCallback((view) => updateSetting('tableView', view), [updateSetting]),
   );
+  /** For the analytics events: a ref, so that switching tables sends nothing. */
+  const viewShown = useLatest<TableView>(table3d.active ? '3d' : '2d');
   // Until then the 3D table is made for whoever would sit there
   const [startMode, setStartMode] = useState<StartMode>('play');
   const nextOpponent = (): ExtendedAIType => {
@@ -2493,12 +2495,12 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     if (multiplayer.gameState && !multiplayer.gameEndData) {
       if (!multiplayerStartTracked.current) {
         multiplayerStartTracked.current = true;
-        trackGameStarted({ game: 'scopa', mode: 'multiplayer', opponent: 'human' });
+        trackGameStarted({ game: 'scopa', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
       }
     } else {
       multiplayerStartTracked.current = false;
     }
-  }, [multiplayer.gameState, multiplayer.gameEndData]);
+  }, [multiplayer.gameState, multiplayer.gameEndData, viewShown]);
 
   // Record multiplayer game to stats when game ends
   const multiplayerGameRecorded = useRef(false);
@@ -2517,7 +2519,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         multiplayer.opponentNickname // Use opponent nickname as "model" for accumulation
       );
       multiplayerGameRecorded.current = true;
-      trackGameCompleted({ game: 'scopa', mode: 'multiplayer', opponent: 'human' });
+      trackGameCompleted({ game: 'scopa', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
 
       // Play victory sound (only if we won)
       const won = multiplayer.gameEndData.finalScores[myId] > multiplayer.gameEndData.finalScores[oppId];
@@ -2531,7 +2533,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     if (!multiplayer.gameEndData) {
       multiplayerGameRecorded.current = false;
     }
-  }, [multiplayer.gameEndData, multiplayer.playerId, multiplayer.opponentNickname, multiplayer.targetScore, multiplayer.gameState?.roundNumber, recordGame, playSound]);
+  }, [multiplayer.gameEndData, multiplayer.playerId, multiplayer.opponentNickname, multiplayer.targetScore, multiplayer.gameState?.roundNumber, recordGame, playSound, viewShown]);
 
   // Handle starting a new game (wraps startGame to reset token stats)
   const handleStartGame = useCallback((targetScore: number, gameMode: 'pvsCPU' | 'cpuVsCPU') => {
@@ -2541,7 +2543,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // Anonymous player analytics: one event per game the visitor actually
     // plays. Watch mode (cpuVsCPU) is spectating, not playing — excluded.
     if (gameMode === 'pvsCPU') {
-      trackGameStarted({ game: 'scopa', mode: 'solo', opponent: isLLMAI(settings.cpuAI) ? 'ai' : 'cpu' });
+      trackGameStarted({ game: 'scopa', mode: 'solo', opponent: isLLMAI(settings.cpuAI) ? 'ai' : 'cpu', view: viewShown.current });
     }
 
     // Reset token stats for all LLM types
@@ -2582,7 +2584,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       setUseWorkerMode(false);
       startGame(effectiveScore, gameMode);
     }
-  }, [startGame, resetAllTokenStats, canUseWorker, startSimulation, spectatorAIs, settings.animationSpeed, settings.cpuAI, isGeminiFree, isLLMAI]);
+  }, [startGame, resetAllTokenStats, canUseWorker, startSimulation, spectatorAIs, settings.animationSpeed, settings.cpuAI, isGeminiFree, isLLMAI, viewShown]);
 
   // Handle new game request
   const handleNewGame = useCallback(() => {
@@ -2886,7 +2888,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         useThinking
       );
       gameRecorded.current = true;
-      trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: isLLMOpponent ? 'ai' : 'cpu' });
+      trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: isLLMOpponent ? 'ai' : 'cpu', view: viewShown.current });
       noteGameFinished(activeState.scores.human > activeState.scores.cpu);
 
       // Play victory celebration sound
@@ -2897,7 +2899,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     if (activeState.status === 'idle') {
       gameRecorded.current = false;
     }
-  }, [activeState.status, activeState.gameMode, activeState.scores, activeState.roundNumber, activeState.targetScore, settings.cpuAI, settings.openaiModel, settings.openrouterModel, settings.claudeModel, settings.geminiModel, settings.useThinking, recordGame, isOpenAIAI, isOpenRouterAI, isClaudeAI, isGeminiAI, isLLMAI, playSound]);
+  }, [activeState.status, activeState.gameMode, activeState.scores, activeState.roundNumber, activeState.targetScore, settings.cpuAI, settings.openaiModel, settings.openrouterModel, settings.claudeModel, settings.geminiModel, settings.useThinking, recordGame, isOpenAIAI, isOpenRouterAI, isClaudeAI, isGeminiAI, isLLMAI, playSound, viewShown]);
 
   // Human turn auto-play in spectator mode (with animation)
   // Uses same cpuAnimationScheduled ref since only one player moves at a time
