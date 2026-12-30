@@ -97,13 +97,6 @@ function getOpponentCategory(aiType: ExtendedAIType, model?: string): OpponentCa
   return 'ai';
 }
 
-// Helper to get CPU type from AI type
-function getCPUType(aiType: ExtendedAIType): CPUType {
-  if (aiType === 'random') return 'random';
-  if (aiType === 'expert') return 'expert';
-  return 'heuristic';
-}
-
 // Helper to get base AI provider from AI type
 function getAIProvider(aiType: ExtendedAIType): AIProvider {
   if (isOpenAIAIType(aiType)) return 'openai';
@@ -456,7 +449,6 @@ export function StartScreen({
     label: string
   ) => {
     const cat = getOpponentCategory(currentAI, currentModel);
-    const cpu = getCPUType(currentAI);
     const provider = getAIProvider(currentAI);
     const convMode = getConversationMode(currentAI);
     const isGemini = isGeminiAIType(currentAI);
@@ -510,8 +502,8 @@ export function StartScreen({
       </select>
     );
 
-    // CPU type or AI provider dropdown
-    const choice = cat === 'free-ai' ? (
+    // AI provider and model dropdowns; the CPU opponents are chosen by their portraits
+    const models = cat === 'cpu' ? null : cat === 'free-ai' ? (
       <>
         {/* The proxy Gemini (no key) and OpenRouter's free models */}
         <select
@@ -552,16 +544,6 @@ export function StartScreen({
       <span className={styles.freeAILabel}>
         <AppleIntelligenceIcon size="1.1em" /> {AI_INFO.apple.name}
       </span>
-    ) : cat === 'cpu' ? (
-      <select
-        className={styles.dropdown}
-        value={cpu}
-        onChange={(e) => onCPUTypeChange(e.target.value as CPUType)}
-      >
-        <option value="random">{AI_INFO.random.icon} {AI_INFO.random.name}</option>
-        <option value="heuristic">{AI_INFO.heuristic.icon} {AI_INFO.heuristic.name}</option>
-        <option value="expert">{AI_INFO.expert.icon} {AI_INFO.expert.name}</option>
-      </select>
     ) : (
       <>
         {/* AI Provider dropdown */}
@@ -574,7 +556,6 @@ export function StartScreen({
           ]}
           value={provider}
           onChange={onAIProviderChange}
-          className={styles.providerDropdown}
         />
 
         {/* Model dropdown */}
@@ -673,12 +654,9 @@ export function StartScreen({
           return (
             <>
               {/* The portrait needs the height: what the line above says is not said again */}
-              {!(tableView === '3d' && gamesRemaining === null) && (
+              {gamesRemaining !== null && (
                 <p className={styles.aiDescription} style={{ opacity: 0.7, fontSize: '0.85em' }}>
-                  {tableView !== '3d' && t.start.freeAINoKey}
-                  {gamesRemaining !== null
-                    ? t.start.gamesRemaining(gamesRemaining, rateLimitInfo!.gamesLimit)
-                    : t.start.limitedPerDay}
+                  {t.start.gamesRemaining(gamesRemaining, rateLimitInfo!.gamesLimit)}
                 </p>
               )}
               {isExhausted && (
@@ -692,33 +670,20 @@ export function StartScreen({
       </>
     );
 
-    // At the 3D table the opponent has a face: the CPU ones are chosen by it
-    if (tableView === '3d') {
-      return (
-        <OpponentSeat
-          label={label}
-          opponent={currentAI}
-          icon={AI_INFO[currentAI].icon}
-          category={category}
-          cpus={CPU_TYPES.map((bot) => ({ bot, name: AI_INFO[bot].name, icon: AI_INFO[bot].icon, about: t.aiDescriptions[bot] }))}
-          onChooseCpu={onCPUTypeChange}
-          models={cat === 'cpu' ? null : choice}
-          narrow={gameMode === 'watch'}
-        >
-          {cat !== 'cpu' && description}
-        </OpponentSeat>
-      );
-    }
-
+    // The opponent has a face, in either view of the table: the CPU ones are chosen by it
     return (
-      <div className={styles.opponentSelector}>
-        <label className={styles.label}>{label}</label>
-        <div className={styles.dropdownRow}>
-          {category}
-          {choice}
-        </div>
-        {description}
-      </div>
+      <OpponentSeat
+        label={label}
+        opponent={currentAI}
+        icon={AI_INFO[currentAI].icon}
+        category={category}
+        cpus={CPU_TYPES.map((bot) => ({ bot, name: AI_INFO[bot].name, icon: AI_INFO[bot].icon, about: t.aiDescriptions[bot] }))}
+        onChooseCpu={onCPUTypeChange}
+        models={models}
+        narrow={gameMode === 'watch'}
+      >
+        {cat !== 'cpu' && description}
+      </OpponentSeat>
     );
   };
 

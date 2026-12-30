@@ -1,7 +1,6 @@
-// The choice of an opponent on the start screens while the 3D table is
-// chosen: the three CPU opponents by their portraits, a language model by its
-// dropdowns, beside the figure that will sit there. With the classic table the
-// start screens have only the dropdowns.
+// The choice of an opponent on the start screens, in either view of the table:
+// the three CPU opponents by their portraits, a language model by its
+// dropdowns, beside its figure.
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ExtendedAIType } from '../../games/scopa/ai';

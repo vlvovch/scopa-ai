@@ -16,9 +16,9 @@ export type SitterId = Exclude<PersonaId, 'maschera'>;
 
 /**
  * The opponents' pictures for the start screens, made by scripts/portraits/.
- * Only their addresses are in the games' bundles. Their names begin with
- * `table3d-` so that the service worker leaves them out of what every visitor
- * loads (scripts/build/precache.ts).
+ * Only their addresses are in the games' bundles. By their names the service
+ * worker knows the three CPU opponents, which every visitor loads, from the
+ * language models (scripts/build/precache.ts).
  */
 export const PORTRAITS: Record<SitterId, string> = { scimmietta, furbo, esperto, claude, gemini, gpt, openrouter, apple };
 
@@ -31,7 +31,7 @@ export function portraitOf(opponent: ExtendedAIType): { id: SitterId; src: strin
   return id === 'maschera' ? null : { id, src: PORTRAITS[id], soft: PREVIEWS[id] };
 }
 
-/** The CPU opponents, chosen by their portraits: a start screen at the 3D table comes up with these three. */
+/** The CPU opponents, chosen by their portraits: a start screen comes up with these three. */
 export const CPU_SITTERS: readonly SitterId[] = ['scimmietta', 'furbo', 'esperto'];
 /** The language models of the website. Apple's can be chosen only in the iOS app, which has the pictures at hand. */
 export const MODEL_SITTERS: readonly SitterId[] = ['claude', 'gemini', 'gpt', 'openrouter'];

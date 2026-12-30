@@ -300,9 +300,7 @@ export const it: Translation = {
     thinkingOffTitle: 'Ragionamento esteso disattivato (clicca per attivare)',
     plusThinking: ' + ragionamento approfondito',
     fastMode: ' (modalità veloce)',
-    freeAINoKey: 'Nessuna chiave API necessaria. Multi-turno + ragionamento.',
     gamesRemaining: (n: number, limit: number) => ` ${n}/${limit} partite rimaste oggi.`,
-    limitedPerDay: ' Limite di 3 partite al giorno.',
     dailyLimitReached: 'Limite giornaliero raggiunto. Aggiungi la tua chiave API nelle Impostazioni per partite illimitate.',
     sharedLimitReached: "La quota giornaliera condivisa dell'IA gratis è esaurita. Riprova domani, oppure aggiungi la tua chiave API nelle Impostazioni.",
     wantPlayAI: 'Vuoi giocare contro l’IA?',
@@ -344,7 +342,6 @@ export const it: Translation = {
     briscolaRandomDesc: 'Sceglie una carta a caso dalla mano — utile per riscaldarsi.',
     briscolaHeuristicDesc: 'Strategia greedy a una mossa: apre con scartine basse, prende le uscite di valore con briscole economiche.',
     briscolaExpertDesc: 'Determinizzazione + minimax — campiona le mani avversarie e guarda avanti un paio di prese.',
-    briscolaFreeDesc: 'Google Gemini tramite proxy gratuito con ragionamento. Quota giornaliera limitata.',
     briscolaByokDesc: (label: string) => `${label} con la tua chiave API.`,
   },
 

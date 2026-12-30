@@ -1,5 +1,5 @@
 // The files of the portraits: what the script (scripts/portraits/make.ts)
-// has to deliver, and what keeps them away from players of the classic table.
+// has to deliver, and what keeps those of the language models out of every visitor's download.
 // And how they are asked for ahead.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ const sizeOf = (bytes: Buffer) => [bytes.toString('latin1', 8, 16), (bytes[20] &
 
 it('has one of everybody who can be chosen, and no other files', () => {
   const sitters = PERSONA_IDS.filter((id) => id !== 'maschera');
-  // Only what is called table3d-* is kept out of every visitor's download; the build refuses a picture with another name (scripts/build/precache.ts)
+  // By these names the build knows whose are for every visitor and whose are not; it refuses a picture with another one (scripts/build/precache.ts)
   expect(files.map(({ name }) => name).sort()).toEqual(sitters.map((id) => `table3d-${id}.webp`).sort());
   for (const id of sitters) expect(PORTRAITS[id as keyof typeof PORTRAITS]).toContain(`table3d-${id}`);
   // Whom the website asks for ahead: everybody but the iOS app's own

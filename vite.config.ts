@@ -324,9 +324,9 @@ function listTable3dFiles(native: boolean) {
 }
 
 /**
- * Vite plugin: a page that is going to show the opponents' portraits asks for
- * them itself, before the app is there (scripts/build/portraitsAhead.ts). The
- * packaged app has them at hand.
+ * Vite plugin: a page that is going to open with the 3D table asks for the CPU
+ * opponents' portraits itself, before the app is there
+ * (scripts/build/portraitsAhead.ts). The packaged app has them at hand.
  */
 function askForPortraits(native: boolean, opensWith: string | undefined) {
   let base = '/'

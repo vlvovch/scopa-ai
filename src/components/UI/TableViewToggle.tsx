@@ -6,7 +6,6 @@ import { TABLE_VIEWS, type TableView } from '../../hooks/useSettings';
 import { useT } from '../../i18n/LanguageContext';
 import { HAS_TABLE_3D } from '../../platform/native';
 import { preloadTable3D } from '../../table3d/ui/load';
-import { askForPortraits, CPU_SITTERS } from '../../table3d/ui/portraits';
 import styles from './TableViewToggle.module.css';
 
 interface TableViewToggleProps {
@@ -44,9 +43,6 @@ export function TableViewToggle({ value, onChange, withCaption = false }: TableV
     <div role="group" aria-label={t.table3d.view} className={styles.toggle} data-testid="table-view-toggle">
       {TABLE_VIEWS.map((view) => {
         const active = view === value;
-        // Whoever chooses "3D" on the start screen sees portraits next. Not when the pointer or the
-        // keyboard only passes on its way to the start button: the classic table needs none
-        const lookAhead = withCaption && view === '3d' && !active ? () => askForPortraits(CPU_SITTERS) : undefined;
         return (
           <button
             key={view}
@@ -55,14 +51,10 @@ export function TableViewToggle({ value, onChange, withCaption = false }: TableV
             aria-pressed={active}
             data-view={view}
             title={view === '3d' ? t.table3d.threeDTitle : t.table3d.classicTitle}
-            onPointerDown={lookAhead}
             onClick={() => {
               if (active) return;
               // On the start screen the 3D code comes while the player is still choosing
-              if (view === '3d') {
-                lookAhead?.();
-                preloadTable3D();
-              }
+              if (view === '3d') preloadTable3D();
               onChange(view);
             }}
           >

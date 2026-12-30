@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import type { TableView } from '../../hooks/useSettings';
 
 /**
- * The start screen's card is higher with the portraits of the 3D table. Where
+ * In watch mode the start screen's card has a line more with the 3D table. Where
  * the window has room to spare the card stands in the middle of it, and all of
  * it would jump when the table is changed: it glides to its new place instead.
  * `remember` is called before the change. `offsetTop` and not the place on the

@@ -301,9 +301,7 @@ export const en = {
     plusThinking: ' + deep thinking',
     plusThinkingBalanced: ' + balanced thinking',
     fastMode: ' (fast mode)',
-    freeAINoKey: 'No API key needed. Multi-turn + thinking.',
     gamesRemaining: (n: number, limit: number) => ` ${n}/${limit} games remaining today.`,
-    limitedPerDay: ' Limited to 3 games/day.',
     dailyLimitReached: 'Daily limit reached. Add your own API key in Settings for unlimited games.',
     sharedLimitReached: "Today's shared allowance of the free AI is used up. Try again tomorrow, or add your own API key in Settings.",
     wantPlayAI: 'Want to play against AI?',
@@ -347,7 +345,6 @@ export const en = {
     briscolaRandomDesc: 'Picks any card from hand at random — useful for warm-ups.',
     briscolaHeuristicDesc: 'Greedy single-ply strategy: leads low scartine, captures valuable leads with cheap trumps.',
     briscolaExpertDesc: 'Determinization + minimax — samples opponent hands and looks ahead a couple of tricks.',
-    briscolaFreeDesc: 'Google Gemini via free proxy with thinking. Limited daily quota.',
     briscolaByokDesc: (label: string) => `${label} using your own API key.`,
   },
 

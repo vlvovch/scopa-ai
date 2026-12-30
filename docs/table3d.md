@@ -68,18 +68,19 @@ room for the button). `?table=3d` and
 The system's reduced-motion setting stills the camera and leaves out coins,
 confetti and the broom; broom and coins are still heard.
 
-**The opponent** is chosen by portraits while 3D is the chosen view
+**The opponent** is chosen by portraits, in either view of the table
 (`ui/OpponentSeat.tsx`, in both start screens): the three CPU opponents are radio
-buttons, a language model has its dropdowns and beside them the figure that will
-sit there. In 2D the start screens have the dropdowns alone and no portrait is
-loaded. The portraits (`ui/portraits/`, 304 x 216 pixels, less than 100 kB
+buttons, a language model has its dropdowns and beside them its figure. At the 2D
+table itself the opponents keep their emojis (`AIPlayerLabel.tsx`): at that size a
+portrait was no clearer. The portraits (`ui/portraits/`, 304 x 216 pixels, less than 100 kB
 together) are taken from the figures of the game by one command,
 `npx tsx scripts/portraits/make.ts`: run it again when a figure has changed. The
 light, and how each of them looks and is framed, are in `lab/portrait.lab.ts`.
-Their files are called `table3d-*`, and that keeps them out of the service
-worker's precache; like the scripts of the 3D table they are kept once loaded. The
-place of a portrait is there before it is, and if it cannot be loaded the emoji of
-the dropdown stands in.
+Their files are called `table3d-*`. The three CPU ones (36 kB) are in the service
+worker's precache, so that they are there without a network; those of the language
+models are not, and are kept once loaded (`scripts/build/precache.ts`). The
+place of a portrait is there before it is, and if it cannot be loaded the opponent's
+emoji stands in.
 
 The faces are what a visitor looks at first, so they do not wait for the rest:
 
@@ -95,8 +96,8 @@ The faces are what a visitor looks at first, so they do not wait for the rest:
   has chosen it before. It has to decide that as `useSettings.ts` does; its test
   compares the two. The app would ask a second later, together with sounds and the
   table's own files.
-- With the classic table on, they are asked for when somebody presses the switch
-  for 3D, and not before: the way to the start button leads over it.
+- With the classic table on, the start screen asks for them when it is drawn: nothing
+  of the 3D table competes with them, and the app's own scripts do not wait.
 - The big files of the table wait for portraits that are on their way
   (`portraitsFirst` in `ui/load.ts`), for 0.6 s at most, and not at all if there are
   none. The language models' portraits are fetched after the table, or as soon as one

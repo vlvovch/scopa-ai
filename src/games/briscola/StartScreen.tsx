@@ -104,12 +104,6 @@ function getOpponentCategory(name: BriscolaOpponentName, openrouterModel: string
   return 'ai';
 }
 
-function getCPUType(name: BriscolaOpponentName): CpuBotName {
-  if (name === 'random') return 'random';
-  if (name === 'expert') return 'expert';
-  return 'heuristic';
-}
-
 function getAIProvider(name: BriscolaOpponentName): AIProvider {
   if (name === 'openai') return 'openai';
   if (name === 'claude') return 'claude';
@@ -121,8 +115,7 @@ function getOpponentDescription(name: BriscolaOpponentName, t: Translation): str
   if (name === 'random') return t.start.briscolaRandomDesc;
   if (name === 'heuristic') return t.start.briscolaHeuristicDesc;
   if (name === 'expert') return t.start.briscolaExpertDesc;
-  if (name === 'gemini-free') return t.start.briscolaFreeDesc;
-  if (name === 'apple') return t.aiDescriptions.apple;
+  if (name === 'gemini-free' || name === 'apple') return t.aiDescriptions[name];
   return t.start.briscolaByokDesc(PROVIDER_INFO[getAIProvider(name)].label);
 }
 
@@ -448,19 +441,8 @@ export function StartScreen({
       </select>
     );
 
-    const choice = cat === 'cpu' ? (
-      <select
-        className={styles.dropdown}
-        value={getCPUType(current)}
-        onChange={(e) => onChange(e.target.value as CpuBotName)}
-      >
-        {CPU_BOTS.map((k) => (
-          <option key={k} value={k}>
-            {CPU_INFO[k].icon} {CPU_INFO[k].name}
-          </option>
-        ))}
-      </select>
-    ) : cat === 'free-ai' ? (
+    // AI provider and model dropdowns; the CPU opponents are chosen by their portraits
+    const models = cat === 'cpu' ? null : cat === 'free-ai' ? (
       <>
         {/* The proxy Gemini (no key) and OpenRouter's free models */}
         <select
@@ -558,16 +540,12 @@ export function StartScreen({
           const exhausted = remaining === 0 || !!info?.globalExhausted;
           return (
             <>
-              <p
-                className={styles.aiDescription}
-                style={{ opacity: 0.7, fontSize: '0.85em' }}
-              >
-                {/* The portrait needs the height, and "free proxy" stands above */}
-                {tableView !== '3d' && t.start.freeAINoKey}
-                {remaining !== null
-                  ? t.start.gamesRemaining(remaining, info!.gamesLimit)
-                  : t.start.limitedPerDay}
-              </p>
+              {/* The portrait needs the height: what the line above says is not said again */}
+              {remaining !== null && (
+                <p className={styles.aiDescription} style={{ opacity: 0.7, fontSize: '0.85em' }}>
+                  {t.start.gamesRemaining(remaining, info!.gamesLimit)}
+                </p>
+              )}
               {exhausted && (
                 <p
                   className={styles.aiDescription}
@@ -582,33 +560,20 @@ export function StartScreen({
       </>
     );
 
-    // At the 3D table the opponent has a face: the CPU ones are chosen by it
-    if (tableView === '3d') {
-      return (
-        <OpponentSeat
-          label={label}
-          opponent={current}
-          icon={cat === 'device-ai' ? '✦' : PROVIDER_INFO[provider].icon}
-          category={category}
-          cpus={CPU_BOTS.map((bot) => ({ bot, ...CPU_INFO[bot], about: getOpponentDescription(bot, t) }))}
-          onChooseCpu={onChange}
-          models={cat === 'cpu' ? null : choice}
-          narrow={gameMode === 'watch'}
-        >
-          {cat !== 'cpu' && description}
-        </OpponentSeat>
-      );
-    }
-
+    // The opponent has a face, in either view of the table: the CPU ones are chosen by it
     return (
-      <div className={styles.opponentSelector}>
-        <label className={styles.label}>{label}</label>
-        <div className={styles.dropdownRow}>
-          {category}
-          {choice}
-        </div>
-        {description}
-      </div>
+      <OpponentSeat
+        label={label}
+        opponent={current}
+        icon={cat === 'device-ai' ? '✦' : PROVIDER_INFO[provider].icon}
+        category={category}
+        cpus={CPU_BOTS.map((bot) => ({ bot, ...CPU_INFO[bot], about: getOpponentDescription(bot, t) }))}
+        onChooseCpu={onChange}
+        models={models}
+        narrow={gameMode === 'watch'}
+      >
+        {cat !== 'cpu' && description}
+      </OpponentSeat>
     );
   };
 

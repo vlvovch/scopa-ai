@@ -1,9 +1,10 @@
 /**
  * Has the page itself ask for the portraits of the three CPU opponents, if the
- * start screen is going to show them: a script in the head, before the app's
- * scripts and styles. The app would ask only when it has been loaded and has
- * drawn the start screen, and then everything else of the 3D table is asked for
- * in the same moment. Only the finished build knows the names of the files.
+ * 3D table is going to be on: a script in the head, before the app's scripts and
+ * styles. The app would ask only when it has been loaded and has drawn the start
+ * screen, and then everything else of the 3D table is asked for in the same
+ * moment. With the classic table nothing else comes then, and the page does not
+ * let its own scripts wait for pictures: the soft ones stand in until those are there. Only the finished build knows the names of the files.
  * Used by vite.config.ts and unit-tested.
  */
 export function withPortraitsAhead(html: string, files: readonly string[], base: string, opensWith: string | undefined): string {

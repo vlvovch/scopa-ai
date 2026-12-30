@@ -1,5 +1,4 @@
-// Who sits there is chosen by portraits at the 3D table, and by the
-// dropdowns alone at the classic one, where nothing of the portraits may show.
+// Who sits there is chosen by portraits, whichever view of the table is on.
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ComponentProps } from 'react';
 import { readFileSync } from 'node:fs';
@@ -8,6 +7,7 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { StartScreen as ScopaStart } from '../../components/UI/StartScreen';
 import { StartScreen as BriscolaStart } from '../../games/briscola/StartScreen';
 import type { TableView } from '../../hooks/useSettings';
+import { en } from '../../i18n/en';
 import { PORTRAITS } from './portraits';
 import { PREVIEWS } from './portraits/previews';
 
@@ -47,13 +47,30 @@ const previews = (page: string) => Object.values(PREVIEWS).filter((src) => page.
 const radios = (page: string) => page.match(/<input type="radio"[^>]*>/g) ?? [];
 const chosen = (page: string) => radios(page).filter((radio) => radio.includes('checked')).map((radio) => /value="(\w+)"/.exec(radio)![1]);
 
-it.each([['Scopa', scopa], ['Briscola', briscola]] as const)('leaves the start screen of %s alone at the classic table', (_, start) => {
-  const page = start('2d');
-  expect(pictures(page)).toEqual([]);
-  expect(previews(page)).toEqual([]);
-  expect(radios(page)).toEqual([]);
-  expect(page).toContain('🦊 Furbo</option>');
-  expect(page).not.toContain('radiogroup');
+/** Without the switch between the views, the only thing that may differ. */
+const withoutSwitch = (page: string) => {
+  const without = page.replace(/<div role="group"[^>]*data-testid="table-view-toggle">.*?<\/div>/, '');
+  expect(without).not.toBe(page);
+  return without;
+};
+
+it.each([['Scopa', scopa], ['Briscola', briscola]] as const)('has the same start screen for %s in either view of the table', (_, start) => {
+  expect(pictures(start('2d'))).toHaveLength(3);
+  expect(withoutSwitch(start('2d'))).toBe(withoutSwitch(start('3d')));
+});
+
+it('has it for the language models too', () => {
+  for (const selectedAI of ['claude', 'gemini-free', 'apple'] as const) {
+    expect(withoutSwitch(scopa('2d', { selectedAI }))).toBe(withoutSwitch(scopa('3d', { selectedAI })));
+    expect(withoutSwitch(briscola('2d', { opponentName: selectedAI }))).toBe(withoutSwitch(briscola('3d', { opponentName: selectedAI })));
+  }
+});
+
+it('says of the free AI that it needs no key and how many games there are, in both games', () => {
+  for (const page of [scopa('2d', { selectedAI: 'gemini-free' }), briscola('2d', { opponentName: 'gemini-free' })]) {
+    expect(page).toContain(en.aiDescriptions['gemini-free']);
+  }
+  expect(en.aiDescriptions['gemini-free']).toMatch(/No key needed.*3 games a day/);
 });
 
 it('offers the three CPU opponents as radio buttons with their portraits, in both games', () => {

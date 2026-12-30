@@ -113,7 +113,7 @@
   opacity: 0;
 }
 
-/* Only then: a portrait that is there already must not go soft again when 3D is chosen once more */
+/* Only then: a portrait that is there already must not go soft again when the CPU is chosen once more */
 @media (prefers-reduced-motion: no-preference) {
   .portrait .soft[data-shown='fading'] {
     transition: opacity 0.15s 0.18s;
@@ -311,7 +311,7 @@
   grid-column: 2 / -1;
 }
 
-/* What follows is as near as with the classic table */
+/* The lines under the dropdowns belong to them */
 .withModel > p {
   margin-top: calc(-1 * var(--space-1));
 }

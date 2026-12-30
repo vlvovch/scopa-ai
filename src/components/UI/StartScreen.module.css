@@ -183,15 +183,6 @@
   max-width: 180px;
 }
 
-.spectatorPlayer .opponentSelector {
-  margin-bottom: 0;
-}
-
-.spectatorPlayer .dropdownRow {
-  flex-direction: column;
-  align-items: stretch;
-}
-
 .spectatorPlayer .dropdown {
   width: 100%;
 }
@@ -300,22 +291,7 @@
   color: var(--color-text-primary);
 }
 
-/* Opponent selector with cascading dropdowns */
-.opponentSelector {
-  margin-bottom: var(--space-5);
-}
-
-.dropdownRow {
-  display: flex;
-  gap: var(--space-2);
-  justify-content: center;
-  /* Wraps at every width: the card is ~430px wide on every screen, and a
-     non-wrapping row squeezed the category and model selects down to their
-     90px minimum on desktops and iPads ("AI (you", "GPT-5"), while phones
-     (which already wrapped) put the model select on its own line. */
-  flex-wrap: wrap;
-}
-
+/* The opponent's dropdowns, placed by OpponentSeat.module.css */
 .dropdown {
   padding: var(--space-2) var(--space-3);
   /* room for the arrow (10px wide, 10px from the right) so it never overlaps the text */
@@ -363,12 +339,6 @@
 .providerRow .dropdown {
   flex: 1;
   min-width: 0;
-}
-
-.providerDropdown {
-  min-width: 120px !important;
-  width: auto;
-  flex-shrink: 0 !important;
 }
 
 .freeAILabel {
@@ -573,10 +543,6 @@
     font-size: 1rem;
   }
 
-  .dropdownRow {
-    flex-wrap: wrap;
-  }
-
   .dropdown {
     font-size: 0.8rem;
     min-width: 80px;
@@ -677,11 +643,6 @@
 
   .providerRow {
     gap: var(--space-1);
-  }
-
-  .providerDropdown {
-    min-width: 100px !important;
-    font-size: 0.8rem;
   }
 }
 
