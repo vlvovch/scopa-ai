@@ -74,6 +74,19 @@ const euler = new Euler(0, 0, 0, 'YXZ');
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/** The smaller one, without a corner where they meet (`k` wide). */
+const softMin = (a: number, b: number, k: number) => Math.min(a, b) - Math.max(0, k - Math.abs(a - b)) ** 2 / (4 * k);
+
+/** The glasses' lower edge stays so high above the table: anywhere, over the cards in the stand, while the tail plays or takes, and while it draws a card up before his face. */
+const ABOVE = { table: 0.08, cards: 2.5, tail: 2.2, drawing: 3 } as const;
+/** For a card that comes up he draws back his head by so much. */
+const DRAWS_BACK = 0.55;
+/** Degrees: no higher does he hold his chin only for the glasses' sake. */
+const CHIN_UP = -4;
+/** So quickly he makes room, and so slowly he comes back: his head never drops when what was in its way is gone at once. */
+const MAKES_ROOM = 2.8, COMES_BACK = 1;
+/** The rims are so thick, and a little more. */
+const WIRE = 0.03;
 
 /** Places of the tail's end, from the tip on, around the thing it holds. */
 type Grip = readonly Vec3[];
@@ -130,6 +143,8 @@ export class Snake implements Character {
   private readonly lead = new Vector3();
   private readonly trail = [new SpringVector(), new SpringVector(), new SpringVector()];
   private readonly tieLag = new SpringVector();
+  /** How far he draws his head back (0..1), how much less he bends it (degrees), how much higher he sits. */
+  private readonly room = new SpringBank(3);
   private readonly fan: { position: Vector3; rotation: Quaternion };
   private readonly shake = new Vector3();
   private wave = 0;
@@ -179,6 +194,7 @@ export class Snake implements Character {
     });
     this.tieLag.frequency = 3;
     this.tieLag.damping = 0.3;
+    this.room.damping.fill(1);
 
     this.fanAnchor.position.set(...STAND.at);
     this.fanAnchor.quaternion.setFromEuler(euler.set(STAND.lean, STAND.turn, 0));
@@ -267,7 +283,7 @@ export class Snake implements Character {
     this.springs.step(dt, this.haste);
     this.swing(dt);
     this.gaze.update(dt, this.haste, this.count > 0 ? v3.copy(this.fan.position).setY(1.3) : null, this.glance(), this.headCentre);
-    this.moveHead();
+    this.moveHead(dt);
     this.moveBody(dt);
     this.gaze.aim(dt, this.haste, this.head.rotation, this.headCentre);
     this.moveFace(dt);
@@ -293,7 +309,9 @@ export class Snake implements Character {
     const reaching = sweep.active ? 0.8 : play.active ? play.state.reaching : 0;
     if (reaching > 0) {
       const goal = sweep.active ? sweep.at : play.state.wrist;
-      c[channelIndex.lean] = reaching * (4 + 1.6 * goal.z);
+      // Not yet while the card is held up: he would run his glasses into it
+      const low = sweep.active ? 1 : 1 - ease(0.9, 2, goal.y);
+      c[channelIndex.lean] = reaching * low * (4 + 1.6 * goal.z);
       c[channelIndex.sway] = reaching * clamp(goal.x * 3, -7, 7);
       c[channelIndex.nod] += reaching * 5;
     }
@@ -344,7 +362,7 @@ export class Snake implements Character {
     return this.pose.look;
   }
 
-  private moveHead(): void {
+  private moveHead(dt: number): void {
     const { gaze, clock: t, lead } = this;
     const lean = this.value('lean'), sway = this.value('sway'), rise = this.value('rise');
     // He is never quite still: the head draws a slow, flat figure in the air
@@ -356,10 +374,59 @@ export class Snake implements Character {
     const nod = gaze.headPitch / DEG + this.value('nod') + lean * 0.35 + noise3(t * 0.31, 11, 0, 2) * 1.4;
     const turn = gaze.headYaw / DEG + this.value('turn') + this.value('twist') + noise3(t * 0.27, 13, 0, 2) * 1.8;
     const tilt = this.value('tilt') + sway * 0.4 + noise3(t * 0.21, 17, 0, 2) * 2.4;
-    headTurn.setFromEuler(euler.set(nod * DEG, turn * DEG, -tilt * DEG));
+    const bent = this.overThings(nod, turn, tilt, dt);
+    headTurn.setFromEuler(euler.set(bent * DEG, turn * DEG, -tilt * DEG));
     this.headCentre.set(...HEAD).add(lead);
     v1.set(...JOINT).multiplyScalar(HEAD_SIZE).applyQuaternion(headTurn).add(this.headCentre);
     this.head.aim(headTurn, v2.copy(v1).sub(this.head.restPosition));
+  }
+
+  /**
+   * The glasses hang far out before his head: he bends it (degrees, as `nod`)
+   * only until they are clear of what lies or moves below them, and looks down
+   * on the rest with his eyes. If that is not enough, he sits up. What is in
+   * the way comes and goes from one picture to the next (his last card, the
+   * tail); his head goes there by a spring.
+   */
+  private overThings(nod: number, turn: number, tilt: number, dt: number): number {
+    const { play, sweep, tail, lead, room } = this;
+    // How far a card and the tail behind it are up before his face
+    const card = !play.active || play.state.gone ? 0 : play.drawing ? 1 : ease(0.7, 1.3, play.card.y);
+    // The tail is at work, or not yet home from it
+    const works = play.active || sweep.active || tail.passes;
+    const ahead = (GLASSES.at[2] + this.slip() * GLASSES.slip[2]) * HEAD_SIZE;
+    const overCards = this.count > 0 ? ease(-0.2, 0.4, lead.x + ahead * Math.sin(turn * DEG)) : 0;
+    const wants = this.above(Math.max(works ? ABOVE.tail : ABOVE.table, ABOVE.drawing * card, ABOVE.cards * overCards), nod, tilt);
+    [card, nod - wants.bent, wants.up].forEach((goal, i) => {
+      room.target[i] = goal;
+      room.frequency[i] = goal > room.value[i] ? MAKES_ROOM : COMES_BACK;
+    });
+    if (dt === 0) room.settle();
+    else room.step(dt);
+    lead.z -= DRAWS_BACK * room.value[0];
+    lead.y += room.value[2];
+    // When he looks up, less is left to hold back than the spring still does: that must not throw his chin up
+    const back = -softMin(-softMin(nod, CHIN_UP, 8), room.value[1] - nod, 4);
+    // The table is always there: no spring is late for it
+    const { bent, up } = this.above(ABOVE.table, back, tilt);
+    lead.y += up;
+    return bent;
+  }
+
+  /** How far he may bend his head, and how much higher he has to sit, for the glasses' lower edge to stay above `floor`. */
+  private above(floor: number, nod: number, tilt: number): { bent: number; up: number } {
+    const { at, slip: down, ring, apart } = GLASSES;
+    const slip = this.slip();
+    const ahead = (at[2] + slip * down[2]) * HEAD_SIZE, below = (ring + WIRE - at[1] - slip * down[1]) * HEAD_SIZE;
+    const far = Math.hypot(ahead, below), angle = Math.atan2(below, ahead) / DEG;
+    const height = HEAD[1] + this.lead.y - (apart + ring) * HEAD_SIZE * Math.abs(Math.sin(tilt * DEG)) - floor;
+    const most = Math.asin(clamp(height / far, -1, 1)) / DEG - angle;
+    const bent = softMin(nod, Math.max(CHIN_UP, most), 8);
+    return { bent, up: Math.max(0, far * Math.sin((bent + angle) * DEG) - height) };
+  }
+
+  private slip(): number {
+    return clamp(this.value(TRICKS.slip), -0.05, 1.25);
   }
 
   private moveBody(dt: number): void {
@@ -456,7 +523,7 @@ export class Snake implements Character {
     eyes.turn(gaze.left, gaze.right);
     eyes.setPupil(clamp(this.value('pupil'), 0.4, 1.5));
 
-    const slip = clamp(this.value(TRICKS.slip), -0.05, 1.25);
+    const slip = this.slip();
     skeleton.get('glasses').bend(q1.setFromAxisAngle(X, 7 * slip * DEG), v1.set(...GLASSES.slip).multiplyScalar(slip));
     // The hat goes up and back about its rear edge; raised brows push it up from below
     const hat = Math.max(-0.02, this.value(TRICKS.hat));
@@ -498,6 +565,7 @@ export class Snake implements Character {
     const { weight } = play.state;
     // With a card by itself it goes where the card goes
     tail.mind(sweep.active ? 1 - sweep.single : 0, dt);
+    tail.passFan(sweep.active, play.active, dt);
     if (sweep.active) {
       sweep.loop(tail.pinned);
       if (sweep.single > 0) this.holdUp(sweep);

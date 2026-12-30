@@ -11,7 +11,7 @@
 // It comes up from behind the table edge at his right. The first component
 // of all vectors points out, to that side.
 
-import { Box3, Quaternion, Vector3 } from 'three';
+import { Box3, Euler, Quaternion, Vector3 } from 'three';
 import type { Stack } from '../../cards/CardTable';
 import { CARD_H, CARD_W, CHARACTER } from '../../space';
 import { smooth } from '../rig/CardPlay';
@@ -22,6 +22,7 @@ import { SpringVector } from '../rig/spring';
 import { TAIL_AT } from './plan';
 import { SnakeSpine } from './SnakeSpine';
 import { tailRadius } from './tubes';
+import { STAND } from './wear';
 
 /** Radians the last stretch curls. */
 const CURL: Record<FingerPoseName, number> = {
@@ -44,8 +45,15 @@ const FAR_BELOW = new Vector3(-2.2, -7, 0);
 const NONE = new Vector3();
 /** Room for the cards that lie under it. */
 const AIR = 0.03;
-/** From so far away it begins to rise over a stack of cards. */
+/** From so far away it begins to rise over a stack of cards, or to come out before the fan. */
 const CLIMB = 0.6;
+/** The holder and the cards in it, from STAND.at: to either side, up, and how far the wood comes out before them. */
+const FAN = { half: 0.9, high: 1.75, wood: 0.17 } as const;
+/** That way the cards face, and what is right and up on them. */
+const stand = new Quaternion().setFromEuler(new Euler(STAND.lean, STAND.turn, 0, 'YXZ'));
+const FACE = new Vector3(0, 0, 1).applyQuaternion(stand);
+const RIGHT = new Vector3(1, 0, 0).applyQuaternion(stand);
+const UP = new Vector3(0, 1, 0).applyQuaternion(stand);
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 
@@ -78,11 +86,14 @@ export class Tail {
   /** What roomOf() says of the stacks in its way, and how much it minds them, 0..1. */
   stacks: readonly Box3[] = [];
   private minds = 0;
+  /** How much it keeps before the fan, 0..1. */
+  private before = 0;
 
   constructor(skeleton: RigSkeleton) {
     this.spine = new SnakeSpine(skeleton, 'tail', TAIL_AT, ARC_POINTS + 4, new Vector3(0, 0, 1), (p, d) => {
       overTable(p, d);
       this.overStacks(p, d);
+      this.beforeFan(p, d);
     });
     const { place, points, curls, bend, elbow: middle, edge } = this;
     [place.frequency, place.damping] = [1.75, 0.8];
@@ -148,6 +159,28 @@ export class Tail {
   mind(amount: number, dt: number): void {
     // Up in time, and down only when it is on its way back
     this.minds += (amount - this.minds) * (1 - Math.exp((amount > this.minds ? -14 : -4) * dt));
+  }
+
+  /** While it takes cards it stays before the fan, and on its way home until it is past it; it only goes behind the cards to play one (`plays`). */
+  passFan(takes: boolean, plays: boolean, dt: number): void {
+    const { x, y } = this.spine.nodes[0];
+    const goal = takes || (!plays && this.before > 0.5 && x > STAND.at[0] - FAN.half && y < FAN.high) ? 1 : 0;
+    this.before += (goal - this.before) * (1 - Math.exp((goal ? -14 : -6) * dt));
+  }
+
+  /** It is before the fan, with cards or on its way home: just where his glasses are when he bends his head. */
+  get passes(): boolean {
+    return this.before > 0.5;
+  }
+
+  private beforeFan(p: Vector3, d: number): void {
+    const { before } = this;
+    if (before < 0.01) return;
+    const x = p.x - STAND.at[0], y = p.y - STAND.at[1], z = p.z - STAND.at[2];
+    const along = x * RIGHT.x + y * RIGHT.y + z * RIGHT.z, up = x * UP.x + y * UP.y + z * UP.z;
+    const away = Math.hypot(Math.max(0, Math.abs(along) - FAN.half), Math.max(0, up - FAN.high));
+    const lacks = tailRadius(d) + FAN.wood - (x * FACE.x + y * FACE.y + z * FACE.z);
+    if (away < CLIMB && lacks > 0) p.z += (lacks / FACE.z) * before * smooth(1 - away / CLIMB);
   }
 
   private overStacks(p: Vector3, d: number): void {

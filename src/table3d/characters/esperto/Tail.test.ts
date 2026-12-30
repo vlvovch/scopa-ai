@@ -2,10 +2,10 @@
 // on top of the table and of the stacks all along, never leaps, and nobody
 // sees where it ends.
 
-import { Box3, Euler, Matrix4, MeshBasicMaterial, SkinnedMesh, Vector3 } from 'three';
+import { Box3, Euler, Matrix4, MeshBasicMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Gather } from '../../cards/gather';
-import { deckPose, layoutFor, type LyingPose, pilePose, scopaPose, tablePose, trickPose } from '../../cards/layout';
+import { deckPose, fanPose, layoutFor, type LyingPose, pilePose, scopaPose, tablePose, trickPose } from '../../cards/layout';
 import { Pose } from '../../cards/motion';
 import { CARD_H, CARD_W, CHARACTER, OPPONENT_SEAT } from '../../space';
 import type { PlayManner } from '../Character';
@@ -122,7 +122,7 @@ describe.each(Object.entries(SHAPES))('Esperto\'s tail on a %s table', (_, aspec
   });
 });
 
-it.each(Object.entries(SHAPES))('pushes the card of a scopa under the others with the end of its tail on it (%s)', (_, aspect) => {
+it.each(Object.entries(SHAPES))('pushes the card of a scopa under the others with the end of its tail on it, and goes home before the cards in the holder (%s)', (_, aspect) => {
   const { skeleton, mesh, snake } = sit();
   const layout = layoutFor(aspect, 'scopa');
   const show = new Pose();
@@ -137,8 +137,18 @@ it.each(Object.entries(SHAPES))('pushes the card of a scopa under the others wit
   const pile = under(pilePose(layout, 'cpu', 7, '7')), at = new Vector3(), card = new Pose();
   const { position, skinIndex } = mesh.geometry.attributes, tail = skeleton.indexOf('tail0');
   const skin = Array.from({ length: position.count }, (_, v) => v).filter((v) => skinIndex.getX(v) >= tail && skinIndex.getX(v) < tail + TAIL_AT.length && v % 3 === 0);
-  let inPile = 0, touches = Infinity;
-  for (let time = DT; time < gather.laid + 0.4; time += DT) {
+  // Two are left in the holder
+  const held = [0, 1].map((slot) => {
+    const { x, y, z, roll } = fanPose(slot, 2), one = new Object3D();
+    one.position.set(x, y, z);
+    one.rotation.z = roll;
+    snake.fanAnchor.add(one);
+    one.updateWorldMatrix(true, false);
+    return one.matrixWorld.clone().invert();
+  });
+  const seen = new Vector3();
+  let inPile = 0, touches = Infinity, inHand = 0;
+  for (let time = DT; time < gather.laid + 0.8; time += DT) {
     snake.update(DT);
     if (time < gather.down) continue;
     const pushes = time > gather.down + 0.06 && time < gather.lets;
@@ -147,11 +157,17 @@ it.each(Object.entries(SHAPES))('pushes the card of a scopa under the others wit
     for (const v of skin) {
       mesh.getVertexPosition(v, at).add(snake.object.position);
       if (pile.containsPoint(at)) inPile = Math.max(inPile, pile.max.y - at.y);
+      for (const card of held) {
+        seen.copy(at).applyMatrix4(card);
+        if (Math.abs(seen.x) < CARD_W / 2 && Math.abs(seen.y) < CARD_H / 2) inHand = Math.max(inHand, -seen.z);
+      }
       nearest = Math.min(nearest, at.distanceTo(card.position));
     }
     if (pushes) touches = Math.min(touches, (CARD_H / 2) * card.scale - nearest);
   }
   expect(inPile).toBeLessThan(0.01);
+  // Straight home it would come 0.5 out behind them
+  expect(inHand).toBe(0);
   // All the time some way in from the edge
   expect(touches).toBeGreaterThan(0.05);
 });

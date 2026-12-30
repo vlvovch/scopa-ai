@@ -972,7 +972,15 @@ grid. While it draws cards along it rises over the deck and the piles
 (`CollectPlan.stacks`; the cards' way does not depend on it), and it always lies
 around the player's side of them (`TURNS` in `TailSweep.ts`), or it would lie
 across itself. From one hold to the next (hat, glasses, card) it catches up in
-about 0.2 s (`Tail.pin`). `slide` needs a free way over the cloth
+about 0.2 s (`Tail.pin`). His glasses hang far out before his face, just where the
+tail draws a card up and carries it past: `overThings` in `esperto/Snake.ts` keeps
+their lower edge above the table, the cards in the stand and the tail at work
+(`ABOVE`), so he bends his head only that far, looks down on the rest with his
+eyes, as far as those turn, and draws back his head for a card that comes up. He
+makes room quickly and comes back slowly (`room`): what is in the way can be gone
+from one picture to the next, such as his last card, and his head must not jump.
+And when he looks up while he still makes room, his chin must not fly up (`back`);
+`esperto/glasses.test.ts` measures it. `slide` needs a free way over the cloth
 (`cards/slideWay.ts`), not under the hand with the fan nor over a scopa, and a
 place to begin that is not right beside one, for the card comes down there turned
 a little (`ASKEW`); otherwise it becomes `lay`. `slide` and `show` take longer,
