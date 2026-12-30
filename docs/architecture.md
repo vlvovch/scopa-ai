@@ -254,8 +254,8 @@ The PWA requires correct MIME types for Chrome to recognize it as installable:
 example.com {
     root * /var/www/scopa
     file_server
-    # {path}/index.html serves the Briscola page the Scopa build writes
-    # (briscola/index.html, see docs/deployment.md)
+    # {path}/index.html serves the Briscola and Italian pages the Scopa build
+    # writes (briscola/index.html, it/index.html, see docs/deployment.md)
     try_files {path} {path}/index.html /index.html
 
     # PWA manifest MIME type
@@ -339,10 +339,15 @@ files written by hand; no build step touches them (added 2026-11-11).
   be checked against the files.
 
 The start screens' footers link to the rules page of the game on screen, in the
-interface language (`src/components/UI/RulesPageLink.tsx`, paths in `RULES_PAGES`
-of `src/platform/links.ts`; the test checks they name existing pages). Website
-only: inside the packaged app the page would replace the game, and the itch.io
-builds run from a subpath.
+interface language and then its twin in the other language, and the first-visit
+game chooser does the same for both games (`src/components/UI/RulesPageLink.tsx`,
+paths in `RULES_PAGES` of `src/platform/links.ts`; the test checks they name
+existing pages). Both languages, because search engines see the app in one
+language only and never come back: as a first visitor, they see the chooser at
+`/` in English and at `/it/` (the Italian home page,
+`scripts/build/gamePageHead.ts`) in Italian. When only the interface language
+was linked, Google had not indexed the Italian pages for weeks. Website only: inside the packaged app the page would replace the game,
+and the itch.io builds run from a subpath.
 
 The page title search engines show comes from `VITE_PAGE_TITLE` in each
 `.env.<game>` ("Scopa Online: … | Scopa AI"), separate from the app's short name

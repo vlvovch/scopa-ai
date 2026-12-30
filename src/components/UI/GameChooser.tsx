@@ -7,11 +7,16 @@
 //
 // Each option carries its signature card (see signatureCards.ts), rendered
 // by the shared CardImage in the default (Napoletane) deck.
+//
+// Below them, the rules pages of both games in both languages (website only):
+// this is the page search engines see at / and /it/, as they never come back.
 
+import { Fragment } from 'react';
 import { GAME_IDS, GAME_NAMES, type GameId } from '../../games/gameSelection';
 import { preloadGame } from '../../games/gameLoaders';
 import { CardImage } from '../Card/CardImage';
 import { LanguageToggle } from './LanguageToggle';
+import { RulesPageLinks, showsRulesPages } from './RulesPageLink';
 import { SIGNATURE_CARD } from './signatureCards';
 import { useT } from '../../i18n/LanguageContext';
 import styles from './GameChooser.module.css';
@@ -55,6 +60,16 @@ export function GameChooser({ defaultGame, onChoose }: GameChooserProps) {
           ))}
         </div>
         <p className={styles.hint}>{t.common.chooserHint}</p>
+        {showsRulesPages() && (
+          <p className={styles.rules}>
+            {order.map((id, index) => (
+              <Fragment key={id}>
+                {index > 0 && ' | '}
+                <RulesPageLinks game={id} />
+              </Fragment>
+            ))}
+          </p>
+        )}
       </div>
     </div>
   );

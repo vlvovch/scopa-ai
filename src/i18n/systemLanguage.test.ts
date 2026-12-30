@@ -1,16 +1,18 @@
-// Which language the app starts in: the saved choice, else the system's
-// choice for the app (iOS), else the browser's list, else English.
+// Which language the app starts in: the saved choice, else the page's (the
+// Italian home page, /it/), else the system's choice for the app (iOS), else
+// the browser's list, else English.
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { detectLanguage } from './LanguageContext';
+import { detectLanguage, languageOfPage } from './LanguageContext';
 import { getSystemLanguage, setSystemLanguage } from './systemLanguage';
 
-function environment(stored: string | null, browser: string[]) {
+function environment(stored: string | null, browser: string[], pathname = '/') {
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => (key === 'scopa-language' ? stored : null),
     setItem: () => {},
     removeItem: () => {},
   });
   vi.stubGlobal('navigator', { languages: browser, language: browser[0] });
+  vi.stubGlobal('window', { location: { pathname } });
 }
 
 afterEach(() => {
@@ -52,5 +54,24 @@ describe('detectLanguage', () => {
     environment('en', ['it-IT']);
     setSystemLanguage('it');
     expect(detectLanguage()).toBe('en');
+    environment('en', ['en-US'], '/it/');
+    expect(detectLanguage()).toBe('en');
+  });
+
+  it('opens the Italian home page in Italian for a browser set to English, as a search engine is', () => {
+    environment(null, ['en-US'], '/it/');
+    expect(detectLanguage()).toBe('it');
+    environment(null, ['en-US'], '/');
+    expect(detectLanguage()).toBe('en');
+  });
+});
+
+describe('languageOfPage', () => {
+  it('knows only the Italian home page, with or without the slash', () => {
+    expect(languageOfPage('/it/')).toBe('it');
+    expect(languageOfPage('/it')).toBe('it');
+    for (const other of ['/', '/scopa', '/briscola', '/italia', '/it/x', '/join/SCOPA-AB12']) {
+      expect(languageOfPage(other), other).toBeNull();
+    }
   });
 });

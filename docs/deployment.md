@@ -166,7 +166,8 @@ your-domain.com {
     # Static files for the SPA. The middle entry serves a folder's own
     # index.html when the build has one: the Scopa build writes
     # briscola/index.html, the app page with Briscola's title, description
-    # and canonical address (see "Both games on one origin" below).
+    # and canonical address, and it/index.html, the Italian home page (see
+    # "Both games on one origin" below).
     # Compressed here only: /ws and /api have nothing to gain from it.
     handle {
         root * /var/www/scopa-ai
@@ -214,6 +215,13 @@ loaded chunk and is reachable at `/briscola` (Scopa site) or `/scopa`
   `try_files` serves it for `/briscola`. Without that entry nothing breaks:
   the path gets `index.html` as before. Only the Scopa site has such a page;
   it is meant to become the home of both games.
+- **The Italian home page:** the Scopa build also writes `it/index.html`,
+  served for `/it/` and `/it` by the same `try_files` entry, with no other
+  server change: the Scopa page with an Italian title and description,
+  `<html lang="it">` and canonical `https://playscopa.net/it/`; the app opens
+  in Italian there unless the visitor saved another language. It and the
+  home page name each other with hreflang links (`scripts/build/gamePageHead.ts`).
+  `/it/` is in `public/sitemap.xml`.
 - **Multiplayer:** set **both** `VITE_WS_URL` and `VITE_BRISCOLA_WS_URL`
   for **both** builds. The simplest option needs no proxy change: give each
   build the other server's absolute URL (`VITE_BRISCOLA_WS_URL=wss://briscola.your-domain.com/ws`

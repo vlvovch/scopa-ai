@@ -1,12 +1,13 @@
-// https://playscopa.net/briscola is the app page with Briscola's head (see
-// gamePageHead.ts). The build writes it from the finished index.html, so
-// this test rebuilds that head from the real index.html and .env files.
+// https://playscopa.net/briscola is the app page with Briscola's head, and
+// https://playscopa.net/it/ the Italian home page (see gamePageHead.ts). The
+// build writes both from the finished index.html, so this test rebuilds
+// their heads from the real index.html and .env files.
 
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { withGameHead, type GameHead } from './gamePageHead';
+import { ITALIAN_HOME, withGameHead, withLanguageAlternates, withoutLanguageAlternates, type GameHead } from './gamePageHead';
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -29,6 +30,8 @@ function builtScopaPage(): string {
 
 const scopa = envOf('scopa');
 const briscola = envOf('briscola');
+/** The home page as the Scopa web build writes it: with the hreflang links of itself and /it/ (vite.config.ts, italianHomePage). */
+const mainPage = () => withLanguageAlternates(builtScopaPage(), scopa.VITE_SITE_URL);
 const BRISCOLA_PAGE: GameHead = {
   name: briscola.VITE_APP_NAME,
   title: briscola.VITE_PAGE_TITLE,
@@ -40,8 +43,8 @@ const BRISCOLA_PAGE: GameHead = {
 };
 
 describe('the Briscola page of the Scopa site', () => {
-  const source = builtScopaPage();
-  const page = withGameHead(source, BRISCOLA_PAGE);
+  const source = mainPage();
+  const page = withGameHead(withoutLanguageAlternates(source), BRISCOLA_PAGE);
   const head = page.slice(0, page.indexOf('</head>'));
 
   it('names Briscola in its title, description and share card', () => {
@@ -87,6 +90,7 @@ describe('the Briscola page of the Scopa site', () => {
     expect(rest).not.toContain(`"${scopa.VITE_SITE_URL}/"`);
     expect(rest).not.toContain(scopa.VITE_THEME_COLOR);
     expect(rest).not.toMatch(/href="\/(pwa-\d+\.png|scopa-icon\.svg)"/);
+    expect(rest).not.toContain('hreflang');
     expect(page.slice(page.indexOf('</head>'))).toBe(source.slice(source.indexOf('</head>')));
   });
 
@@ -98,5 +102,72 @@ describe('the Briscola page of the Scopa site', () => {
   it('escapes what it writes into the page', () => {
     const odd = withGameHead(source, { ...BRISCOLA_PAGE, description: 'Tricks & "trumps" <fast>' });
     expect(odd).toContain('<meta name="description" content="Tricks &amp; &quot;trumps&quot; &lt;fast&gt;" />');
+  });
+});
+
+const ITALIAN_PAGE: GameHead = {
+  name: scopa.VITE_APP_NAME,
+  title: scopa.VITE_PAGE_TITLE_IT,
+  description: scopa.VITE_APP_DESCRIPTION_IT,
+  themeColor: scopa.VITE_THEME_COLOR,
+  url: `${scopa.VITE_SITE_URL}${ITALIAN_HOME}`,
+  icons: '',
+  svgIcon: scopa.VITE_ICON_PATH,
+  lang: 'it',
+};
+
+describe('the Italian home page of the Scopa site', () => {
+  const main = mainPage();
+  const page = withGameHead(main, ITALIAN_PAGE);
+  const head = page.slice(0, page.indexOf('</head>'));
+  const alternates = [
+    '<link rel="alternate" hreflang="en" href="https://playscopa.net/" />',
+    '<link rel="alternate" hreflang="it" href="https://playscopa.net/it/" />',
+    '<link rel="alternate" hreflang="x-default" href="https://playscopa.net/" />',
+  ];
+
+  it('is in Italian, with a title and description of a sensible length', () => {
+    expect(page).toContain('<html lang="it">');
+    expect(main).toContain('<html lang="en">');
+    const title = scopa.VITE_PAGE_TITLE_IT;
+    expect(title).toMatch(/^Scopa online gratis: .{10,} \| Scopa AI$/);
+    expect(title.length).toBeLessThanOrEqual(65);
+    expect(scopa.VITE_APP_DESCRIPTION_IT.length).toBeGreaterThanOrEqual(110);
+    expect(scopa.VITE_APP_DESCRIPTION_IT.length).toBeLessThanOrEqual(160);
+    expect(head).toContain(`<title>${title}</title>`);
+    expect(head).toContain(`<meta property="og:title" content="${title}" />`);
+    expect(head).toContain(`<meta name="twitter:title" content="${title}" />`);
+    expect(head).toContain(`<meta name="description" content="${scopa.VITE_APP_DESCRIPTION_IT}" />`);
+    expect(head).toContain(`<meta property="og:description" content="${scopa.VITE_APP_DESCRIPTION_IT}" />`);
+    expect(head).not.toContain(scopa.VITE_PAGE_TITLE);
+    expect(head).not.toContain(scopa.VITE_APP_DESCRIPTION);
+  });
+
+  it('is its own canonical address, and it and the home page name each other', () => {
+    expect(head).toContain('<link rel="canonical" href="https://playscopa.net/it/" />');
+    expect(head).toContain('<meta property="og:url" content="https://playscopa.net/it/" />');
+    expect(main).toContain('<link rel="canonical" href="https://playscopa.net/" />');
+    for (const link of alternates) {
+      expect(head).toContain(link);
+      expect(main.slice(0, main.indexOf('</head>'))).toContain(link);
+    }
+  });
+
+  it("keeps the Scopa site's icons, colour and share image", () => {
+    expect(head).toContain('<meta property="og:image" content="https://playscopa.net/pwa-512.png" />');
+    expect(head).toContain('<link rel="icon" type="image/svg+xml" href="/scopa-icon.svg" />');
+    expect(head).toContain('<link rel="icon" type="image/png" sizes="512x512" href="/pwa-512.png" />');
+    expect(head).toContain(`<meta name="theme-color" content="${scopa.VITE_THEME_COLOR}" />`);
+    expect(head).toContain('<meta property="og:site_name" content="Scopa AI" />');
+  });
+
+  it('changes nothing after the head', () => {
+    expect(page.slice(page.indexOf('</head>'))).toBe(main.slice(main.indexOf('</head>')));
+  });
+
+  it('adds the hreflang links once, and only to a page it recognises', () => {
+    expect(() => withLanguageAlternates(main, scopa.VITE_SITE_URL)).toThrow(/already/);
+    expect(() => withLanguageAlternates(builtScopaPage().replace('<link rel="canonical"', '<link rel="canonical-x"'), scopa.VITE_SITE_URL)).toThrow(/canonical/);
+    expect(withoutLanguageAlternates(main)).toBe(builtScopaPage());
   });
 });

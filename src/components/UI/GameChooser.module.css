@@ -127,6 +127,18 @@
   opacity: 0.8;
 }
 
+.rules {
+  margin: var(--space-2) 0 0;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--color-text-secondary);
+  opacity: 0.8;
+}
+
+.rules a {
+  color: inherit;
+}
+
 @media (max-width: 600px) {
   .screen {
     /* keep the card's top clear of the fixed language toggle */

@@ -63,8 +63,8 @@ const SITEMAPS: Record<GameId, string> = {
   briscola: 'variants/briscola/sitemap.xml',
 };
 
-/** Paths the app itself answers (src/games/gameSelection.ts). */
-const APP_ROUTES = ['/', '/scopa', '/briscola'];
+/** Paths the app itself answers (src/games/gameSelection.ts; /it/ is the Italian home page, scripts/build/gamePageHead.ts). */
+const APP_ROUTES = ['/', '/it/', '/scopa', '/briscola'];
 
 const read = (rel: string) => readFileSync(path.join(PUBLIC, rel), 'utf8');
 const urlOf = (file: string) => `${HOME}/${file}`;

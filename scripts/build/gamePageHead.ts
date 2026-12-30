@@ -16,7 +16,15 @@
  * docs/deployment.md); without that rule the path keeps getting index.html,
  * as before.
  *
- * Used by vite.config.ts (otherGamePage) and unit-tested.
+ * The same build writes the Italian home page, <outDir>/it/index.html
+ * (https://playscopa.net/it/): the Scopa page with an Italian title and
+ * description, `<html lang="it">` and its own canonical address; the app
+ * opens in Italian there (src/i18n/LanguageContext.tsx). The home page and
+ * the Italian one name each other as translations (hreflang, below); the
+ * Briscola page has no translation and names none. The same `try_files`
+ * rule serves it.
+ *
+ * Used by vite.config.ts (otherGamePage, italianHomePage) and unit-tested.
  */
 export interface GameHead {
   /** The game's name, e.g. "Briscola AI" (og:site_name, image alt text). */
@@ -31,7 +39,12 @@ export interface GameHead {
   icons: string;
   /** Site path of the game's SVG icon, e.g. /variants/briscola/briscola-icon.svg. */
   svgIcon: string;
+  /** The page's language, when it is not the one of index.html, e.g. "it" (<html lang>). */
+  lang?: string;
 }
+
+/** Site path of the Italian home page on the main site; its canonical form, with the slash. */
+export const ITALIAN_HOME = '/it/';
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -56,6 +69,7 @@ function replacements(head: GameHead): Array<[before: string, value: string]> {
     ['<link rel="icon" type="image/png" sizes="512x512" href="', `${head.icons}/pwa-512.png`],
     ['<link rel="icon" type="image/png" sizes="192x192" href="', `${head.icons}/pwa-192.png`],
     ['<link rel="icon" type="image/svg+xml" href="', head.svgIcon],
+    ...(head.lang ? [['<html lang="', head.lang] as [string, string]] : []),
   ];
 }
 
@@ -79,4 +93,35 @@ export function withGameHead(html: string, head: GameHead): string {
     out = out.slice(0, from) + escapeHtml(value) + out.slice(to);
   }
   return out;
+}
+
+const CANONICAL = '<link rel="canonical" href="';
+const ALTERNATE = /\n[ \t]*<link rel="alternate" hreflang="[^"]+" href="[^"]+" \/>/g;
+
+/**
+ * The main page with the links that name the English home page and the
+ * Italian one as translations of each other (hreflang), right after its
+ * canonical link. Both pages carry the same three, so each names the other.
+ */
+export function withLanguageAlternates(html: string, siteUrl: string): string {
+  const start = html.indexOf(CANONICAL);
+  if (start < 0 || html.indexOf(CANONICAL, start + 1) >= 0) {
+    throw new Error('withLanguageAlternates: expected exactly one <link rel="canonical"> in index.html');
+  }
+  if (html.match(ALTERNATE)) throw new Error('withLanguageAlternates: index.html already has hreflang links');
+  const lineStart = html.lastIndexOf('\n', start) + 1;
+  const indent = html.slice(lineStart, start);
+  const lineEnd = html.indexOf('\n', start);
+  if (lineEnd < 0) throw new Error('withLanguageAlternates: index.html ends on its canonical link');
+  const links = [
+    ['en', `${siteUrl}/`],
+    ['it', `${siteUrl}${ITALIAN_HOME}`],
+    ['x-default', `${siteUrl}/`],
+  ].map(([lang, href]) => `\n${indent}<link rel="alternate" hreflang="${lang}" href="${escapeHtml(href)}" />`);
+  return html.slice(0, lineEnd) + links.join('') + html.slice(lineEnd);
+}
+
+/** The page without those links: for a page that is not one of the two, such as the Briscola page. */
+export function withoutLanguageAlternates(html: string): string {
+  return html.replace(ALTERNATE, '');
 }

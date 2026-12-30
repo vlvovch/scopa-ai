@@ -1,8 +1,12 @@
 // Language Context — UI language (English / Italian) for both games.
 //
-// Resolution order: explicit user choice (localStorage) > the system's
+// Resolution order: explicit user choice (localStorage) > the page's language
+// (the Italian home page, /it/, scripts/build/gamePageHead.ts) > the system's
 // choice for the app (iOS app only, src/i18n/systemLanguage.ts) > browser
-// locale (any Italian variant in navigator.languages) > English. The choice is
+// locale (any Italian variant in navigator.languages) > English. The page
+// comes after a saved choice so that the toggle keeps working on /it/; search
+// engines keep nothing between visits, so they always read /it/ in Italian.
+// The language in use is saved from the first visit on. The choice is
 // stored outside GameSettings on purpose: it's a device-level preference
 // like Text Size's pre-paint value, and "Reset to Defaults" in Settings
 // should not silently flip the app's language.
@@ -20,6 +24,11 @@ const STORAGE_KEY = 'scopa-language';
 
 const DICTIONARIES: Record<Language, Translation> = { en, it };
 
+/** The language a page of the site is written in, when it has one: /it/ is the Italian home page. */
+export function languageOfPage(pathname: string): Language | null {
+  return /^\/it\/?$/i.test(pathname) ? 'it' : null;
+}
+
 export function detectLanguage(): Language {
   try {
     const stored = storage.get(STORAGE_KEY);
@@ -27,6 +36,8 @@ export function detectLanguage(): Language {
   } catch {
     // localStorage unavailable (private mode) — fall through to locale
   }
+  const page = languageOfPage(typeof window !== 'undefined' ? window.location.pathname : '/');
+  if (page) return page;
   const system = getSystemLanguage();
   if (system) return system;
   const locales = navigator.languages?.length
