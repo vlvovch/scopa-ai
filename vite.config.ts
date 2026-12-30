@@ -279,6 +279,25 @@ function askForPortraits(native: boolean, opensWith: string | undefined) {
   }
 }
 
+/** A build without the 3D table (VITE_TABLE_3D=false): what load.ts would load never enters the module graph, nor do the voices and the music. */
+function withoutTable3d(off: boolean) {
+  const stub = '\0no-table3d'
+  let left = false
+  return {
+    name: 'briscola-scopa:without-table3d',
+    enforce: 'pre' as const,
+    resolveId: (id: string, importer?: string) => (off && id === './TableView' && importer?.endsWith('/src/table3d/ui/load.ts') ? stub : null),
+    load(id: string) {
+      if (id !== stub) return null
+      left = true
+      return 'export const TableView = null, prepareTable = async () => {}, dismissTable = () => {}'
+    },
+    generateBundle() {
+      if (off && !left) throw new Error('withoutTable3d: load.ts no longer imports ./TableView, so the 3D table would be in this build')
+    },
+  }
+}
+
 /**
  * Names of the lazy chunks and workers. Those only the 3D table needs get a
  * prefix, by which injectSwPrecache knows them. The hash is also what tells
@@ -312,7 +331,7 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), testVersion(folder)],
+  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), testVersion(folder)],
   base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {

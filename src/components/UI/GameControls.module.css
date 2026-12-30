@@ -121,7 +121,7 @@
   }
 }
 
-/* Small phones: the four buttons give the scoreboard another 11px. */
+/* Small phones: the buttons give the scoreboard another 14px. */
 @media (max-width: 400px) {
   .controls,
   .row {
@@ -132,4 +132,17 @@
     width: 30px;
     height: 30px;
   }
+}
+
+/* The narrowest phones, and phones that ask for the desktop site (larger
+   buttons in a column as narrow): a fifth button would lie on the opponent's
+   pile. The 3D table is chosen on the start screen or in Settings there. */
+@media (max-width: 359px) {
+  .button.ifRoom {
+    display: none;
+  }
+}
+
+:global(html.dmode) .button.ifRoom {
+  display: none;
 }

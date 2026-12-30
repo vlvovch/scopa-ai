@@ -84,6 +84,7 @@ function fontSizeIndex(scale: number | undefined): number {
 
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
+import { HAS_TABLE_3D } from '../../platform/native';
 import type { GameId } from '../../games/gameSelection';
 
 interface SettingsModalProps {
@@ -514,7 +515,7 @@ export function SettingsModal({
               )}
             </div>
 
-            <div ref={viewRow} className={styles.setting}>
+            {HAS_TABLE_3D && <div ref={viewRow} className={styles.setting}>
               <div className={styles.toggleRow}>
                 <label className={styles.label}>{t.table3d.view}</label>
                 <TableViewToggle value={settings.tableView} onChange={chooseView} />
@@ -588,7 +589,7 @@ export function SettingsModal({
                   {!settings.soundEnabled && <p className={styles.settingHint}>{t.table3d.musicNeedsSound}</p>}
                 </>
               )}
-            </div>
+            </div>}
 
             {/* Watch Mode: auto-advance rounds when both players are bots. */}
             <div className={styles.setting}>

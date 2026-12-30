@@ -7,10 +7,14 @@ the games' own, exactly as with the 2D table. Only the steps of a turn take
 their own time.
 
 Status: online only as a test version, playscopa.net/3d
-([deployment.md](deployment.md#the-3d-test-version-at-3d)). Nothing keeps it out
-of the other builds. One for the iOS app contains the 3D table and its switch
-too, with the voices of all opponents (about 9 MB), their music (about 1 MB) and
-the sounds of the cards (0.2 MB), and it has not been tried in the app's web view.
+([deployment.md](deployment.md#the-3d-test-version-at-3d)); every web build contains it,
+so the next deploy of the sites brings it to them
+([what to do then](deployment.md#when-the-live-sites-get-the-3d-table)).
+
+The iOS app is built without it (`VITE_TABLE_3D=false` in `.env.ios`), for it has not
+been tried on a device yet: no switch, `?table=3d` and a stored `3d` mean 2D, and
+`withoutTable3d` in `vite.config.ts` keeps the scripts, voices and music (about 12 MB)
+out of the bundle. With the line gone the app has it all.
 
 ## How it fits together
 
@@ -57,7 +61,9 @@ World units and proportions: `space.ts`. Turn lengths: `timing.ts`.
 
 The setting `tableView` (`2d` is the default, also for everyone who has used
 the site before) is offered on the start screen, in the settings and beside
-the table, where it switches in the middle of a game. `?table=3d` and
+the table, where it switches in the middle of a game (against the computer not on
+phones narrower than 360px or showing the desktop site, where the classic table has no
+room for the button). `?table=3d` and
 `?table=2d` choose it by link; the parameter leaves the address bar at once.
 The system's reduced-motion setting stills the camera and leaves out coins,
 confetti and the broom; broom and coins are still heard.
@@ -197,6 +203,11 @@ pixels to 1.75 on a phone is a small step as well. The next step is tried all th
 for a chip that gets a little slower meanwhile makes a small one look worthless. Without
 these two rules such a phone drew 30 pictures a second in full instead of 45 with fewer pixels.
 
+**On a phone Settings do not offer `high`** (`VIEW_3D_QUALITIES` in `useSettings.ts`), and
+a stored one becomes `auto`: it asks for about 400 MB of graphics memory there, against
+about 100 for `medium`, and a page that takes too much is ended by the phone. Tablets still
+have it (counted for a 13-inch iPad: about 550 MB; not tried on one).
+
 **A level chosen by hand** (low, medium, high) keeps what it shows: glow, shadows,
 hair, geometry. Pixels, rate and dust follow the device all the same. It had been
 otherwise: a phone set to low by hand drew 49 pictures a second at best and 32 at
@@ -313,9 +324,11 @@ playing area calm and darker than the cards.
 `murmur`, a voice without words, or `off`. It is about the 3D table's opponents
 only; `soundEnabled` off silences them too. Voices are only fetched for
 `speech`, with the sound on. A change applies at once, also in the middle of a
-line. A line that is heard has no speech bubble; `speechBubbles` (off by
-default) brings it back, for players who cannot hear what the page believes they
-hear: the phone on silent, no loudspeaker, hard of hearing. Settings offer it only
+line. A line that is heard has no speech bubble; `speechBubbles` brings it back, for
+players who cannot hear what the page believes they hear: the phone on silent, no
+loudspeaker, hard of hearing. It is on by default on iPhones and iPads, whose mute
+switch silences the voices without the page knowing (`src/platform/device.ts`), and off
+elsewhere. Settings offer it only
 with `speech` and the sound on, for in all other cases the bubbles are there
 anyway. See [How they speak](#how-they-speak).
 

@@ -4,6 +4,7 @@
 
 import { TABLE_VIEWS, type TableView } from '../../hooks/useSettings';
 import { useT } from '../../i18n/LanguageContext';
+import { HAS_TABLE_3D } from '../../platform/native';
 import { preloadTable3D } from '../../table3d/ui/load';
 import { askForPortraits, CPU_SITTERS } from '../../table3d/ui/portraits';
 import styles from './TableViewToggle.module.css';
@@ -38,6 +39,7 @@ function ViewIcon({ view }: { view: TableView }) {
 
 export function TableViewToggle({ value, onChange, withCaption = false }: TableViewToggleProps) {
   const t = useT();
+  if (!HAS_TABLE_3D) return null;
   const control = (
     <div role="group" aria-label={t.table3d.view} className={styles.toggle} data-testid="table-view-toggle">
       {TABLE_VIEWS.map((view) => {
@@ -88,6 +90,7 @@ export function TableViewButton({ value, onChange, className }: {
   className: string;
 }) {
   const t = useT();
+  if (!HAS_TABLE_3D) return null;
   const target: TableView = value === '3d' ? '2d' : '3d';
   const label = target === '3d' ? t.table3d.switchTo3d : t.table3d.switchTo2d;
   return (

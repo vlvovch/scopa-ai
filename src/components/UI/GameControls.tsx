@@ -87,6 +87,7 @@ export function GameControls({
   onChangeView,
 }: GameControlsProps) {
   const t = useT();
+  const viewButton = (look: string) => <TableViewButton value="2d" onChange={onChangeView} className={look} />;
   return (
     <div className={styles.controls}>
       {/* Row 1: Game actions */}
@@ -130,11 +131,11 @@ export function GameControls({
         >
           <SettingsIcon />
         </button>
+        {!isMultiplayer && viewButton(`${styles.button} ${styles.ifRoom}`)}
       </div>
-      {/* Row 2 (below the first one on phones): the 3D table, and Quit in multiplayer */}
-      <div className={styles.row}>
-        <TableViewButton value="2d" onChange={onChangeView} className={styles.button} />
-        {isMultiplayer && (
+      {/* Row 2 in multiplayer (below the first one on phones): Quit first, where it has always been */}
+      {isMultiplayer && (
+        <div className={styles.row}>
           <button
             className={`${styles.button} ${styles.quitButton}`}
             onClick={onQuitGame}
@@ -142,8 +143,9 @@ export function GameControls({
           >
             <QuitIcon />
           </button>
-        )}
-      </div>
+          {viewButton(styles.button)}
+        </div>
+      )}
     </div>
   );
 }

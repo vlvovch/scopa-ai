@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ExtendedAIType } from '../games/scopa/ai';
+import { isAppleTouchDevice, isPhone } from '../platform/device';
+import { HAS_TABLE_3D } from '../platform/native';
 import { storage } from '../platform/storage';
 
 export type DeckType = 'napoletane' | 'siciliane' | 'sarde' | 'piacentine' | 'bergamasche' | 'romagnole';
@@ -18,9 +20,10 @@ export type TableCloth = 'place' | 'green' | 'wine' | 'night' | 'redCheck' | 'bl
 /** What is heard of the 3D table's opponents: their lines spoken, a murmur without words, or nothing. */
 export type OpponentVoice = 'speech' | 'murmur' | 'off';
 
-export const TABLE_VIEWS: readonly TableView[] = ['2d', '3d'];
+export const TABLE_VIEWS: readonly TableView[] = HAS_TABLE_3D ? ['2d', '3d'] : ['2d'];
 export const TABLE_CLOTHS: readonly TableCloth[] = ['place', 'green', 'wine', 'night', 'redCheck', 'blueCheck', 'lemon'];
-export const VIEW_3D_QUALITIES: readonly View3dQuality[] = ['auto', 'low', 'medium', 'high'];
+/** Not 'high' on a phone: about 400 MB for the graphics alone, for a difference hardly seen at that size. */
+export const VIEW_3D_QUALITIES: readonly View3dQuality[] = isPhone() ? ['auto', 'low', 'medium'] : ['auto', 'low', 'medium', 'high'];
 export const OPPONENT_VOICES: readonly OpponentVoice[] = ['speech', 'murmur', 'off'];
 
 /** Multiplier applied to all timer-driven animation durations.
@@ -142,7 +145,8 @@ const DEFAULT_SETTINGS: GameSettings = {
   tableCloth: 'place',
   opponentVoice: 'speech',
   tableMusic: true,
-  speechBubbles: false,
+  // An iPhone or iPad on silent plays no voice, and no page can tell
+  speechBubbles: isAppleTouchDevice(),
   // Balanced defaults (2026-09): the newest Flash, OpenAI's small 5.6 model,
   // Sonnet 5, and the same OpenAI model through OpenRouter. Cheap and quick
   // enough for a whole game; the pickers offer the stronger ones.
@@ -198,7 +202,7 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
       if (typeof saved === 'string' && FORMER_DEFAULT_MODELS[key][saved]) merged[key] = FORMER_DEFAULT_MODELS[key][saved];
     }
   }
-  // A value this version does not know (written by a later one, or damaged)
+  // A value this version does not know (written by a later one, or damaged) or this device does not offer
   // must not leave the game without a table to draw.
   if (!TABLE_VIEWS.includes(merged.tableView)) merged.tableView = DEFAULT_SETTINGS.tableView;
   if (!VIEW_3D_QUALITIES.includes(merged.view3dQuality)) merged.view3dQuality = DEFAULT_SETTINGS.view3dQuality;

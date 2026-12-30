@@ -2,7 +2,7 @@
 // the thinking knob from the old boolean, and former default models to
 // the current default of their provider (only those, and only once: the
 // settings version records that it happened, so a chosen model stays).
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { migrateStoredSettings, settingsToStore, tableViewFromSearch } from './useSettings';
 
 describe('migrateStoredSettings', () => {
@@ -68,6 +68,50 @@ describe('migrateStoredSettings', () => {
     expect(damaged.tableMusic).toBe(true);
     expect(damaged.speechBubbles).toBe(false);
     expect(migrateStoredSettings({ tableCloth: null }).tableCloth).toBe('place');
+  });
+});
+
+describe('what depends on the device', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  const settingsOn = async (device: { userAgent: string; touch: boolean; width: number; height: number }) => {
+    vi.resetModules();
+    vi.stubGlobal('navigator', { userAgent: device.userAgent, maxTouchPoints: device.touch ? 5 : 0 });
+    vi.stubGlobal('screen', { width: device.width, height: device.height });
+    vi.stubGlobal('matchMedia', () => ({ matches: device.touch }));
+    return import('./useSettings');
+  };
+  const iPhone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X)', touch: true, width: 393, height: 852 };
+  const iPad = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: true, width: 1024, height: 1366 };
+  const android = { userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9)', touch: true, width: 412, height: 915 };
+  const mac = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', touch: false, width: 1728, height: 1117 };
+
+  it('shows speech bubbles on iPhones and iPads until the player says otherwise', async () => {
+    for (const [device, bubbles] of [[iPhone, true], [iPad, true], [android, false], [mac, false]] as const) {
+      const { migrateStoredSettings: load } = await settingsOn(device);
+      expect(load({}).speechBubbles).toBe(bubbles);
+      expect(load({ speechBubbles: !bubbles }).speechBubbles).toBe(!bubbles);
+    }
+  });
+
+  it('has no high quality on phones, also when it was stored', async () => {
+    for (const [device, quality] of [[iPhone, 'auto'], [android, 'auto'], [iPad, 'high'], [mac, 'high']] as const) {
+      const { migrateStoredSettings: load, VIEW_3D_QUALITIES } = await settingsOn(device);
+      expect(VIEW_3D_QUALITIES.includes('high')).toBe(quality === 'high');
+      expect(load({ view3dQuality: 'high' }).view3dQuality).toBe(quality);
+      expect(load({ view3dQuality: 'medium' }).view3dQuality).toBe('medium');
+    }
+  });
+
+  it('knows only the classic table in a build without the 3D one', async () => {
+    vi.stubEnv('VITE_TABLE_3D', 'false');
+    const { migrateStoredSettings: load, tableViewFromSearch: asked } = await settingsOn(iPhone);
+    expect(load({ tableView: '3d' }).tableView).toBe('2d');
+    expect(asked('?table=3d')).toBeNull();
   });
 });
 
