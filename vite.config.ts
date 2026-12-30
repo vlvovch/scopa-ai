@@ -12,6 +12,7 @@ import { table3dFiles } from './scripts/build/table3dFiles'
 import { withPortraitsAhead } from './scripts/build/portraitsAhead'
 import { withGameHead } from './scripts/build/gamePageHead'
 import { precachedAssets } from './scripts/build/precache'
+import { isKeptByWorker } from './scripts/build/staticCache'
 
 /**
  * Vite plugin: after the build is written to disk, copy every file in
@@ -184,7 +185,7 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
         }
       }
       const appAssets = ['/', '/index.html', ...precached.map((f) => `/assets/${f}`)]
-      const deckAssets = listFilesRecursive(path.join(outDir, 'cards')).map((f) => `/cards/${f}`)
+      const deckAssets = listFilesRecursive(path.join(outDir, 'cards')).filter(isKeptByWorker).map((f) => `/cards/${f}`)
       const indexHtml = readFileSync(path.join(outDir, 'index.html'))
       const buildId = createHash('md5')
         .update(indexHtml)

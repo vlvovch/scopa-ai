@@ -370,6 +370,21 @@ old for returning visitors for three days because that step was missed.
 
 The guard runs with `npm test`. The build and the deploy script do not run it.
 
+After a raised version the worker keeps the files of the version before until
+the new ones are complete, so that an update on a weak connection leaves no
+gaps offline.
+
+### Offline copy
+
+The install succeeds as soon as the app itself is saved; cards, sounds and icons
+that fail on a patchy connection are fetched on later launches and whenever the
+page asks how far the copy is. `src/platform/offlineCopy.ts` asks for the whole
+session, and the start screens show the answer ("Available offline",
+`src/components/UI/OfflineStatus.tsx`). In the installed app (Play Store, home
+screen) it asks for every deck, about 3.5 MB once. The 3D table is not part of
+the answer: offline it is there only as far as it has been loaded since the last
+release, and otherwise the match goes on in 2D.
+
 ---
 
 ## Architectural Decisions
