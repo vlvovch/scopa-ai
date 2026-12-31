@@ -2787,7 +2787,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       setWorkerFinalState(null);
     }
     // (Not where a seat in that very room is kept)
-    if (inMultiplayerFlow && storedMpRoom() !== code) {
+    if ((inMultiplayerFlow || storedMpRoom() !== null) && storedMpRoom() !== code) {
       multiplayer.leaveRoom();
       setIsMultiplayerMode(false);
       setInitialJoinCode(undefined);
@@ -2820,17 +2820,18 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, activeState.isGameOver, activeState.gameMode, recordFinishedMatch, resetAllTokenStats, resetGame]);
 
+  /** In a room, or a seat is kept in one, also while the server cannot be reached. */
+  const leavesRoom = multiplayer.roomCode !== null || storedMpRoom() !== null;
   useEffect(() => {
     if (!pendingInvite) return;
     // Already in this room, or on the way back to it: leaving would give up the
-    // seat. (A cold launch of the iOS app names its link here once more)
+    // seat. (The same link tapped again)
     if (pendingInvite === (multiplayer.roomCode ?? initialJoinCode)) {
       setConfirmInvite(null); // The link tapped last counts
       onInviteHandled?.();
       return;
     }
-    const multiplayerInProgress = inMultiplayerFlow && !!multiplayer.roomCode;
-    if (soloInProgress || multiplayerInProgress) setConfirmInvite(pendingInvite);
+    if (soloInProgress || (leavesRoom && storedMpRoom() !== pendingInvite)) setConfirmInvite(pendingInvite);
     else applyInvite(pendingInvite);
     // React only when a new invitation arrives, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2853,16 +2854,17 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coveredInvite]);
   const inviteToConfirm = confirmInvite ?? (hadSession ? null : coveredInvite);
+  const leavesOtherRoom = leavesRoom && storedMpRoom() !== inviteToConfirm;
 
-  const leavesRoom = inMultiplayerFlow && multiplayer.roomCode !== null;
   const inviteDialog = (
     <ConfirmDialog
       isOpen={inviteToConfirm !== null}
       title={t.game.inviteJoinTitle}
-      // (A room can lie over a saved match: then both are given up)
+      // (A room can lie over a saved match: then both are given up. Neither is
+      // left when the server says meanwhile that the room is gone)
       message={[
-        leavesRoom && t.game.switchGameMessageMultiplayer,
-        (!leavesRoom || soloInProgress) && t.game.inviteJoinMessage(GAME_NAMES.scopa),
+        leavesOtherRoom && t.game.switchGameMessageMultiplayer,
+        (soloInProgress || (!leavesOtherRoom && activeState.status !== 'idle')) && t.game.inviteJoinMessage(GAME_NAMES.scopa),
       ].filter(Boolean).join(' ')}
       confirmLabel={t.game.inviteJoinConfirm}
       onConfirm={() => {

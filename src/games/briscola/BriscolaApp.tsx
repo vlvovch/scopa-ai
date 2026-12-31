@@ -1210,10 +1210,12 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, inMultiplayer, exitMultiplayer, state.status]);
 
+  /** In a room, or on the way back to a seat in one. */
+  const leavesRoom = inMultiplayer && (multiplayer.roomCode !== null || storedMpRoom() !== null);
   useEffect(() => {
     if (!pendingInvite) return;
     // Already in this room, or on the way back to it: leaving would give up the
-    // seat. (A cold launch of the iOS app names its link here once more)
+    // seat. (The same link tapped again)
     if (pendingInvite === (multiplayer.roomCode ?? initialJoinCode)) {
       setConfirmInvite(null); // The link tapped last counts
       onInviteHandled?.();
@@ -1221,8 +1223,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     }
     const soloInProgress =
       state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
-    const multiplayerInProgress = inMultiplayer && !!multiplayer.roomCode;
-    if (soloInProgress || multiplayerInProgress) setConfirmInvite(pendingInvite);
+    if (soloInProgress || (leavesRoom && storedMpRoom() !== pendingInvite)) setConfirmInvite(pendingInvite);
     else applyInvite(pendingInvite);
     // React only when a new invitation arrives, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1233,9 +1234,10 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       isOpen={confirmInvite !== null}
       title={t.game.inviteJoinTitle}
       message={
-        inMultiplayer && multiplayer.roomCode
+        leavesRoom
           ? t.game.switchGameMessageMultiplayer
-          : t.game.inviteJoinMessage(GAME_NAMES.briscola)
+          // (Neither: the server has said meanwhile that the room is gone)
+          : state.status !== 'idle' ? t.game.inviteJoinMessage(GAME_NAMES.briscola) : ''
       }
       confirmLabel={t.game.inviteJoinConfirm}
       onConfirm={() => {

@@ -149,8 +149,8 @@ VITE_PROXY_URL=https://playscopa.net
 - Share links from inside the app point at each game's public domain
   (`https://playscopa.net/join/SCOPA-…`, `https://playbriscola.com/join/BRISCOLA-…`),
   never at the app's local origin.
-- Incoming links are handled on **cold launch** (`App.getLaunchUrl`, folded
-  into the page path before the first render so the invite wins over the
+- Incoming links (`src/platform/openedLinks.ts`) are handled on **cold launch**
+  (folded into the page path before the first render so the invite wins over the
   remembered game and skips the chooser) and **while running**
   (`appUrlOpen` → the game on screen honours it: immediately when idle,
   after the leave-game confirmation during a match, in a waiting room or
@@ -159,6 +159,13 @@ VITE_PROXY_URL=https://playscopa.net
   opened on the website, asks the same question when an unfinished Scopa
   match is saved: that match comes back first and would hide the lobby.
   (Briscola saves no match.)
+- iOS stops the page of an app in the background when memory is short, and the
+  shell loads it again. `App.getLaunchUrl` then still names the last link, which
+  the player may have answered long ago; only the event `appUrlOpen` comes once
+  for each time a link is opened, and waits in the shell while no page listens.
+  So an answered invitation is noted (session storage, as long-lived as the
+  shell's memory) and does not come back, one whose question was still open is
+  asked again, and the seat in the room on screen is not given up without asking.
 - The app registers the custom scheme **`playscopa://`** so links work
   before Universal Links are verified. Simulator test:
 

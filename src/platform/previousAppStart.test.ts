@@ -62,4 +62,16 @@ describe('startPreviousApp', () => {
     expect(previousApp.get()).toMatchObject({ available: true, dialog: 'failed' });
     quiet.mockRestore();
   });
+
+  it('starts over at the same address when it arrives, for that may name an invitation still open', async () => {
+    const shell = plugin({}), location = { reload: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal('window', { location });
+    await startPreviousApp(setup().storage, shell, true);
+    const [event, arrived] = shell.addListener.mock.calls[0] as unknown as [string, () => void];
+    arrived();
+    vi.unstubAllGlobals();
+    expect(event).toBe('arrived');
+    expect(location.reload).toHaveBeenCalledTimes(1);
+    expect(location.replace).not.toHaveBeenCalled();
+  });
 });
