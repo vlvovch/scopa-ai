@@ -328,7 +328,10 @@ Every web build contains it, so an ordinary deploy is the release. Around it:
    @static {
        path /assets/* *.js *.css *.png *.jpg *.svg *.woff2 *.ogg *.mp3
        not path /sw.js
-       file {path}
+       file {
+           root /var/www/scopa-ai   # needed where the rule stands outside the block with `root`:
+           try_files {path}         # without it no file is found, and nothing is kept
+       }
    }
    header @static Cache-Control "public, max-age=31536000, immutable"
 
