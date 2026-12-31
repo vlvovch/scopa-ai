@@ -83,3 +83,52 @@ describe('useSound', () => {
     expect(after.playDeal).toBe(before.playDeal);
   });
 });
+
+describe('the sound of the 3D table', () => {
+  let made: Array<{ options?: AudioContextOptions; state: string; resume: ReturnType<typeof vi.fn> }>;
+  let listeners: Record<string, () => void>;
+
+  const on = async (userAgent: string) => {
+    vi.resetModules();
+    [kept, next, made, listeners] = [[], 0, [], {}];
+    vi.stubGlobal('navigator', { userAgent });
+    vi.stubGlobal('window', {
+      AudioContext: function (options?: AudioContextOptions) {
+        const context = { options, state: 'suspended', resume: vi.fn(() => new Promise(() => {})), decodeAudioData: () => Promise.resolve({}) };
+        made.push(context);
+        return context;
+      },
+    });
+    vi.stubGlobal('document', {
+      visibilityState: 'visible', removeEventListener: vi.fn(), addEventListener: (type: string, listener: () => void) => void (listeners[type] = listener),
+    });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('mp3')));
+    return import('./useSound');
+  };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('has a larger buffer of its own on Android, and the 2D table keeps the smallest', async () => {
+    const sound = await on('Mozilla/5.0 (Linux; Android 16; Pixel 7) Chrome/159');
+    const game = sound.getAudioContext(), table = sound.getTableAudioContext();
+    expect(table).not.toBe(game);
+    expect(made.map(({ options }) => options)).toEqual([undefined, { latencyHint: 'balanced' }]);
+    expect(sound.getTableAudioContext()).toBe(table);
+    expect(sound.getAudioContext()).toBe(game);
+  });
+
+  it('is started there by the same touch, although the other one never answers', async () => {
+    const sound = await on('Mozilla/5.0 (Linux; Android 16; Pixel 7) Chrome/159');
+    sound.useSound();
+    sound.getTableAudioContext();
+    listeners.touchstart();
+    expect(made).toHaveLength(2);
+    for (const { resume } of made) expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes through the one of the games everywhere else', async () => {
+    const sound = await on('Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) Safari/605');
+    expect(sound.getTableAudioContext()).toBe(sound.getAudioContext());
+    expect(made.map(({ options }) => options)).toEqual([undefined]);
+  });
+});

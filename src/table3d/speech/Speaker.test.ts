@@ -4,7 +4,7 @@ import { writePack } from './pack';
 import { Speaker, type Casting } from './Speaker';
 
 const world = vi.hoisted(() => ({ ctx: null as unknown }));
-vi.mock('../../hooks/useSound', () => ({ getAudioContext: () => world.ctx }));
+vi.mock('../../hooks/useSound', () => ({ getTableAudioContext: () => world.ctx }));
 vi.mock('./packUrls', () => ({
   packUrl: (persona: string, language: string) => (persona === 'maschera' ? null : `/assets/${persona}.${language}.voice`),
 }));

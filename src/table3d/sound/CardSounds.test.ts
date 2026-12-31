@@ -3,7 +3,7 @@ import { CardSounds, type HeardSound } from './CardSounds';
 import { type Clip, keyOf, ON_SURFACE, SOUND_NAMES, VARIANTS, writeKit } from './kit';
 
 const world = vi.hoisted(() => ({ ctx: null as unknown, hearTable: vi.fn<(itself: boolean) => void>() }));
-vi.mock('../../hooks/useSound', () => ({ getAudioContext: () => world.ctx, hearTable: world.hearTable }));
+vi.mock('../../hooks/useSound', () => ({ getTableAudioContext: () => world.ctx, hearTable: world.hearTable }));
 vi.mock('./packUrl', () => ({ KIT_URL: '/assets/cards.pack' }));
 
 /** Just enough of Web Audio to see what is started, and when. */

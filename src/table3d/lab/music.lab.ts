@@ -7,7 +7,7 @@
 // "as at the table" begins like a match: some seconds of quiet, then softly.
 // From the console: __lab.music.play(3), __lab.speaker.say('Heh heh heh.', () => {}).
 
-import { getAudioContext } from '../../hooks/useSound';
+import { getTableAudioContext } from '../../hooks/useSound';
 import { HOME_VENUE, PERSONA_IDS, type PersonaId } from '../contract';
 import { LINES, type Language } from '../director/lines';
 import { Music } from '../music/Music';
@@ -29,7 +29,7 @@ export default async function musicLab({ params, container, button }: LabContext
   caption.style.cssText = 'position:fixed;top:12px;left:320px;right:12px;margin:0;font:18px sans-serif;color:#fff';
   container.appendChild(caption);
   globalThis.__tableMusic = ({ name, form, seconds }, at) => {
-    const wait = Math.max(0, at - getAudioContext().currentTime);
+    const wait = Math.max(0, at - getTableAudioContext().currentTime);
     window.setTimeout(() => (caption.textContent = `${name}${form}, ${seconds.toFixed(0)} s`), wait * 1000);
   };
 
@@ -73,7 +73,7 @@ export default async function musicLab({ params, container, button }: LabContext
 
   if (!pack) return heading('Nobody has written music for this opponent.');
   button('as at the table', () => {
-    void getAudioContext().resume();
+    void getTableAudioContext().resume();
     music.show('away');
     music.show('seen');
   });
@@ -90,7 +90,7 @@ export default async function musicLab({ params, container, button }: LabContext
     button(`${name}${form}  ${seconds.toFixed(0)}`, () => {
       void (async () => {
         music.show('seen');
-        await Promise.all([getAudioContext().resume(), music.ready]);
+        await Promise.all([getTableAudioContext().resume(), music.ready]);
         music.play(i);
       })();
     }));

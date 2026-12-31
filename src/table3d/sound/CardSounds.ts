@@ -8,7 +8,7 @@
 // hooks/useSound.ts). Without a pack nothing is played here, and they come as
 // at the 2D table.
 
-import { getAudioContext, hearTable } from '../../hooks/useSound';
+import { getTableAudioContext, hearTable } from '../../hooks/useSound';
 import type { ClothId, VenueId } from '../contract';
 import { TABLE } from '../space';
 import { Room } from '../speech/room';
@@ -143,7 +143,7 @@ interface Friction {
 
 function audio(): AudioContext | null {
   try {
-    return getAudioContext();
+    return getTableAudioContext();
   } catch {
     return null;
   }
@@ -221,7 +221,7 @@ export class CardSounds implements TableSounds {
   }
 
   private async unpack(kit: Kit): Promise<ReadonlyMap<string, Shelf>> {
-    const ctx = getAudioContext();
+    const ctx = getTableAudioContext();
     const shelves = new Map<string, Shelf>();
     const pace = new Pace();
     for (const [key, variants] of kit.variants) {

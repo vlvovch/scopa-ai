@@ -3,7 +3,7 @@
 // is not at hand. Only one line is heard at a time, and only the voice of the
 // opponent on stage is in memory.
 
-import { getAudioContext } from '../../hooks/useSound';
+import { getTableAudioContext } from '../../hooks/useSound';
 import type { OpponentVoice } from '../../hooks/useSettings';
 import type { Lips } from '../characters/Character';
 import { MOUTH_LAG } from '../characters/rig/Talk';
@@ -37,12 +37,12 @@ const LATE = 1.2;
 const MOST_LATENCY = 0.5;
 
 /**
- * The one of the card sounds: Safari lets a context start only from a touch, a
+ * The one of the card sounds and the music: Safari lets a context start only from a touch, a
  * click or a key, and useSound listens for those. A reaction is none of them.
  */
 function audio(): AudioContext | null {
   try {
-    return getAudioContext();
+    return getTableAudioContext();
   } catch {
     return null;
   }

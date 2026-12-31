@@ -480,7 +480,8 @@ may keep the page busy for long (aim: under 100 ms at a time).
 - Shader errors are looked up in development only: asking for them waits.
 - The room of the voice (its echo is computed) is made with the scene
   (`Speaker.furnish`), not with the first line. The audio context it needs is
-  there by then: `useSound` makes it to decode the sounds. It is not resumed here.
+  there by then: `useSound` makes it to decode the sounds (on Android the table's
+  own one is made here, see [Sound](#sound)). It is not resumed here.
 
 ### While something is going on
 
@@ -1194,6 +1195,15 @@ the place where it touches something. `cards/CardTable.ts` and
 - **Late loudspeakers.** A sound starts in the frame that shows the contact. Where
   the browser states a delay of more than 40 ms for the loudspeaker (Bluetooth),
   it is asked for that much earlier, up to 0.2 s: `ahead`.
+- **Android has a sound connection of its own for the table**
+  (`getTableAudioContext` in `hooks/useSound.ts`: voices, cards and music). The one
+  of the games computes 2.7 ms ahead there, and music and a voice are late for that
+  now and then: it crackled. Counted on a Pixel 7 (web view 159, `playbackStats`,
+  2026-12-30) with Furbo's music and voice while the table was drawn: 26 and 36
+  gaps in 9 s, 115 with four cores kept busy; with `latencyHint: 'balanced'` (20 ms)
+  none, in 40 s altogether. It is heard about 40 ms later, which the lips and the
+  cards allow for. `'playback'` is no better: 0.28 s late, and 8 gaps. The 2D table
+  keeps the quick one, and everywhere else there is only that.
 - **Animations off**: one sound for the whole move.
 - **Silence** within 0.2 s, as for the voice, and nothing is kept for later: not
   in a hidden tab, nor while the browser holds the sound up.

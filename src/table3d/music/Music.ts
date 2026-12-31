@@ -4,7 +4,7 @@
 // the opponent speaks, and never plays a page from the middle: whoever comes
 // back hears a new one.
 
-import { getAudioContext } from '../../hooks/useSound';
+import { getTableAudioContext } from '../../hooks/useSound';
 import type { PersonaId, VenueId } from '../contract';
 import type { Presence } from '../sound/CardSounds';
 import { Band } from './Band';
@@ -58,7 +58,7 @@ interface Turn {
 
 function audio(): AudioContext | null {
   try {
-    return getAudioContext();
+    return getTableAudioContext();
   } catch {
     return null;
   }
@@ -179,7 +179,7 @@ export class Music {
     if (!response.ok) throw new Error(`status ${response.status}`);
     const music = readMusic(await response.arrayBuffer());
     if (music.persona !== persona) throw new Error(`the pack is ${music.persona}'s`);
-    return { music, tones: await readyTones(getAudioContext(), music), programme: new Programme(music.pages) };
+    return { music, tones: await readyTones(getTableAudioContext(), music), programme: new Programme(music.pages) };
   }
 
   // -- playing ------------------------------------------------------------------

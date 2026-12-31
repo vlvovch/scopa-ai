@@ -47,19 +47,32 @@ const bufferCache: Map<string, AudioBuffer> = new Map();
 // Track loading state to prevent redundant fetches
 const loadingPromises: Map<string, Promise<AudioBuffer>> = new Map();
 
-/**
- * Get or create the global AudioContext. The voices and the cards at the 3D
- * table use it too, and the music there (src/table3d/speech/Speaker.ts,
- * src/table3d/sound/CardSounds.ts, src/table3d/music/Music.ts).
- */
+function newAudioContext(options?: AudioContextOptions): AudioContext {
+  // Standard AudioContext with fallback for older browsers
+  // @ts-expect-error - webkitAudioContext is a vendor prefix for older Safari
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  return new AudioCtx(options);
+}
+
+/** Get or create the global AudioContext. */
 export function getAudioContext(): AudioContext {
-  if (!audioContext) {
-    // Standard AudioContext with fallback for older browsers
-    // @ts-expect-error - webkitAudioContext is a vendor prefix for older Safari
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    audioContext = new AudioCtx();
-  }
-  return audioContext;
+  return (audioContext ??= newAudioContext());
+}
+
+// The one of the 3D table on Android
+let tableContext: AudioContext | null = null;
+
+/**
+ * What the voices, the cards and the music at the 3D table sound through
+ * (src/table3d/speech/Speaker.ts, src/table3d/sound/CardSounds.ts,
+ * src/table3d/music/Music.ts): the global one, but on Android one of its own.
+ * There the global one computes only 2.7 ms of sound ahead. That is right for a
+ * single effect, which has to come at once, but music and a voice are late now
+ * and then, and each time it crackles (docs/table3d.md, Sound).
+ */
+export function getTableAudioContext(): AudioContext {
+  if (!/Android/.test(navigator.userAgent)) return getAudioContext();
+  return (tableContext ??= newAudioContext({ latencyHint: 'balanced' }));
 }
 
 /**
@@ -110,6 +123,8 @@ function preloadAllAudio(): void {
  */
 async function resumeContext(): Promise<void> {
   const context = getAudioContext();
+  // Not waited for: one that may not start yet never answers
+  if (tableContext && tableContext.state !== 'running') void tableContext.resume().catch(() => undefined);
   if (context.state === 'suspended') {
     await context.resume().catch(err => {
       console.warn('[sound] Failed to resume AudioContext:', err);

@@ -170,6 +170,10 @@ On an emulator with Android 15, not on a real phone:
   at the 3D table. The emulator draws with software, so this says nothing about
   speed; its log had WebGL errors (`GL_INVALID_VALUE`, `glGenerateMipmap`), to be
   looked for on a real phone.
+- On a real phone, a Pixel 7 with Android 16 and web view 159: the 3D table is
+  drawn 90 times a second. Its sound crackled, because it was computed only 2.7 ms
+  ahead: 1,075 gaps in 326 s of a match. With the table's own connection
+  (`docs/table3d.md`, Sound) there were none in the same match.
 - For such a test: Chrome writes a large change to localStorage to disk late
   (1,200 games put in at once were lost when Chrome was stopped 15 seconds later,
   and there after 45). Data of ordinary size survived the same stop.
@@ -182,6 +186,6 @@ On an emulator with Android 15, not on a real phone:
   no key used).
 - Both multiplayer servers accept the connection.
 
-Not tried: a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
+Not tried: the app without the 3D table on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
 against a cloud AI, invitation links verified by the store's signature, the
-rating prompt, the 3D table.
+rating prompt.

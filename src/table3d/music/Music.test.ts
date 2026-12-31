@@ -4,7 +4,7 @@ import { Music } from './Music';
 import { type Page, writeMusic } from './pack';
 
 const world = vi.hoisted(() => ({ ctx: null as unknown }));
-vi.mock('../../hooks/useSound', () => ({ getAudioContext: () => world.ctx }));
+vi.mock('../../hooks/useSound', () => ({ getTableAudioContext: () => world.ctx }));
 vi.mock('./packUrls', () => ({ musicUrl: (persona: string) => (persona === 'maschera' ? null : `/assets/${persona}.music`) }));
 
 /** Just enough of Web Audio to know what is started, stopped and still connected. */

@@ -10,7 +10,7 @@
 // __lab.say('poked', 'Giù le mani dal pelo!').
 
 import { Color } from 'three';
-import { getAudioContext } from '../../hooks/useSound';
+import { getTableAudioContext } from '../../hooks/useSound';
 import { createCharacter } from '../characters';
 import { VENUE_CLOTH, type PersonaId } from '../contract';
 import { LINES, type Language, type LineCue } from '../director/lines';
@@ -69,7 +69,7 @@ export default async function voices({ stage, params, container, button }: LabCo
   /** Performs and says one line; resolves with the seconds it takes to say. */
   const say = async (cue: LineCue, text: string): Promise<number> => {
     // A click has just allowed the sound, but a new context needs a moment to start
-    await Promise.all([getAudioContext().resume(), speaker.ready]);
+    await Promise.all([getTableAudioContext().resume(), speaker.ready]);
     caption.textContent = `${cue}: ${text}`;
     if (params.get('act') !== '0') {
       figure.setThinking(cue === 'thinking');
