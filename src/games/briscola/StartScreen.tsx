@@ -666,7 +666,7 @@ export function StartScreen({
               {t.start.multiplayer}
             </button>
           </div>
-          <p className={styles.aiDescription}>
+          <p className={`${styles.aiDescription} ${styles.modeDescription}`}>
             {gameMode === 'play'
               ? t.start.playDescBriscola
               : gameMode === 'watch'

@@ -731,21 +731,19 @@
   }
 }
 
-/* No height to spare for the choice of the table: it stands beside the
-   start button, and above it only where the two do not fit on one line. */
 @media (max-width: 600px), (max-height: 910px) {
   .startRow {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: var(--space-2);
     margin-bottom: var(--space-5);
   }
 
   .startRow .startButton {
-    flex: 1 1 auto;
-    width: auto;
     margin-bottom: 0;
+  }
+
+  /* Under the choice of the table (TableViewToggle.module.css) it must not
+     look like one more row of small buttons. */
+  .startRow .startButton:not(:only-child) {
+    min-height: 40px;
   }
 }
 
@@ -779,6 +777,18 @@
 
   .fullRulesLink {
     margin-top: 0;
+  }
+
+  /* With the choice of the table there is one row more: what says least
+     makes room for it, so that the start button stays on the screen. */
+  .content:has(.startRow > :nth-child(2)) .modeDescription {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
+  .content:has(.startRow > :nth-child(2)) .subtitle {
+    display: none;
   }
 }
 

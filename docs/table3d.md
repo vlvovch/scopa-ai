@@ -68,6 +68,12 @@ room for the button). `?table=3d` and
 The system's reduced-motion setting stills the camera and leaves out coins,
 confetti and the broom; broom and coins are still heard.
 
+On the start screens the choice has a row of its own above the start button, which is
+as wide as the card, in every window and all three modes. (Beside the button it saved
+a row on phones, but looked awkward.) So that the button stays on the screen, short windows
+leave out the line under the game modes (up to 760px high) and the subtitle (700px);
+builds without the 3D table have no such row and keep both.
+
 **The opponent** is chosen by portraits, in either view of the table
 (`ui/OpponentSeat.tsx`, in both start screens): the three CPU opponents are radio
 buttons, a language model has its dropdowns and beside them its figure. At the 2D
