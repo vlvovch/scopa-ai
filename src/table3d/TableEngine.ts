@@ -11,6 +11,7 @@ import {
 } from './contract';
 import { SPEED_MULTIPLIER, type OpponentVoice } from '../hooks/useSettings';
 import { CardTable } from './cards/CardTable';
+import type { Size2D } from './cards/layout';
 import { createCharacter } from './characters';
 import type { Character } from './characters/Character';
 import { keepSculptures } from './characters/sculpt/keep';
@@ -157,6 +158,7 @@ export class TableEngine {
   private readonly scratch = new Vector3();
   private pressedOpponent = false;
   private lastLabels = '';
+  private pileLabel: Size2D | null = null;
 
   constructor() {
     this.stage = new Stage();
@@ -358,6 +360,12 @@ export class TableEngine {
   onLabels(fn: Listener<TableLabels>): () => void {
     this.lastLabels = '';
     return this.labels.on(fn);
+  }
+
+  /** How large the label of the player's pile is: it has to find room between the cards. */
+  setPileLabel(size: Size2D): void {
+    this.pileLabel = size;
+    if (this.cards) this.cards.pileLabel = size;
   }
 
   onSpeech(fn: Listener<SpeechLine | null>): () => void {
@@ -576,6 +584,7 @@ export class TableEngine {
     });
     cards.setActions(this.actions);
     cards.setSpeed(SPEED_MULTIPLIER[options!.speed]);
+    if (this.pileLabel) cards.pileLabel = this.pileLabel;
     stage.scene.add(cards.object);
     this.director.table = cards;
     this.effects.cards = cards;

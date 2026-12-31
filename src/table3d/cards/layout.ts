@@ -4,8 +4,9 @@
 // beside the table cards, "tall" (phones held upright) puts them in the
 // corners of the table. All cards on the table come from one pack: they are
 // truly the same size, and what lies further away looks smaller, as it does on
-// any table. No place makes up for its distance; only the stacks right beside
-// the player's hand are a little smaller (STACK), being the nearest of all.
+// any table. No place makes up for its distance. Two exceptions: the stacks right
+// beside the player's hand are a little smaller (STACK), being the nearest of all;
+// and in Briscola on a phone the deck is smaller, and the trick larger (NARROW).
 
 import type { Seat, TableSnapshot } from '../contract';
 import { CARD_H, CARD_T, CARD_W, CHARACTER, OPPONENT_SEAT, TABLE } from '../space';
@@ -147,12 +148,12 @@ export function project(view: View, x: number, y: number, z: number): { x: numbe
   };
 }
 
-/** The z at which the table top crosses the given window height (0 top, 1 bottom). */
-function groundZ(view: View, screenY: number): number {
+/** The z at which the table top, or what is so much higher, crosses the given window height (0 top, 1 bottom). */
+function groundZ(view: View, screenY: number, y = 0): number {
   const v = (0.5 - screenY) * 2 * view.tan;
   const dy = view.forward[1] + view.up[1] * v;
   const dz = view.forward[2] + view.up[2] * v;
-  return view.eye[2] - (view.eye[1] / dy) * dz;
+  return view.eye[2] - ((view.eye[1] - y) / dy) * dz;
 }
 
 /** Half the width visible at this z, at the height of the table top or above it. */
@@ -175,7 +176,7 @@ const TRUMP_OUT = 0.97;
 const TRICK_STEP = 0.47;
 /** Closest spacing of the columns, in card widths. */
 const TIGHT = 1.03;
-/** Only the stacks beside the player's hand are a little smaller than the others: they are the nearest of all, and would look larger than any other card. */
+/** The stacks beside the player's hand are a little smaller than the others: they are the nearest of all, and would look larger than any other card. */
 const STACK = { far: 1, near: 0.88 } as const;
 /** More cards than this never lie on a Scopa table in practice; the last grid takes them. */
 const MAX_SLOTS = 14;
@@ -328,6 +329,17 @@ const AT_EASE = 0.85;
 const WIDEST = 0.21;
 /** Briscola: a trick beside the deck and its trump. */
 const WIDEST_TRICK = 0.217;
+/**
+ * Briscola on a phone: the deck is only drawn from and counted, the trick is
+ * what one looks at. Beside a deck as large as itself, and all of it in view,
+ * it would be pushed far out of the middle. So there the deck is smaller, and lies
+ * further out than where the window shows all of it, by `cut` of its width (that
+ * is measured at the near corners of a whole deck: halfway along its side about a
+ * fifth is cut off). The trick is larger, though not to look at than the hand.
+ */
+const NARROW = { deck: 0.8, cut: 0.4, trick: 1.12 } as const;
+/** All of that where the trick would else be pushed out of the middle so far; where it is less, less of it, and on a wide tablet nothing. */
+const PUSHED = 1.39;
 /** The middle of the near row lies about so far behind its lower edge at most. */
 const NEAR_ROW = 1.7;
 /** Between the rows; between a row and a stack beside it; and before one at the near edge, whose upper end looks further back the higher it is. */
@@ -343,9 +355,9 @@ const TURNED_OUT = 0.03;
  * it and a little further back, so that an edge of each looks out under the next.
  * Where a long far row leaves too little of them out in the open, they lie in
  * front of the pile instead, held by its end. The player's sticks out to the
- * right, below the near row, past the label (which reaches out of a pile that the
- * window cuts), but not as far as "Your turn": for that the pile lies a little
- * further out than it would have to.
+ * right, about as much of it as of the opponent's, and not as far as "Your turn":
+ * for that the pile lies a little further out than it would have to. It lies
+ * across the middle of the pile, or as close to that as the near row lets it.
  */
 const CPU_SCOPA = { x: -0.4, z: 0.36 } as const;
 const CPU_CROWDED = { x: -0.5, z: 1.35 } as const;
@@ -355,9 +367,11 @@ const COMES_OUT = 0.05;
 const CPU_NEXT = { x: 0, z: -0.12 } as const;
 /** The rows leave the place in front of the pile free, up to here from its middle and half a card further: there the scopas can come out. */
 const CPU_ROOM = { whole: 1.25, cut: 1.45 } as const;
-const HUMAN_SCOPA_X = { whole: 0.5, cut: 1 } as const;
-/** A later one lies further in, no further than the pile covers its foot end. */
-const HUMAN_NEXT_X = { whole: -0.045, cut: -0.1 } as const;
+const HUMAN_SCOPA_X = 0.5;
+/** A later one lies further in, no further than the pile covers its foot end, or the window cuts it off. */
+const HUMAN_NEXT_X = { whole: -0.045, cut: -0.08 } as const;
+/** Between the near row and the player's scopas: the more cards lie under one of those, the further up in the window it is seen. */
+const HUMAN_GAP = 0.17;
 const HUMAN_OUT = 0.3;
 /** Spacing of the columns, in card widths: at most; and at least, with up to five side by side, or more. */
 const LOOSE = 1.1;
@@ -503,6 +517,9 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   const { stacks, grids } = around(far, near);
   const { nearLeft: own, farRight } = stacks;
   const cut = (near - HUMAN_OUT) / (1 - HUMAN_OUT);
+  // The last grid is for more cards than there ever are again after a scopa, and may reach further
+  const nearEnds = Math.max(...grids.slice(0, -1).map(({ lines, scale }) => lines[lines.length - 1] + (CARD_H * scale) / 2));
+  const ownScopaZ = Math.max(0, (nearEnds + HUMAN_GAP - own.z) / own.scale + CARD_W / 2);
   // Beyond the pile the window may hide the foot end of the opponent's
   const inWindow = (halfWidthAt(view, farRight.z + CPU_SCOPA.z * farRight.scale) - farRight.x) / farRight.scale;
   // A card at the end of the far row pushes them further into the pile, or out in front of it. It is the last place that is taken after a scopa
@@ -513,23 +530,30 @@ function tallLayout(view: View, game: TableSnapshot['game']): TableLayout {
   };
   // Briscola leaves the middle free, so the deck and its trump come closer there, between the piles; it is high, and the far one is behind it
   const deckZ = Math.min((stacks.farRight.front + stacks.nearLeft.back) / 2, stacks.nearLeft.back - scale * (CARD_H / 2) - STACK_GAP) + STACK_RISES;
-  const sideX = Math.min(DECK_X, inView(view, deckZ, scale) - (CARD_W * scale) / 2);
-  // Where the trump ends that reaches in from the deck; the trick keeps out of its way
-  const trumpEnds = sideX - (TRUMP_OUT + CARD_H / 2) * scale;
-  const trickHalf = (TRICK_STEP + CARD_W / 2 + 0.05) * scale;
+  /** The deck and the trick; `narrow` 0 = as if there were room for both .. 1 = as on a phone. */
+  const sideBySide = (narrow: number) => {
+    const [deckScale, trickScale] = [NARROW.deck, NARROW.trick].map((share) => scale * mix(1, share, narrow));
+    const width = CARD_W * deckScale;
+    const x = Math.min(DECK_X, inView(view, deckZ, deckScale) - width / 2 + narrow * (MARGIN + NARROW.cut * width));
+    // Where the trump ends that reaches in from the deck; the trick keeps out of its way
+    const trumpEnds = x - (TRUMP_OUT + CARD_H / 2) * deckScale;
+    const aside = Math.max(0, (TRICK_STEP + CARD_W / 2 + 0.05) * trickScale - trumpEnds);
+    return { x, deckScale, trickScale, aside };
+  };
+  const { x: sideX, deckScale, trickScale, aside } = sideBySide(briscola ? clamp(sideBySide(0).aside / PUSHED, 0, 1) : 0);
   return {
     view,
     wide: false,
     grids: grids.map((grid) => ({ ...grid, scopa: scopaBeside(grid) })),
     deck: briscola
-      ? { human: { x: sideX, z: deckZ, yaw: -0.02, scale }, cpu: { x: -sideX, z: deckZ, yaw: 0.02, scale } }
+      ? { human: { x: sideX, z: deckZ, yaw: -0.02, scale: deckScale }, cpu: { x: -sideX, z: deckZ, yaw: 0.02, scale: deckScale } }
       : { human: stacks.nearRight, cpu: stacks.farLeft },
     pile: {
-      human: { ...own, scopa: { x: mix(HUMAN_SCOPA_X.whole, HUMAN_SCOPA_X.cut, cut), z: (front + 0.05 - own.z) / own.scale + CARD_W / 2 }, next: { x: mix(HUMAN_NEXT_X.whole, HUMAN_NEXT_X.cut, cut), z: 0 } },
+      human: { ...own, scopa: { x: HUMAN_SCOPA_X, z: ownScopaZ }, next: { x: mix(HUMAN_NEXT_X.whole, HUMAN_NEXT_X.cut, cut), z: 0 } },
       // Its scopas and the far row are close by, so the label keeps to the far end
       cpu: { ...farRight, scopa: CPU_SCOPA, next: CPU_NEXT, label: briscola ? undefined : { x: 0, z: -0.7 } },
     },
-    trick: { z: middle, scale, aside: Math.max(0, trickHalf - trumpEnds) },
+    trick: { z: middle, scale: trickScale, aside },
     hand,
   };
 }
@@ -541,6 +565,36 @@ export function layoutFor(aspect: number, game: TableSnapshot['game']): TableLay
   const key = `${game}/${aspect.toFixed(4)}`;
   if (cached?.key !== key) cached = { key, layout: computeLayout(aspect, game) };
   return cached.layout;
+}
+
+/** In CSS pixels. */
+export interface Size2D {
+  width: number;
+  height: number;
+}
+
+/** How far a label stays from the window's edge (ui/PlaceLabels.tsx), and from a card, in CSS pixels. */
+export const LABEL_MARGIN = 8;
+const LABEL_GAP = 2;
+
+/**
+ * How far from the middle of the player's pile its label lies once a scopa sticks
+ * out there, for cards of scale 1: above that card, so as not to hide it. The near
+ * row may reach down beside the pile so far that there is no room: then as far up
+ * as it lets the label. `y`: the top of the pile.
+ */
+export function labelByScopa({ view, wide, pile: { human: pile } }: TableLayout, { cols, pitch, scale, lines, x: middle = 0 }: SlotGrid, y: number, canvas: Size2D, label: Size2D): number {
+  if (wide) return pile.label?.z ?? 0;
+  const at = (x: number, height: number, z: number) => {
+    const spot = project(view, x, height, z);
+    return { x: spot.x * canvas.width, y: spot.y * canvas.height };
+  };
+  const zFor = (top: number) => groundZ(view, (top + label.height / 2) / canvas.height, y);
+  const above = at(pile.x, y, pile.z + (pile.scopa.z - CARD_W / 2) * pile.scale).y - LABEL_GAP - label.height;
+  const end = Math.max(LABEL_MARGIN, at(pile.x, y, zFor(above)).x - label.width / 2) + label.width;
+  const corner = at(middle - ((cols - 1) * pitch + CARD_W * scale) / 2, 0, lines[lines.length - 1] + (CARD_H * scale) / 2);
+  const top = corner.x < end + LABEL_GAP ? Math.max(above, corner.y + LABEL_GAP) : above;
+  return (zFor(top) - pile.z) / pile.scale;
 }
 
 // ---------------------------------------------------------------------------
@@ -668,7 +722,8 @@ export function scopaPose(layout: TableLayout, seat: Seat, index: number, nth: n
   const { x, z, yaw, scopa: usual, next, scale } = layout.pile[seat];
   const scopa = (seat === 'cpu' && grid?.scopa) || usual;
   const [a, , c] = jitterOf(id);
-  const [out, along] = [scopa.x + (nth % 4) * next.x + a * 0.04, scopa.z + (nth % 4) * next.z];
+  // On a tall table the player's lie closer together, and one must not hide the edge of the one before it
+  const [out, along] = [scopa.x + (nth % 4) * next.x + a * (seat === 'cpu' || layout.wide ? 0.04 : 0.015), scopa.z + (nth % 4) * next.z];
   return {
     x: x + (out * Math.cos(yaw) + along * Math.sin(yaw)) * scale,
     y: stackY(index, scale),

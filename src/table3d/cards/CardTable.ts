@@ -19,7 +19,7 @@ import { faceIndex } from './cardTextures';
 import { firstToTake, Gather } from './gather';
 import { CardInput, DragMotion, type Hit, type InputTarget, type PointerRay } from './input';
 import {
-  beyondReach, deckPose, fanPose, handPose, type HeldPose, layoutFor, LONELY_FAN, type LyingPose, openedFanPose, pilePose, scopaPose, stackY, type TableLayout,
+  beyondReach, deckPose, fanPose, handPose, type HeldPose, labelByScopa, layoutFor, LONELY_FAN, type LyingPose, openedFanPose, pilePose, scopaPose, type Size2D, stackY, type TableLayout,
   tablePose, TableSlots, takingPose, trickPose, trumpPose,
 } from './layout';
 import { approach, carry, clamp01, type Flight, MovingCard, Pose, smooth, toss } from './motion';
@@ -222,6 +222,10 @@ export class CardTable implements InputTarget {
   private homing: { body: Body; far: number; since: number } | null = null;
   private jumpedAt = -1;
   private readonly labels = { deck: new Vector3(), pileHuman: new Vector3(), pileCpu: new Vector3() };
+  /** How large the label of the player's pile is, in CSS pixels. */
+  pileLabel: Size2D = { width: 120, height: 43 };
+  /** How far from the middle of the player's pile it is by now, for cards of scale 1. */
+  private labelZ = 0;
 
   constructor(options: CardTableOptions) {
     const { stage } = options;
@@ -335,8 +339,17 @@ export class CardTable implements InputTarget {
     );
     above(labels.deck, layout.deck[snapshot?.dealer ?? 'cpu'], deckCards);
     above(labels.pileHuman, layout.pile.human, snapshot?.piles.human.cards.length ?? 0);
+    labels.pileHuman.z = layout.pile.human.z + this.labelZ * layout.pile.human.scale;
     above(labels.pileCpu, layout.pile.cpu, snapshot?.piles.cpu.cards.length ?? 0);
     return { deck: deckCards > 0 ? labels.deck : null, pileHuman: labels.pileHuman, pileCpu: labels.pileCpu };
+  }
+
+  /** Where the label of the player's pile belongs: in its middle, but out of the way of a scopa. */
+  private labelAim(): number {
+    const { layout, snapshot } = this;
+    const { label, scale } = layout.pile.human;
+    if (!snapshot?.piles.human.scopaCards.length) return label?.z ?? 0;
+    return labelByScopa(layout, this.slots.grid, topOf(snapshot.piles.human.cards.length, scale), this.stage.size, this.pileLabel);
   }
 
   private countDeck(): number {
@@ -1307,6 +1320,7 @@ export class CardTable implements InputTarget {
     this.attention = approach(this.attention, snapshot?.canAct ? 1 : 0, 5 * quick, dt);
     this.lift = approach(this.lift, !this.layout.wide || this.slots.grid.rows > 1 ? LIFT.low : LIFT.high, 8, dt);
     this.updateDeckHop(16 * quick, dt);
+    this.labelZ = this.still ? this.labelAim() : approach(this.labelZ, this.labelAim(), 8 * quick, dt);
     this.dropGlow = approach(this.dropGlow, this.wouldPlay ? 1 : 0, 10, dt);
     this.updateDrop(dt);
     this.updateClaim(dt);

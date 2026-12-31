@@ -2,6 +2,7 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { DenariIcon, SetteBelloIndicator, StarIcon } from '../../components/Table/PileIcons';
 import { useT } from '../../i18n/LanguageContext';
 import { SEATS, type Seat, type TableSnapshot } from '../contract';
+import { LABEL_MARGIN } from '../cards/layout';
 import type { Point, TableEngine, TableLabels } from '../TableEngine';
 import type { PileFacts, TableHud } from './hud';
 import styles from './PlaceLabels.module.css';
@@ -9,7 +10,7 @@ import styles from './PlaceLabels.module.css';
 const BROOM = '🧹';
 
 /** From the window's edge. */
-const MARGIN = '8px';
+const MARGIN = `${LABEL_MARGIN}px`;
 
 /**
  * Centres a label on its place, but keeps it inside the window. Its own size
@@ -80,6 +81,20 @@ export function PlaceLabels({ engine, snapshot, hud, onPileClick }: {
     }),
     [engine],
   );
+
+  // The table finds a place for the player's label between the cards: with every size of text, and whatever it says
+  const opens = !!onPileClick && hud.seats.human.pileOpens;
+  useEffect(() => {
+    const label = human.current;
+    if (!label) return;
+    const observer = new ResizeObserver(([{ borderBoxSize }]) => {
+      const size = borderBoxSize?.[0];
+      // Nothing while it is hidden
+      if (size?.inlineSize) engine.setPileLabel({ width: size.inlineSize, height: size.blockSize });
+    });
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [engine, opens]);
 
   return (
     <>

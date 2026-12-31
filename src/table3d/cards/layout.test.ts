@@ -3,7 +3,7 @@ import type { Seat, TableSnapshot } from '../contract';
 import { CARD_H, CARD_W, OPPONENT_SEAT, TABLE } from '../space';
 import { framingFor } from '../stage/framing';
 import {
-  ARM_ENDS, beyondReach, deckPose, handPose, layoutFor, type LyingPose, pilePose, project, scopaPose, type SlotGrid, stackY, tablePose, type TableLayout,
+  ARM_ENDS, beyondReach, deckPose, handPose, LABEL_MARGIN, labelByScopa, layoutFor, type LyingPose, pilePose, project, scopaPose, type SlotGrid, stackY, tablePose, type TableLayout,
   TableSlots, takingPose, trickPose, trumpPose,
 } from './layout';
 
@@ -215,7 +215,13 @@ describe('the cards of one pack', () => {
       const briscola = layoutFor(width / height, 'briscola');
       const [{ scale }, other] = SEATS.map((seat) => trickPose(briscola, seat, false, dealer, 'cups-5'));
       expect(other.scale).toBe(scale);
-      for (const stack of stacksOf(briscola, dealer)) expect(Math.abs(stack.scale / scale - 1)).toBeLessThan(0.13);
+      // Where the trick needs the room, its cards are larger than the others, and the deck smaller ("the deck of Briscola on a phone")
+      const [deck, far, near] = stacksOf(briscola, dealer).map((stack) => stack.scale);
+      expect(near / far).toBeGreaterThan(0.87);
+      expect(far / scale).toBeGreaterThan(briscola.wide ? 0.87 : 0.87 / 1.12);
+      expect(far / scale).toBeLessThan(1.001);
+      expect(deck / far).toBeGreaterThan(briscola.wide ? 0.87 : 0.79);
+      expect(deck / far).toBeLessThan(1.14);
       expect(trumpPose(briscola, dealer).scale).toBe(deckPose(briscola, dealer, 0, true).scale);
     }
   });
@@ -256,20 +262,25 @@ describe('the cards of one pack', () => {
     }
   });
 
-  /** The one rule for the edge of the window: it may cut a stack of Scopa at the side, but most of it stays in view; nothing else is cut, however high it is. */
-  it.each([...SIZES, [820, 1180], [900, 1000]] as [number, number][])('are cut by the window only at the side, only in Scopa and only a little (%i x %i)', (width, height) => {
+  /**
+   * The one rule for the edge of the window: it may cut a stack at the side, but
+   * most of it stays in view; in Briscola only the deck, of which half is enough,
+   * and its number has to fit there. Nothing else is cut, however high it is.
+   */
+  it.each([...SIZES, [820, 1180], [900, 1000]] as [number, number][])('are cut by the window only at the side, and only a little (%i x %i)', (width, height) => {
     for (const game of GAMES) for (const dealer of SEATS) for (const cards of [1, 6, 20, 40]) {
       const layout = layoutFor(width / height, game);
-      for (const pose of stacksOf(layout, dealer, cards)) {
+      for (const [i, pose] of stacksOf(layout, dealer, cards).entries()) {
         const at = seen(layout, pose, width, height);
+        const drawnFrom = game === 'briscola' && !layout.wide && i === 0;
         for (const [x, y] of at) {
-          if (game === 'briscola' || layout.wide) expect(Math.min(x, width - x), `${game}, ${cards} cards`).toBeGreaterThan(2.5);
+          if ((game === 'briscola' && !drawnFrom) || layout.wide) expect(Math.min(x, width - x), `${game}, ${cards} cards`).toBeGreaterThan(2.5);
           expect(Math.min(y, height - y)).toBeGreaterThan(0);
         }
         const [left, right] = sides(at);
         const shown = Math.min(width, right) - Math.max(0, left);
-        expect(shown / (right - left), `${game}, ${cards} cards`).toBeGreaterThan(cards <= 20 ? 0.72 : 0.65);
-        expect(shown).toBeGreaterThan(44);
+        expect(shown / (right - left), `${game}, ${cards} cards`).toBeGreaterThan(drawnFrom ? 0.55 : cards <= 20 ? 0.72 : 0.65);
+        expect(shown).toBeGreaterThan(drawnFrom ? 34 : 44);
       }
     }
   });
@@ -290,6 +301,138 @@ describe('the cards of one pack', () => {
       const others = [...piles, ...trick.map((pose) => seen(briscola, pose, width, height))];
       for (const other of others) expect(covered(deck, other)).toBeLessThan(3);
     }
+  });
+
+  /** The label of a pile with all there is to say about it, as measured in a browser; the text grows with the window. */
+  const labelIn = (width: number) => {
+    const [w, h] = width <= 600 ? [122, 43] : width <= 700 ? [147, 52] : width <= 800 ? [227, 31] : width <= 900 ? [254, 36] : [272, 39];
+    return { width: w, height: h };
+  };
+  const UPRIGHT = [[320, 568], [360, 640], [390, 664], [412, 727], [390, 844], [430, 932]] as const;
+
+  describe('the deck of Briscola on a phone', () => {
+    const shareOf = ([width, height]: readonly [number, number], dealer: Seat) => {
+      const layout = layoutFor(width / height, 'briscola');
+      const [deck, trump] = [deckPose(layout, dealer, 20, true), trumpPose(layout, dealer)].map((pose) => seen(layout, pose, width, height));
+      const xs = [...deck, ...trump].map(([x]) => Math.min(width, Math.max(0, x)));
+      return (Math.max(...xs) - Math.min(...xs)) / width;
+    };
+
+    it.each(UPRIGHT)('takes up no more than two fifths of the width with its trump, which is all in view (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'briscola');
+      for (const dealer of SEATS) {
+        // It was half of it
+        expect(shareOf([width, height], dealer)).toBeLessThan(0.4);
+        const trump = seen(layout, trumpPose(layout, dealer), width, height).map(([x]) => x);
+        const deck = seen(layout, deckPose(layout, dealer, 0, true), width, height).map(([x]) => x);
+        const out = dealer === 'human' ? Math.min(...deck) - Math.min(...trump) : Math.max(...trump) - Math.max(...deck);
+        expect(out / (Math.max(...trump) - Math.min(...trump))).toBeGreaterThan(0.5);
+      }
+    });
+
+    it.each(UPRIGHT)('leaves the middle to the trick, whose cards are the largest on the table, but no larger than in the hand (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'briscola');
+      const { hand, view } = layout;
+      const inHand = (CARD_W * hand.scale * width) / (2 * hand.depth * view.tan * view.aspect);
+      for (const dealer of SEATS) {
+        const trick = SEATS.map((seat) => trickPose(layout, seat, false, dealer, 'cups-5'));
+        const middle = trick.reduce((sum, { x, z }) => sum + project(view, x, 0, z).x / 2, 0);
+        expect(Math.abs(middle - 0.5)).toBeLessThan(0.12);
+        for (const pose of trick) {
+          const wide = widthOf(seen(layout, { ...pose, yaw: 0 }, width, height));
+          expect(wide / inHand).toBeLessThan(1.001);
+          expect(wide).toBeGreaterThan(1.2 * widthOf(seen(layout, deckPose(layout, dealer, 0, true), width, height)));
+        }
+      }
+    });
+
+    it('changes little by little into one as large as all others, all of it in view, where there is room', () => {
+      let before = 0;
+      for (let aspect = 0.46; aspect <= 1; aspect += 0.01) {
+        const { deck, pile, trick } = layoutFor(aspect, 'briscola');
+        const smaller = deck.human.scale / pile.cpu.scale;
+        expect(trick.scale / pile.cpu.scale).toBeCloseTo(1 + ((1 - smaller) * 0.12) / 0.2, 5);
+        if (before) expect(Math.abs(smaller - before), aspect.toFixed(2)).toBeLessThan(0.025);
+        before = smaller;
+      }
+      expect(before).toBeCloseTo(1, 5);
+    });
+  });
+
+  describe('the scopas of the player in a tall window', () => {
+    // Phones, phones that unfold, and tablets, with and without the bars of the browser
+    const WINDOWS_TALL = [
+      ...UPRIGHT, [600, 888], [600, 960], [653, 781], [690, 829], [700, 840], [768, 954], [768, 1024], [810, 1010], [820, 1180], [1024, 1292], [1024, 1366],
+    ] as const;
+    /** Up to ten cards: after a scopa there are never so many again that the last one is needed. */
+    const gridsOf = (layout: TableLayout) => layout.grids.slice(0, -1);
+    const at = (layout: TableLayout, index: number, nth = 0) => scopaPose(layout, 'human', index, nth, 'clubs-9');
+
+    it.each(WINDOWS_TALL)('stick out no further than the opponent\'s, about in the middle of the pile (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'scopa');
+      const { human, cpu } = layout.pile;
+      const out = ({ scopa }: typeof human) => (Math.abs(scopa.x) + CARD_H / 2 - CARD_W / 2) / CARD_H;
+      expect(out(human)).toBeLessThan(0.46);
+      expect(out(human) - out(cpu)).toBeLessThan(0.06);
+      expect(human.scopa.z).toBeGreaterThanOrEqual(0);
+      expect(human.scopa.z).toBeLessThan(0.25);
+    });
+
+    it.each(WINDOWS_TALL)('leave an edge of each in view under the next, however crookedly they lie (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'scopa');
+      const end = (nth: number, id: string) => {
+        const { x, y, z, scale } = scopaPose(layout, 'human', 4 + 3 * nth, nth, id);
+        return project(layout.view, x + (CARD_H / 2) * scale, y, z).x * width;
+      };
+      // Where the window hides the foot ends there is room for more
+      const least = layout.pile.human.next.x < -0.07 ? 2 : 0.3;
+      for (const nth of [0, 1, 2]) for (const [i, id] of DECK.entries()) expect(end(nth, id) - end(nth + 1, DECK[(i * 7 + 3) % 40])).toBeGreaterThan(least);
+    });
+
+    it.each(WINDOWS_TALL)('hide no card on the table; high up in the pile at most the white edge of one (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'scopa');
+      // More than ten on the table: after a scopa there are never so many again
+      for (let count = 1; count <= 10; count++) for (const card of lay(layout, count)) for (const [index, nth] of [[2, 0], [8, 1], [14, 2], [20, 3]]) {
+        const under = seen(layout, card, width, height);
+        const edge = 0.07 * (under[3][1] - under[0][1]);
+        expect(covered(seen(layout, at(layout, index, nth), width, height), under), `${count} cards, ${index}`).toBeLessThan(index <= 8 ? 1 : edge);
+      }
+    });
+
+    /** With these rows the near one reaches down beside the pile, so that the label covers a good part of the scopa. */
+    const NO_ROOM: Record<string, string[]> = {
+      '320x568': ['2x2', '2x3'], '360x640': ['2x2', '2x3'], '390x664': ['2x2', '2x3'], '412x727': ['2x2', '2x3'],
+      '600x888': ['2x3'], '600x960': ['2x3'], '653x781': ['2x4'], '690x829': ['2x4'], '700x840': ['2x4'],
+      '768x954': ['2x3', '2x4'], '768x1024': ['2x3'], '810x1010': ['2x3', '2x4'], '820x1180': ['2x2', '2x3'], '1024x1292': ['2x3'], '1024x1366': ['2x3'],
+    };
+
+    it.each(WINDOWS_TALL)('have the label of the pile above them, but not on a card (%i x %i)', (width, height) => {
+      const layout = layoutFor(width / height, 'scopa');
+      const { x, z, scale } = layout.pile.human;
+      const inTheWay: string[] = [];
+      // The second is the largest text there is in the settings
+      for (const larger of [1, 1.6 / 1.2]) for (const { rows, cols } of gridsOf(layout)) for (const cards of [3, 12, 25]) {
+        const label = { width: labelIn(width).width * larger, height: labelIn(width).height * larger };
+        const what = `${rows} x ${cols}, ${cards} cards in the pile, text ${larger.toFixed(1)}`;
+        const { grid, poses } = tableWith(layout, rows * cols);
+        expect(grid.cols).toBe(cols);
+        const y = stackY(cards, scale);
+        const middle = project(layout.view, x, y, z + labelByScopa(layout, grid, y, { width, height }, label) * scale);
+        const left = Math.max(LABEL_MARGIN, middle.x * width - label.width / 2);
+        const top = middle.y * height - label.height / 2;
+        const box: Corner[] = [[left, top], [left + label.width, top], [left + label.width, top + label.height], [left, top + label.height]];
+        for (const card of poses) expect(covered(box, seen(layout, card, width, height)), what).toBeLessThan(1);
+        // It stays with its pile, and never hides all of the scopa
+        const pile = seen(layout, pilePose(layout, 'human', cards - 1, 'cups-4'), width, height).map((corner) => corner[1]);
+        expect(top + label.height, what).toBeGreaterThan(Math.min(...pile) + 5);
+        const scopa = seen(layout, at(layout, cards - 1), width, height).map((corner) => corner[1]);
+        const hidden = (top + label.height - Math.min(...scopa)) / (Math.max(...scopa) - Math.min(...scopa));
+        if (larger > 1) continue;
+        expect(hidden, what).toBeLessThan(width > 320 ? 0.76 : 0.85);
+        if (hidden > 0.25 && cards === 12) inTheWay.push(`${rows}x${cols}`);
+      }
+      expect(inTheWay).toEqual(NO_ROOM[`${width}x${height}`] ?? []);
+    });
   });
 
   it.each(SIZES)('leave some cloth between neighbours in a row (%i x %i)', (width, height) => {
@@ -352,8 +495,7 @@ describe('the cards of one pack', () => {
 
   it.each(SIZES.filter(([width, height]) => width <= height))('leave room for the labels of the piles (%i x %i)', (width, height) => {
     const layout = layoutFor(width / height, 'scopa');
-    // PlaceLabels.tsx, with all there is to say about a pile
-    const [w, h] = width <= 700 ? [92, 40] : [170, 26];
+    const { width: w, height: h } = labelIn(width);
     for (const seat of SEATS) {
       const { x, z, scale, label } = layout.pile[seat];
       const at = project(layout.view, x + (label?.x ?? 0) * scale, 0.1, z + (label?.z ?? 0) * scale);
@@ -510,7 +652,8 @@ describe('the scopas of the opponent in a tall window', () => {
         if (scopa.z > pile.z + 0.9 * pile.scale) continue;
         const foot = scopa.x + inwards * (CARD_H / 2) * scopa.scale;
         // What the window hides nobody sees
-        const seen = seat === 'cpu' ? Math.min(foot, pile.x + (width - project(layout.view, pile.x, 0, scopa.z).x * width) / (project(layout.view, 1, 0, scopa.z).x * width - width / 2)) : foot;
+        const edge = pile.x + (inwards > 0 ? 1 - project(layout.view, pile.x, 0, scopa.z).x : -project(layout.view, pile.x, 0, scopa.z).x) / (project(layout.view, 1, 0, scopa.z).x - 0.5);
+        const seen = inwards * Math.min(inwards * foot, inwards * edge);
         expect((inwards * (seen - pile.x)) / pile.scale - CARD_W / 2, `${width} x ${height}, ${seat}, ${grid?.rows} x ${grid?.cols}`).toBeLessThan(0.1);
       }
     }

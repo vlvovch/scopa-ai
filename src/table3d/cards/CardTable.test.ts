@@ -9,7 +9,7 @@ import type { CollectPlan, PlayCardPlan } from '../characters/Character';
 import { CARD_H, CARD_W } from '../space';
 import { CardTable } from './CardTable';
 import { gatherHand } from './gather';
-import { beyondReach, layoutFor, scopaPose, stackY } from './layout';
+import { beyondReach, labelByScopa, layoutFor, scopaPose, type SlotGrid, stackY } from './layout';
 import { Pose } from './motion';
 
 vi.mock('./cardMeshes', () => ({
@@ -345,6 +345,49 @@ describe.each([['wide', 1280, 720], ['tall', 411, 725], ['very tall', 390, 844]]
       expect(at.z).toBeCloseTo(z + label.z * scale);
       expect(at.y).toBeCloseTo(stackY(cards, scale) + 0.02);
     }
+  });
+
+  it('moves the label of the player\'s pile out of the way of a scopa, and back for the next round, and does not jump', () => {
+    const labelZ = () => (table.getLabelPoints().pileHuman.z - pile.human.z) / pile.human.scale;
+    table.update({ ...captured('human', false), play: null });
+    run(2);
+    const usual = pile.human.label?.z ?? 0;
+    expect(labelZ()).toBeCloseTo(usual);
+    table.update({ ...captured('human', true), play: null });
+    let [before, most] = [labelZ(), 0];
+    for (let i = 0; i < 180; i++) {
+      run(1 / 60);
+      most = Math.max(most, Math.abs(labelZ() - before));
+      before = labelZ();
+    }
+    const { grids, wide } = layoutFor(ASPECT, 'scopa');
+    const cards = captured('human', true).piles.human.cards.length;
+    expect(before).toBeCloseTo(labelByScopa(layoutFor(ASPECT, 'scopa'), grids[0], stackY(cards, pile.human.scale) + 0.02, { width, height }, table.pileLabel));
+    if (wide) expect(before).toBeCloseTo(usual);
+    else expect(before).toBeLessThan(-0.5);
+    expect(most).toBeLessThan(0.2);
+    table.update({ ...start, roundKey: 'next' });
+    run(3);
+    expect(labelZ()).toBeCloseTo(usual);
+  });
+
+  it('keeps that label clear of the rows that lie there now, and of a pile as high as it is', () => {
+    const labelZ = () => (table.getLabelPoints().pileHuman.z - pile.human.z) / pile.human.scale;
+    const layout = layoutFor(ASPECT, 'scopa');
+    const won = ['coins', 'swords'].flatMap((suit) => Array.from({ length: 10 }, (_, i) => card(`${suit}-${i + 1}`)));
+    const label = table.pileLabel = { width: 131, height: 47 };
+    // The table fills up card by card
+    for (let count = 0; count <= 6; count++) {
+      table.update({ ...start, roundKey: 'rows', table: many(count).table, piles: { ...start.piles, human: { cards: won, scopaCards: [won[2]] } } });
+      run(0.5);
+    }
+    run(3);
+    const grid = layout.grids.find(({ rows, cols }) => rows * cols >= 6)!;
+    const place = (rows: SlotGrid, cards: number) => labelByScopa(layout, rows, stackY(cards, pile.human.scale) + 0.02, { width, height }, label);
+    expect(labelZ()).toBeCloseTo(place(grid, won.length));
+    if (width !== 411) return;
+    expect(Math.abs(labelZ() - place(layout.grids[0], won.length))).toBeGreaterThan(0.3);
+    expect(Math.abs(labelZ() - place(grid, 0))).toBeGreaterThan(0.02);
   });
 
   /** So many cards on the table; those with these numbers have been taken again. */

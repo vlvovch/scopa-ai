@@ -652,13 +652,14 @@ anywhere. Shares between the two rules were looked at on a phone as well: three
 quarters of the way can hardly be told from the plain one, so it is the plain
 one.
 
-There are two exceptions. The stacks beside the player's hand are 12 % smaller
+There are three exceptions. The stacks beside the player's hand are 12 % smaller
 (`STACK`): the nearest cards of all, they would look larger than any other, on a
 computer larger than those in the hand, and on a phone they need the room. So
 each pile looks about as wide as the row it lies next to. And in a wide window
 the stacks lie between the few and the many (`STACK_WIDE`), so that the
 opponent's pile, the furthest card, can still be made out on a phone held
-sideways. All this takes room on a phone held upright, so:
+sideways. The third is the deck of Briscola on a phone (below). All this takes
+room on a phone held upright, so:
 
 - The deck and the piles lie in the corners of the table: behind and beside
   the far row, and beside the player's hand.
@@ -674,8 +675,16 @@ sideways. All this takes room on a phone held upright, so:
   on tablets all of them stay whole, on short phones the two far ones, on long
   phones the two near the player. Those two lie a little further out than that
   (`HUMAN_OUT`), so that a scopa fits in beside "Your turn".
-- Briscola leaves the middle of the table free, so nothing is cut there. The
-  deck and its trump lie at the side, halfway between the piles.
+- Briscola leaves the middle of the table free, so the piles are not cut there.
+  The deck and its trump lie at the side, halfway between the piles. Until
+  2026-12-31 the deck was as large as all other cards and all of it in view:
+  with the trump it took up half the width of a phone, and pushed the trick far
+  out of the middle ("takes way too much space"). It is only drawn from and
+  counted, so now it is a fifth smaller there, the window cuts off a part of it,
+  and the cards of the trick are 12 % larger (`NARROW`), as large as in the hand
+  on short phones, but no larger. The deck and its trump now take a third of the
+  width. All of that goes by how far the trick would be pushed aside else (`PUSHED`): on tablets
+  it is little, in an almost square window nothing.
 - What a pile won in a scopa lies across it, face up, square to the pile however
   that is turned (`scopaPose`), its head end out on the cloth and towards the
   middle of the table, where it covers no card. The player's sticks out to the
@@ -690,10 +699,24 @@ sideways. All this takes room on a phone held upright, so:
   (`CPU_SCOPA`). It lies in the pile and not before its end, where more
   of it would be seen but it would look put down beside the pile. The pile hides
   all of it but the head end: about 35 to 45 % of its picture are seen on a phone, as
-  crookedly as it happens to lie, and 40 to 50 % of the player's own on a long phone
-  (on a short one 70 to 80 %). Each further one lies a little further back
+  crookedly as it happens to lie, and about 45 % of the player's own. Each further one lies a little further back
   (`CPU_NEXT`), over those before it, of which an edge looks out towards the
   player.
+- The player's scopas lie across the middle of their pile, or on short phones and
+  tablets a little nearer to the player, as close to it as the near row lets them
+  (`HUMAN_GAP`). High up in a tall pile they are seen further up in the window, and
+  then may cover the white edge of a card, but not its picture. Until 2026-12-31
+  they lay at the near end of the pile, and on a short phone stuck out as far as 70
+  to 80 %, only so as to be seen beside the label of the pile, which the window's
+  edge keeps from lying in the middle of it. Now it is the label that makes room:
+  with a scopa in the pile it moves up, above the card (`labelByScopa`). It must not
+  cover a card on the table either, and where the near row reaches down beside the
+  pile it goes up only as far as it can, and covers the upper part of the scopa: half
+  to three quarters of its height on short phones with four to six cards on the
+  table, about a third on tablets with five or six (with the bars of the browser up
+  to eight), and up to two thirds on phones that unfold. How large the label is
+  depends on the window, on the size of text in the settings and on what it says, so
+  the page tells the table (`setPileLabel`).
 - Only a card at the end of the far row, next to the pile, is in their way
   (`TableSlots.atPile`). So once the opponent has a scopa that place is taken
   last, and a single row becomes the near one of two, not the far one, or its last
