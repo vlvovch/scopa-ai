@@ -84,7 +84,12 @@ for the options.
   fails after three retries plays Furbo's move and is counted; eight
   failures in a row, a refused key, or passing `--max-cost` stop the run.
 - Two prompt styles: `spelled` (what matters, a round memory, each move's
-  outcome, taken from the on-device prompts) and `plain`.
+  outcome, taken from the on-device prompts) and `plain`. For chat models
+  (`--api chat`) also `app`, the app's single-turn prompt, and since
+  2026-12-31 `chat` (Scopa only), the free AI's multi-turn chat: its
+  system instruction and turn prompt, the round's conversation sent again
+  every turn, and a request for every move, forced ones at thinking low,
+  as `src/games/scopa/ai/gemini-free.ts` and `scopa-proxy` do.
 - `--mock` runs the whole harness without requests. `--baselines-only`
   plays the reference pairings below.
 - The key comes from `OPENROUTER_API_KEY` or from `local/openrouter.env`
@@ -558,6 +563,107 @@ game. The run cost $6.39. OpenRouter refused 49 requests with 402 while
 other requests were in flight (it reserves credit for each one's whole
 output budget, here 16k tokens at $40 a million); the bench waited and
 resent them, so no move was replaced.
+
+### Cheaper models for the free AI (2026-12-31)
+
+The free AI runs on `gemini-3-flash-preview` through `scopa-proxy`, paid
+per token on the server's Google key, and asks for thinking `HIGH` whenever
+there is a real choice (Scopa) or always (Briscola). Google's deprecation
+page now calls that preview legacy, with no shutdown date but
+`gemini-3.6-flash` named as its replacement (previews can be retired at two
+weeks' notice). Question: the same play for less, or better play for the
+same. All runs: Scopa, the app's single-turn prompt, against Esperto, 20
+deals (40 rounds) unless a cost limit stopped them, 4 rounds in flight
+(MiniMax 6), no failed or illegal answers.
+
+*The costs in this table and the bullets under it come from the single-turn prompt and are superseded for the free AI by the multi-turn runs below.*
+
+| Model, thinking | Rounds | vs Esperto | Esperto's move | Furbo's move | Thinking a move | Median (90%) | Per move |
+|---|---|---|---|---|---|---|---|
+| Gemini 3 Flash Preview, high (2026-10-03) | 30 | about −0.1, rough | 63% | | 3,000 | 11 s | $0.0099 |
+| Gemini 3 Flash Preview, medium | 29 | +0.30 ± 0.54 | 56% | 84% | 2,940 | 12.8 s (39 s) | $0.0096 |
+| Gemini 3 Flash Preview, low | 40 | −0.80 ± 0.45 | 58% | 72% | 1,090 | 5.2 s (16 s) | $0.0041 |
+| Gemini 3.6 Flash, high | 29 | −0.70 ± 0.42 | 62% | 81% | 2,580 | 8.0 s (19 s) | $0.0107 |
+| Kimi K3.2 Flash, medium | 40 | −0.55 ± 0.31 | 59% | 72% | 75 | 1.3 s (2.3 s) | $0.00037 |
+| MiniMax M4, medium | 40 | −0.53 ± 0.30 | 64% | 69% | 2,140 | 10 s (50 s) | $0.0084 |
+| Furbo, for scale | | −0.60 | 60% | | | | |
+| GPT-6.2 Sol, medium (2026-12-04) | 280 | +0.15 ± 0.14 | 66% | | 230 | 6 s | $0.0052 |
+
+One-deal checks (2 rounds, 24 decisions each, medium) priced the new models
+first: Gemini Helium ($1.50 / $7.50, 2026-12-18) $0.013 a move at 7.6 s,
+dearer than the preview, and DeepSeek V4.1 Flash 1214 ($0.15 / $0.60)
+$0.0006 a move but 8.7 s median and up to 45 s; neither got a full run.
+MiniMax M4's 92% agreement in its check was noise (64% over 481
+decisions).
+
+- Every cheap model, and the preview at every level, plays at Furbo's level:
+  56 to 64% of Esperto's moves (Furbo 60%), margins within the errors of
+  Furbo's −0.60. The preview's "about −0.1" at high was a short run without
+  an error; its 63% agreement puts it at Furbo's level too.
+- Medium costs the preview as much as high (it thinks as long); low
+  thinks a third as much, costs 40% and answers twice as fast, perhaps a
+  little weaker (58% against 63%, within the noise). Changing the proxy's
+  level to `LOW` would cut the free AI's bill by more than half with no
+  change in the apps.
+- Kimi K3.2 Flash plays as well for under 4% of the price and in about
+  a second, but it would need another provider on the proxy (OpenRouter or
+  Moonshot), and the "Gemini" wording in the picker, the data notice and
+  the store listing changed.
+- Only GPT-6.2 Sol is stronger (Esperto's level), at about half the
+  preview's price at high; also another provider.
+- Gemini 3.6 Flash is the tested replacement if Google announces a shutdown
+  (change `MODEL` in `scopa-proxy/src/gemini.ts`; the bench reached it at
+  high through OpenRouter, so check once that Google's API takes `LOW` from
+  it too). MiniMax M4 is too slow (one answer in ten over 50 s).
+
+Spent: $4.05 (3.6 Flash), $10.28 (the rest).
+
+**The same question, played the way the free AI plays (2026-12-31,
+`--prompt chat`).** All of the above used the single-turn prompt; the free
+AI keeps the round's conversation instead and asks for every move. 40
+rounds each against Esperto, 720 requests a run (483 real decisions, 237
+forced moves at thinking low), no failed requests:
+
+| Multi-turn, thinking | vs Esperto | Esperto's move (Furbo's, same positions) | Furbo's move | Thinking a real decision | Median request (90%) | Per request | Per round |
+|---|---|---|---|---|---|---|---|
+| Gemini 3 Flash Preview, high (the free AI today) | −1.18 ± 0.40 | 61% (61%) | 81% | about 1,050 | 4.7 s (11 s) | $0.0035 | $0.063 |
+| Gemini 3 Flash Preview, low | −0.53 ± 0.34 | 59% (58%) | 70% | about 100 | 1.7 s (2.4 s) | $0.0016 | $0.028 |
+| GPT-6.2 Sol, medium | **+0.45 ± 0.23** | 66% (60%) | 72% | about 140 | 1.6 s (4.6 s) | $0.0030 | $0.055 |
+| GPT-6.1 Terra, medium | +0.23 ± 0.37 | 62% (61%) | 75% | about 160 | 2.3 s (6.2 s) | $0.0015 | $0.026 |
+
+Thinking is the run's total over its real decisions (the forced requests at
+low add a little); the medians include the forced requests.
+
+- In the conversation the preview thinks far less at high than with the
+  single-turn prompt (about 1,000 tokens a decision against 3,000), as the
+  two real requests looked at in October suggested. It sends 18 requests a
+  round instead of about 12, so per round the free AI costs about half the
+  single-turn estimate: 6 cents a round, 25 to 30 cents a game of 4 to 5
+  rounds. It plays at Furbo's level at high and at low (the gap between
+  them is within the errors).
+- Low is no worse than high here, at 45% of the cost and three times as
+  fast: a proxy-only change (`thinkingLevel` in `scopa-proxy/src/gemini.ts`)
+  with nothing to change in the apps, the notice or the store.
+- GPT-6.2 Sol is the strongest: Esperto's level, perhaps above (+0.45 ±
+  0.23 here, +0.21 ± 0.17 with the 160 more rounds below; +0.15 ± 0.14 over
+  280 single-turn rounds), and well over a point a round better than the
+  free AI today, at about the same cost per
+  round and three times as fast. Terra costs half as much and may sit
+  between Furbo and Esperto (+0.23 ± 0.37, with Furbo's agreement), with
+  one answer naming no legal move.
+- Not measured: Briscola (the free AI plays it multi-turn too; the bench's
+  chat mode is Scopa only).
+
+Spent: $7.24 (four one-deal checks, $0.36, and the four runs).
+
+**Sol against Esperto, more rounds (2026-12-31).** 160 more multi-turn
+rounds (80 deals, 8 in flight, `--max-tokens 4096`, no failed requests):
++0.16 ± 0.20, 81 / 16 / 63, Esperto's move in 67% of 1,927 decisions
+(Furbo 64% in the same positions), 1.5 s median, $8.58. Pooled per deal with
+the first 40 rounds: **+0.21 ± 0.17 over 200 rounds**. With the 280
+single-turn rounds (+0.15 ± 0.14) Sol stands at about +0.17 ± 0.11 against
+Esperto: level, perhaps a little stronger, not shown (that would take some
+four times as many rounds, about $45).
 
 ### Conclusion
 

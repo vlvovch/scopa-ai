@@ -15,6 +15,7 @@
 //   npx tsx scripts/decision-bench.ts --game briscola --opponent furbo --deals 50
 //   npx tsx scripts/decision-bench.ts --api chat --model openai/gpt-6-luna --game scopa   # a chat model, thinking off
 //   npx tsx scripts/decision-bench.ts --api openai --game scopa      # OpenAI's Decisions API (gpt-6-luna)
+//   npx tsx scripts/decision-bench.ts --api chat --prompt chat --model google/gemini-3-flash-preview --thinking high --game scopa   # as the free AI plays
 //   npx tsx scripts/decision-bench.ts --help
 //
 // With --api chat an ordinary chat model plays instead, through OpenRouter's
@@ -46,6 +47,8 @@ import { MOVE_JSON_SCHEMA } from '../src/ai/moveSchema';
 import {
   SYSTEM_INSTRUCTION_ON_DEVICE as SCOPA_ON_DEVICE,
   SYSTEM_INSTRUCTION_SINGLETURN as SCOPA_SINGLETURN,
+  SYSTEM_INSTRUCTION_MULTITURN as SCOPA_MULTITURN,
+  buildTurnPrompt as scopaTurnPrompt,
   buildSingleTurnPrompt as scopaSingleTurnPrompt,
   formatCards as scopaCards,
   formatMove as scopaPlainMove,
@@ -83,7 +86,7 @@ import type { LLMAIContext as BriscolaContext } from '../src/games/briscola/ai/t
 
 type Game = 'scopa' | 'briscola';
 type BotName = 'model' | 'furbo' | 'esperto' | 'scimmietta';
-type PromptStyle = 'spelled' | 'plain' | 'app' | 'history' | 'consequences';
+type PromptStyle = 'spelled' | 'plain' | 'app' | 'history' | 'consequences' | 'chat';
 type Api = 'decisions' | 'openai' | 'chat';
 type Thinking = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -122,6 +125,9 @@ const HELP = `Decision-model benchmark (Scopa and Briscola)
                                   consequences: spelled plus the engine's facts about each move (Scopa: what it takes and leaves, the opponent's best answer and its odds; Briscola: the trick, the cards that beat a lead and the odds)
                                   plain: bare rules, position and moves
                                   app: the app's own single-turn prompt with the round's history (chat only, its default)
+                                  chat: the app's multi-turn chat, as the free AI plays (src/games/scopa/ai/gemini-free.ts): the round's
+                                        conversation kept and sent again each turn, a request for every move, forced ones at thinking low
+                                        (chat only, Scopa only)
   --model ID                      default typesafe/jev-1.13, or gpt-6-luna with --api openai
   --base-url URL                  default https://openrouter.ai/api/alpha (chat: https://openrouter.ai/api/v1, openai: https://api.openai.com/v1)
   --baselines                     also play Esperto and Scimmietta against Furbo (no requests) for scale
@@ -160,7 +166,7 @@ function parseOptions(argv: string[]): Options {
       case '--concurrency': o.concurrency = Math.floor(positive()); break;
       case '--api': { const v = value(); o.api = v === 'decisions' || v === 'openai' || v === 'chat' ? v : fail(`unknown api ${v}`); break; }
       case '--thinking': { const v = value(); o.thinking = v === 'off' || v === 'low' || v === 'medium' || v === 'high' || v === 'xhigh' || v === 'max' ? v : fail(`unknown thinking level ${v}`); break; }
-      case '--prompt': { const v = value(); o.prompt = v === 'spelled' || v === 'plain' || v === 'app' || v === 'history' || v === 'consequences' ? v : fail(`unknown prompt style ${v}`); promptGiven = true; break; }
+      case '--prompt': { const v = value(); o.prompt = v === 'spelled' || v === 'plain' || v === 'app' || v === 'history' || v === 'consequences' || v === 'chat' ? v : fail(`unknown prompt style ${v}`); promptGiven = true; break; }
       case '--model': o.model = value(); break;
       case '--base-url': o.baseUrl = value().replace(/\/+$/, ''); break;
       case '--baselines': o.baselines = true; break;
@@ -176,6 +182,8 @@ function parseOptions(argv: string[]): Options {
   }
   if (o.api === 'chat' && !promptGiven) o.prompt = 'app';
   if (o.api !== 'chat' && o.prompt === 'app') fail('--prompt app needs --api chat');
+  if (o.api !== 'chat' && o.prompt === 'chat') fail('--prompt chat needs --api chat');
+  if (o.prompt === 'chat' && o.games.includes('briscola')) fail('--prompt chat is Scopa only: add --game scopa');
   if (o.prompt === 'history' && o.games.includes('briscola')) fail('--prompt history is Scopa only: add --game scopa');
   if (!o.model) o.model = o.api === 'openai' ? 'gpt-6-luna' : 'typesafe/jev-1.13';
   if (!o.baseUrl) o.baseUrl = o.api === 'chat' ? 'https://openrouter.ai/api/v1' : o.api === 'openai' ? 'https://api.openai.com/v1' : 'https://openrouter.ai/api/alpha';
@@ -233,7 +241,11 @@ interface Decision {
   reasoningTokens: number;
   cost: number;
   costReported: boolean;
+  /** A chat model's reply as it came, for a conversation that goes on. */
+  text?: string;
 }
+
+interface ChatMessage { role: 'user' | 'assistant'; content: string }
 
 /** One turn, in both forms: a decision request (state + options) and a chat request (system + user). */
 interface Question {
@@ -241,6 +253,12 @@ interface Question {
   options: string[];
   system: string;
   user: string;
+  /** Multi-turn chat: the whole conversation to send, ending with this turn's user message (replaces `user`). */
+  messages?: ChatMessage[];
+  /** Multi-turn chat: a turn with one legal move, sent at thinking low as the free AI does. */
+  forced?: boolean;
+  /** Set by decide(): the chat model's reply. */
+  answer?: string;
 }
 
 /** What the chat request needs to know about the model (from OpenRouter's catalogue). */
@@ -318,7 +336,8 @@ async function decide(game: Game, question: Question, instructions: string): Pro
   const chat = OPTIONS.api === 'chat';
   let body: Record<string, unknown>;
   if (chat) {
-    body = { model: OPTIONS.model, messages: [{ role: 'system', content: question.system }, { role: 'user', content: question.user }] };
+    const turns = question.messages ?? [{ role: 'user', content: question.user }];
+    body = { model: OPTIONS.model, messages: [{ role: 'system', content: question.system }, ...turns] };
     if (OPTIONS.maxTokens) body.max_tokens = OPTIONS.maxTokens;
     if (chatModel?.structuredOutputs) {
       body.response_format = { type: 'json_schema', json_schema: { name: 'move', strict: true, schema: { ...MOVE_JSON_SCHEMA, additionalProperties: false } } };
@@ -327,6 +346,8 @@ async function decide(game: Game, question: Question, instructions: string): Pro
       body.response_format = { type: 'json_object' };
     }
     if (chatModel?.reasoning) body.reasoning = chatModel.reasoning;
+    // The free AI asks for its lowest level on a forced move (scopa-proxy: LOW when the client sends useThinking false).
+    if (question.forced && chatModel?.reasoning && 'effort' in chatModel.reasoning && OPTIONS.thinking !== 'off') body.reasoning = { effort: 'low' };
   } else if (OPTIONS.api === 'openai') {
     // One choice question over the legal moves, the position as the shared input.
     const choices = options.map((text, i) => ({ value: `m${i}`, description: text }));
@@ -349,6 +370,7 @@ async function decide(game: Game, question: Question, instructions: string): Pro
       index, confidence: 0.5, probabilities: options.map((_, i) => (i === index ? 0.6 : 0.4 / Math.max(1, options.length - 1))),
       latencyMs: 1, inputTokens, outputTokens: 0, reasoningTokens: 0, cost: inputTokens * PRICE_PER_INPUT_TOKEN, costReported: false,
     };
+    if (chat) question.answer = JSON.stringify({ moveIndex: index, reasoning: 'mock' });
     recordCall(decision);
     if (print) console.log(`----- ${game}: mock answer -----\nm${index}`);
     return decision;
@@ -425,7 +447,9 @@ async function decide(game: Game, question: Question, instructions: string): Pro
           reasoningTokens,
           cost: costReported ? (usage.cost as number) : inputTokens * (chatModel?.inputPrice ?? 0) + outputTokens * (chatModel?.outputPrice ?? 0),
           costReported,
+          text: typeof message?.content === 'string' ? message.content : '',
         };
+        question.answer = decision.text;
       } else if (OPTIONS.api === 'openai') {
         const answers = Array.isArray(json.answers) ? (json.answers as Array<Record<string, unknown>>) : [];
         const answer = answers.find((a) => a.name === 'move') ?? answers[0];
@@ -653,7 +677,12 @@ const SCOPA_PLAIN_RULES = `You play Scopa, the Italian card game, against one op
 const JSON_ANSWER = 'OUTPUT: JSON with moveIndex (0-based) and reasoning.';
 const numbered = (options: string[]) => `Valid moves:\n${options.map((text, i) => `[${i}] ${text}`).join('\n')}\n\nChoose the best move (0-${options.length - 1}).`;
 
-interface ScopaRound { history: ScopaMove[]; initialTable: Card[] }
+interface ScopaRound {
+  history: ScopaMove[];
+  initialTable: Card[];
+  /** --prompt chat: each seat's conversation this round, as the free AI keeps it. */
+  chat: Record<PlayerId, ChatMessage[]>;
+}
 
 // ---- The consequences prompt: facts about each move, computed by the engine ----
 const CONSEQUENCES_NOTE = `
@@ -772,12 +801,52 @@ async function scopaMove(state: ScopaState, bot: BotName, round: ScopaRound): Pr
   if (bot === 'esperto') return selectExpertMoveWithState(state);
 
   const moves = scopaMoves(state);
+  if (OPTIONS.prompt === 'chat') return scopaChatMove(state, moves, round, simple);
   if (moves.length === 1) { modelStats.scopa.forced++; return moves[0]; }
   const question = scopaQuestion(scopaContext(state, moves), round);
   const indexOf = (move: ScopaMove) => moves.findIndex((m) => sameScopaMove(m, move));
   const furbo = indexOf(scopaFurbo.selectMove(simple));
   const reference = OPTIONS.agreement ? () => ({ furbo, esperto: indexOf(selectExpertMoveWithState(state)) }) : null;
   return moves[await modelChoice('scopa', question, Math.max(0, furbo), reference)];
+}
+
+/**
+ * A move in the free AI's multi-turn chat (src/games/scopa/ai/gemini-free.ts):
+ * its system instruction and turn prompt, the round's conversation sent
+ * again every turn, and a request for every move, a forced one at thinking
+ * low, so that the conversation and the cost are the free AI's. The reply
+ * is kept in the conversation as it came, the way the app keeps it.
+ */
+async function scopaChatMove(state: ScopaState, moves: ScopaMove[], round: ScopaRound, simple: { hand: Card[]; table: Card[]; player: PlayerId }): Promise<ScopaMove> {
+  const player = state.round.currentPlayer;
+  const lastBy = (p: PlayerId) => [...round.history].reverse().find((m) => m.player === p) ?? null;
+  const context: ScopaContext = { ...scopaContext(state, moves), lastSelfMove: lastBy(player), lastOpponentMove: lastBy(other(player)) };
+  const user = scopaTurnPrompt(context);
+  const conversation = round.chat[player];
+  const question: Question = {
+    state: '', options: moves.map((move, i) => stripIndex(scopaPlainMove(move, i))),
+    system: SCOPA_MULTITURN, user, messages: [...conversation, { role: 'user', content: user }], forced: moves.length === 1,
+  };
+  const remember = () => {
+    if (question.answer === undefined) return; // no reply: the app would have stopped, the bench plays on
+    conversation.push({ role: 'user', content: user }, { role: 'assistant', content: question.answer });
+  };
+  if (moves.length === 1) {
+    modelStats.scopa.forced++;
+    try {
+      await decide('scopa', question, INSTRUCTIONS);
+    } catch (err) {
+      if (err instanceof FatalError) throw err;
+    }
+    remember();
+    return moves[0];
+  }
+  const indexOf = (move: ScopaMove) => moves.findIndex((m) => sameScopaMove(m, move));
+  const furbo = indexOf(scopaFurbo.selectMove(simple));
+  const reference = OPTIONS.agreement ? () => ({ furbo, esperto: indexOf(selectExpertMoveWithState(state)) }) : null;
+  const index = await modelChoice('scopa', question, Math.max(0, furbo), reference);
+  remember();
+  return moves[index];
 }
 
 /** One dealt round, score 0-0, a random dealer. */
@@ -787,7 +856,7 @@ function dealScopa(): ScopaState {
 
 async function playScopaRound(initial: ScopaState, seats: Record<PlayerId, BotName>): Promise<Record<PlayerId, number> & { detail: Record<PlayerId, ScopaCategories> }> {
   let state = initial;
-  const round: ScopaRound = { history: [], initialTable: initial.round.table };
+  const round: ScopaRound = { history: [], initialTable: initial.round.table, chat: { human: [], cpu: [] } };
   for (let plies = 0; state.status === 'playing'; plies++) {
     if (plies > 100) throw new Error('scopa: the round does not end');
     const move = await scopaMove(state, seats[state.round.currentPlayer], round);
@@ -1097,7 +1166,7 @@ function printModelStats(game: Game): void {
   const s = modelStats[game];
   if (!s.decisions && !s.fallbacks) return;
   console.log(`\n${game.toUpperCase()}: the model's decisions`);
-  console.log(`  ${s.decisions} decisions (${(s.optionsTotal / Math.max(1, s.decisions)).toFixed(1)} options on average), ${s.forced} forced moves without a request, ${s.fallbacks} failed requests${s.invalid ? `, ${s.invalid} answers naming no legal move` : ''}`);
+  console.log(`  ${s.decisions} decisions (${(s.optionsTotal / Math.max(1, s.decisions)).toFixed(1)} options on average), ${s.forced} forced moves ${OPTIONS.prompt === 'chat' ? 'sent at thinking low' : 'without a request'}, ${s.fallbacks} failed requests${s.invalid ? `, ${s.invalid} answers naming no legal move` : ''}`);
   if (s.confidenceCount) console.log(`  average confidence ${(s.confidenceTotal / s.confidenceCount).toFixed(2)}; the most probable option was the chosen one in ${percent(s.topChosen, s.withProbabilities)}`);
   if (s.compared) {
     console.log(`  same move as Esperto: ${percent(s.agreeEsperto, s.compared)}   same move as Furbo: ${percent(s.agreeFurbo, s.compared)}`);
