@@ -9,6 +9,7 @@ import type { Seat, TableCard, TableEvent, TableSnapshot } from '../contract';
 import { SEATS } from '../contract';
 
 const SETTE_BELLO = 'coins-7';
+export const isSetteBello = (card: TableCard) => card.id === SETTE_BELLO;
 
 /** Points of a card in Briscola (the same as games/briscola/constants.ts; events.test.ts compares them). */
 export const TRICK_POINTS: Partial<Record<number, number>> = { 1: 11, 3: 10, 10: 4, 9: 3, 8: 2 };

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersonaId } from '../contract';
 import { LINES, type Language, type LineCue } from './lines';
-import { NOISES } from './noises';
+import { NOISES, NOTED_ACTS, type NotedCue, type SoundCue } from './noises';
 import { Outbursts } from './Outbursts';
 
 const LANGUAGES: Language[] = ['en', 'it'];
@@ -19,7 +19,7 @@ describe.each(Object.entries(NOISES))('the sounds of %s', (id, noises) => {
   });
 
   it('leave the great moments their words, and never hurry the player', () => {
-    const inWords: LineCue[] = ['greet', 'scopa', 'oppScopa', 'robbedDespair', 'winRound', 'loseRound', 'tieRound', 'winMatch', 'loseMatch', 'impatient', 'stillWaiting', 'yourTurn', 'nervous'];
+    const inWords: SoundCue[] = ['greet', 'scopa', 'oppScopa', 'robbedDespair', 'winRound', 'loseRound', 'tieRound', 'winMatch', 'loseMatch', 'impatient', 'stillWaiting', 'yourTurn', 'nervous'];
     expect(noises.flatMap(({ for: cues }) => cues).filter((cue) => inWords.includes(cue))).toEqual([]);
   });
 
@@ -27,6 +27,22 @@ describe.each(Object.entries(NOISES))('the sounds of %s', (id, noises) => {
     for (const cue of ['poked', 'capture', 'bigCapture', 'oppBigCapture', 'robbed', 'relieved', 'thinking'] as const) {
       expect(noises.some(({ for: cues }) => cues.includes(cue)), cue).toBe(true);
     }
+  });
+
+  it.each(Object.keys(NOTED_ACTS) as NotedCue[])('have two for a card nobody overlooks, so that one is always at hand (%s)', (cue) => {
+    expect(noises.filter(({ for: cues }) => cues.includes(cue)).length).toBeGreaterThan(1);
+  });
+
+  it('neither laugh at bad news nor groan at good news', () => {
+    const groans = ['argh', 'hiss', 'sigh', 'aww', 'graah', 'hmpf', 'uhoh', 'eek', 'ahem', 'ow'];
+    for (const { id: noise, for: cues, laugh } of noises) {
+      if (laugh) expect(cues.filter((cue) => ['belloGivenUp', 'oppTrump', 'belloDealt', 'trumpTurned', 'trumpSpent'].includes(cue)), noise).toEqual([]);
+      if (groans.includes(noise)) expect(cues.filter((cue) => ['belloOffered', 'ownTrump', 'belloDealt', 'trumpTurned', 'trumpSpent'].includes(cue)), noise).toEqual([]);
+    }
+  });
+
+  it('sound different when a great trump of the player’s is a surprise and when it hurts', () => {
+    expect(noises.filter(({ for: cues }) => cues.includes('trumpSpent') && cues.includes('oppTrump'))).toEqual([]);
   });
 
   it('answer a second poke too, also when there is nothing to laugh about', () => {
@@ -64,6 +80,14 @@ describe('Outbursts', () => {
     expect(made.length).toBeGreaterThan(15);
     made.forEach((id, i) => expect(id).not.toBe(made[i - 1]));
     heard.forEach((id, i) => { if (id) expect(heard.slice(Math.max(0, i - 7), i)).not.toContain(id); });
+  });
+
+  it('need no silence for a card nobody overlooks, but are not the same twice running there either', () => {
+    const heard = Array.from({ length: 8 }, (_, i) => outbursts.choose('oppTrump', i * 12, 0)?.id);
+    expect(new Set(heard)).toEqual(new Set(['hmpf', 'argh']));
+    heard.slice(1).forEach((id, i) => expect(id).not.toBe(heard[i]));
+    // What happens at every turn does need it, after these as after any other
+    expect(outbursts.choose('capture', 100, 4)).toBeNull();
   });
 
   it('are no giggle when somebody is poked who is losing', () => {

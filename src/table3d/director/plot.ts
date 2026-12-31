@@ -12,17 +12,18 @@ import { TRICK_POINTS } from './events';
 /** What both players can see. */
 export type OpenTable =
   & Pick<TableSnapshot, 'game' | 'roundKey' | 'phase' | 'turn' | 'deckCount' | 'trump' | 'table' | 'trick' | 'piles'>
-  & { held: Record<Seat, number> };
+  & { trumpSuit: Suit | null; held: Record<Seat, number> };
 
 export function openTable(snapshot: TableSnapshot): OpenTable {
   const { game, roundKey, phase, turn, deckCount, trump, table, trick, piles, hands } = snapshot;
-  return { game, roundKey, phase, turn, deckCount, trump, table, trick, piles, held: { human: hands.human.length, cpu: hands.cpu.length } };
+  const trumpSuit = snapshot.trumpSuit ?? trump?.suit ?? null;
+  return { game, roundKey, phase, turn, deckCount, trump, trumpSuit, table, trick, piles, held: { human: hands.human.length, cpu: hands.cpu.length } };
 }
 
 /** What lies there for the other side to take. */
 export type Stake = 'scopa' | 'setteBello' | 'seven' | 'points';
 
-/** `seat` is always the one it happens to. */
+/** `seat` is always the one it happens to, unless it says otherwise. */
 export type Beat =
   /** The other side took what `seat` had just put on the table; `times` in this round. */
   | { type: 'robbed'; seat: Seat; card: TableCard; times: number }
@@ -31,11 +32,18 @@ export type Beat =
   /** The other side has moved, and the danger is over. */
   | { type: 'spared'; seat: Seat; stake: Stake }
   /** Briscola: `seat` lost a trick that was worth something by a single rank. */
-  | { type: 'byAHair'; seat: Seat };
+  | { type: 'byAHair'; seat: Seat }
+  /**
+   * A card nobody overlooks has come to lie on the table: the sette bello, or
+   * in Briscola the ace or the three of trumps. `seat`: who played it, null:
+   * it came with the deal. Not told of a card that was taken with, nor of a
+   * three that was thrown under the ace.
+   */
+  | { type: 'noted'; seat: Seat | null; card: TableCard };
 
 const SETTE_BELLO = 'coins-7';
 /** Cards worth being sorry for in Briscola: aces and threes. */
-const RICH = 10;
+export const RICH = 10;
 /** Briscola's ranks, the strongest first. */
 const RANKS: readonly number[] = [1, 3, 10, 9, 8, 7, 6, 5, 4, 2];
 const pointsOf = (card: TableCard) => TRICK_POINTS[card.value] ?? 0;
@@ -62,7 +70,6 @@ export class Plot {
   /** Laid down in the last move, for the other side to take. */
   private laid: { seat: Seat; card: TableCard } | null = null;
   private danger: Extract<Beat, { type: 'danger' }> | null = null;
-  private trumpSuit: Suit | null = null;
 
   /** The danger `seat` is in right now. */
   dangerFor(seat: Seat): Extract<Beat, { type: 'danger' }> | null {
@@ -72,15 +79,14 @@ export class Plot {
   /** What the events up to this moment mean. `table` is the table after them. */
   read(table: OpenTable, events: readonly TableEvent[]): Beat[] {
     if (table.roundKey !== this.roundKey) this.begin(table.roundKey);
-    // Gone from the table once it is drawn
-    this.trumpSuit = table.trump?.suit ?? this.trumpSuit;
     const beats: Beat[] = [];
     for (const event of events) {
       if (event.type === 'cardPlayed') this.played[event.seat] = event.card;
       else if (event.type === 'capture') beats.push(...this.taken(event.seat, event.cards, events, table));
       else if (event.type === 'trickWon') beats.push(...this.decided(event.seat, table));
     }
-    if (table.game === 'scopa') beats.push(...this.laidDown(table));
+    beats.push(...(table.game === 'scopa' ? this.laidDown(table) : this.trumpsPlayed(table)));
+    if (events.some((event) => event.type === 'roundStart')) beats.push(...this.dealt(table));
     if (events.some((event) => event.type === 'turn')) beats.push(...this.look(table));
     return beats;
   }
@@ -95,7 +101,6 @@ export class Plot {
   private begin(roundKey: string): void {
     this.roundKey = roundKey;
     this.robberies.human = this.robberies.cpu = 0;
-    this.trumpSuit = null;
     this.forget();
   }
 
@@ -110,6 +115,14 @@ export class Plot {
     if (!danger || danger.seat === mover) return [];
     this.danger = null;
     return cameTrue ? [] : [{ type: 'spared', seat: danger.seat, stake: danger.stake }];
+  }
+
+  /** The first cards of a round: is there one that nobody overlooks? */
+  private dealt({ game, table, trump, piles }: OpenTable): Beat[] {
+    // Somebody who joins a round while new hands are dealt has not seen it begin
+    if (piles.human.cards.length || piles.cpu.cards.length) return [];
+    const card = game === 'scopa' ? table.find(({ id }) => id === SETTE_BELLO) : trump && pointsOf(trump) >= RICH ? trump : null;
+    return card ? [{ type: 'noted', seat: null, card }] : [];
   }
 
   // -- Scopa ------------------------------------------------------------------
@@ -141,6 +154,7 @@ export class Plot {
       delete this.played[seat];
       this.laid = { seat, card };
       beats.push(...this.resolve(seat, false));
+      if (card.id === SETTE_BELLO) beats.push({ type: 'noted', seat, card });
     }
     return beats;
   }
@@ -166,10 +180,24 @@ export class Plot {
   // -- Briscola -----------------------------------------------------------------
 
   /** An ace or a three has been led, and a trump could take it. */
-  private trickStake({ trick }: OpenTable, seat: Seat): { stake: Stake; cardId: string } | null {
+  private trickStake({ trick, trumpSuit }: OpenTable, seat: Seat): { stake: Stake; cardId: string } | null {
     const lead = trick?.lead;
-    if (!lead || trick.follow || lead.seat !== seat || pointsOf(lead.card) < RICH || lead.card.suit === this.trumpSuit) return null;
+    if (!lead || trick.follow || lead.seat !== seat || pointsOf(lead.card) < RICH || lead.card.suit === trumpSuit) return null;
     return { stake: 'points', cardId: lead.card.id };
+  }
+
+  /** The ace or the three of trumps, once it lies there. */
+  private trumpsPlayed({ trick, trumpSuit }: OpenTable): Beat[] {
+    const [lead, follow] = [trick?.lead, trick?.follow];
+    const beats: Beat[] = [];
+    for (const [mine, other] of [[lead, follow], [follow, lead]]) {
+      if (!mine || this.played[mine.seat]?.id !== mine.card.id) continue;
+      delete this.played[mine.seat];
+      if (mine.card.suit !== trumpSuit || pointsOf(mine.card) < RICH) continue;
+      if (other?.card.suit === mine.card.suit && RANKS.indexOf(other.card.value) < RANKS.indexOf(mine.card.value)) continue;
+      beats.push({ type: 'noted', seat: mine.seat, card: mine.card });
+    }
+    return beats;
   }
 
   private decided(winner: Seat, { trick }: OpenTable): Beat[] {

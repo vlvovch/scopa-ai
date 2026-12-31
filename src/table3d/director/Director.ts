@@ -13,17 +13,17 @@ import type { Stage } from '../stage/Stage';
 import type { Effects } from '../effects/Effects';
 import type { Speaker, Speech } from '../speech/Speaker';
 import type { Attendance } from './Attendance';
-import { isLastMove } from './events';
+import { isLastMove, isSetteBello, TRICK_POINTS } from './events';
 import { Fortune, leadOf, moodOf } from './Fortune';
 import { Grievance } from './Grievance';
 import { LINES, type Language, type LineCue } from './lines';
 import { Manners } from './manner';
 import { Musing } from './Musing';
-import type { Noise } from './noises';
+import type { Noise, NotedCue, SoundCue } from './noises';
 import { Outbursts } from './Outbursts';
 import { Patience, type Nudge } from './Patience';
 import { PERSONAS, type Persona } from './personas';
-import { openTable, Plot, type Beat } from './plot';
+import { openTable, Plot, RICH, type Beat } from './plot';
 import { Restraint } from './Restraint';
 import { Sayings } from './Sayings';
 import { speechSeconds } from './voice';
@@ -108,13 +108,18 @@ const LULL = 12;
  * How many of the small remarks are a sound without words instead (noises.ts),
  * or, if none is due, nothing but the act. So hardly more is heard than with
  * words alone: in ten minutes with Furbo eight sounds and seven sentences in
- * Briscola, fourteen in Scopa.
+ * Briscola, fourteen in Scopa. The cards nobody overlooks come on top of that.
  */
 const WORDLESS = 0.85;
 /** From this weight on an act has its words as long as they are not worn. */
 const GREAT = 6;
-/** Seconds between a sound and the line that had to wait for it. */
+/** Seconds between a sound and the line that had to wait for it, or the other way round. */
 const BREATH = 0.1;
+
+/** How much a card nobody overlooks matters: more than any trick, less than what becomes of it. */
+const NOTED = 4.5;
+/** Seconds its sound waits, at most, until somebody has finished speaking. After that it is no news. */
+const STILL_NEWS = 3;
 
 /**
  * How long a line rests before it is said again, as a share of the usual time
@@ -167,7 +172,32 @@ interface Bid {
   instead?: Act;
   /** No reason to laugh, or to groan: next to nothing has happened, or something else than it calls for. */
   trifle?: boolean;
+  /** It is about a card nobody overlooks, or one goes with it: always shown, and always with a sound. */
+  noted?: Note;
 }
+
+interface Note {
+  cue: NotedCue;
+  cardId: string;
+  /** It takes the trick: that calls for an act of its own, whether or not the cards still lie there. */
+  taking?: boolean;
+}
+
+const weightOfBid = ({ act, noted }: Bid) => Math.max(WEIGHT[act], noted ? NOTED : 0);
+
+/**
+ * What a trick of the player's costs it. While there are cards to draw, the ace or
+ * the three of trumps is worth more in the hand: spent, it is no loss to the other
+ * side. The highest trump of a trick is the winner's.
+ */
+function lossOf({ points, cards }: Extract<TableEvent, { type: 'trickWon' }>, snapshot: TableSnapshot): number {
+  if (snapshot.deckCount === 0) return points;
+  const { trumpSuit } = openTable(snapshot);
+  const spent = Math.max(0, ...cards.filter(({ suit }) => suit === trumpSuit).map(({ value }) => TRICK_POINTS[value] ?? 0));
+  return spent >= RICH ? points - spent : points;
+}
+
+const lies = ({ table, trump }: TableSnapshot, cardId: string) => trump?.id === cardId || table.some(({ id }) => id === cardId);
 
 export class Director {
   /** Where the viewer points on the table while dragging a card; null otherwise. */
@@ -189,6 +219,8 @@ export class Director {
   private venue: Venue | null = null;
   private snapshot: TableSnapshot | null = null;
 
+  /** The last card of note that was seen. */
+  private latest: Note | null = null;
   private queue: Array<{ at: number; run: () => void }> = [];
   private now = 0;
   private busyUntil = 0;
@@ -297,22 +329,32 @@ export class Director {
     }
   }
 
-  /** One of the acts the last moves call for; the weightiest wins, and the others never happened. */
-  private propose(act: Act, after: number, { instead, trifle }: Pick<Bid, 'instead' | 'trifle'> = {}): void {
-    if (this.bid && WEIGHT[this.bid.act] > WEIGHT[act]) return;
-    this.bid = { act, after, instead, trifle };
+  /** One of the acts the last moves call for; the weightiest wins, and the others never happened: but a card of note keeps its sound. */
+  private propose(act: Act, after: number, more: Pick<Bid, 'instead' | 'trifle' | 'noted'> = {}): void {
+    const [bid, rival]: [Bid, Bid | null] = [{ act, after, ...more }, this.bid];
+    const [best, other] = rival && weightOfBid(rival) > weightOfBid(bid) ? [rival, bid] : [bid, rival];
+    this.bid = { ...best, noted: best.noted ?? other?.noted };
   }
 
   private accept(snapshot: TableSnapshot): void {
     const { bid } = this;
     this.bid = null;
     if (!bid) return;
-    const act = [bid.act, bid.instead].find((one) => one && this.shows(one));
+    // After the last move the closing line follows within a second or two, and would cut this one off
+    const silent = isLastMove(snapshot);
+    const { noted } = bid;
+    if (noted) this.latest = noted;
+    if (noted && !noted.taking) {
+      this.after(bid.after, () => this.marvel(bid.act, noted, silent));
+      return;
+    }
+    const act = [bid.act, bid.instead].find((one) => one && (noted || this.shows(one)));
     if (!act) return;
     this.grievance.shown(act);
-    // After the last move the closing line follows within a second or two, and would cut this one off
-    const chance = isLastMove(snapshot) ? 0 : undefined;
-    this.after(bid.after, () => this.perform(act, { chance, moved: !bid.trifle }));
+    this.after(bid.after, () => {
+      if (!noted) this.perform(act, { chance: silent ? 0 : undefined, moved: !bid.trifle });
+      else if (this.enact(act) && !silent) this.marvelAloud(noted);
+    });
   }
 
   private shows(act: Act): boolean {
@@ -346,8 +388,8 @@ export class Director {
         this.lookUntil = 0;
         break;
       case 'cardPlayed':
-        // Laid down without taking anything: only the character's own is worth a shrug
-        if (event.seat === 'cpu' && snapshot.game === 'scopa' && !snapshot.play?.captured.length) {
+        // Laid down without taking anything: only the character's own is worth a shrug. The sette bello is worth more, once it lies there
+        if (event.seat === 'cpu' && snapshot.game === 'scopa' && !snapshot.play?.captured.length && !isSetteBello(event.card)) {
           this.propose('noCapture', 0.35);
         }
         break;
@@ -357,7 +399,11 @@ export class Director {
         break;
       case 'trickWon':
         if (event.seat === 'cpu') this.propose(event.points >= 10 ? 'bigCapture' : 'capture', 0.2, { trifle: !event.points });
-        else this.suffer(event.points >= 10, 0.2, !event.points);
+        else {
+          const loss = lossOf(event, snapshot);
+          // Nothing lost to a great trump: it has been surprised at that already
+          if (loss || !event.points) this.suffer(loss >= RICH, 0.2, !loss);
+        }
         break;
       case 'setteBello':
         this.propose(event.seat === 'cpu' ? 'setteBello' : 'oppSetteBello', 0.35);
@@ -415,7 +461,33 @@ export class Director {
         // They have taken something else: no moment for a laugh, only for a word about it
         else this.propose('gloat', 0.4, { trifle: events.some((event) => event.type === 'capture') });
         break;
+      case 'noted': {
+        const { act, after, ...note } = this.sizeUp(beat, events);
+        this.propose(act, after, { noted: { ...note, cardId: beat.card.id } });
+        break;
+      }
     }
+  }
+
+  /**
+   * A card nobody overlooks lies there: is that good or bad? Its own hand has
+   * no say in it. A bot's card has just arrived, the player's is on its way.
+   */
+  private sizeUp({ seat }: Extract<Beat, { type: 'noted' }>, events: readonly TableEvent[]): { act: Act; after: number; cue: NotedCue; taking?: boolean } {
+    if (this.snapshot?.game === 'briscola') {
+      // Its own cards come first: they are dealt by then, and looked at
+      if (!seat) return { cue: 'trumpTurned', act: 'oppCapture', after: 3.6 };
+      const won = events.find((event) => event.type === 'trickWon');
+      const taking = won !== undefined;
+      if (seat === 'cpu') return { cue: 'ownTrump', act: taking ? 'bigCapture' : 'gloat', after: 0.3, taking };
+      // Wide eyes and no loss, unless it takes an ace or a three, or every point counts
+      const hurts = this.snapshot.deckCount === 0 || (won !== undefined && lossOf(won, this.snapshot) >= RICH);
+      if (!hurts) return { cue: 'trumpSpent', act: 'respect', after: 0.55, taking };
+      return { cue: 'oppTrump', act: taking ? 'oppBigCapture' : 'oppCapture', after: 0.55, taking };
+    }
+    // While the hands are still to come
+    if (!seat) return { cue: 'belloDealt', act: 'oppCapture', after: 1.2 };
+    return seat === 'cpu' ? { cue: 'belloGivenUp', act: 'noCapture', after: 0.3 } : { cue: 'belloOffered', act: 'gloat', after: 0.6 };
   }
 
   private mourn({ card, times }: Extract<Beat, { type: 'robbed' }>, events: readonly TableEvent[]): Act {
@@ -444,19 +516,64 @@ export class Director {
    * the act's own; `moved`: enough for a laugh or a groan (noises.ts).
    */
   private perform(reaction: Act, { chance = this.chanceOfLine(reaction), cues = [reaction], moved = true }: { chance?: number; cues?: readonly LineCue[]; moved?: boolean } = {}): void {
-    if (!this.character) return;
     const weight = WEIGHT[reaction];
-    if (this.now < this.busyUntil && weight < this.busyWeight) return;
-    this.busyWeight = weight;
-    this.busyUntil = this.now + (HOLD[reaction] ?? 1);
-    this.character.react(reaction);
-    if (Math.random() >= chance) return;
+    if (!this.enact(reaction) || Math.random() >= chance) return;
     const wordless = weight < GREAT && Math.random() < WORDLESS;
     if (!wordless && this.speak(...cues)) return;
     // Meant to be one, or the words are worn
-    if (moved && this.exclaim(reaction)) return;
+    if (moved && this.exclaim(reaction, weight)) return;
     // Whoever wants an answer gets one; about anything else the act says enough
     if (wordless && chance === 1) this.speak(...cues);
+  }
+
+  /** The act without a word. False if a greater one holds the stage. */
+  private enact(act: Act, weight = WEIGHT[act]): boolean {
+    if (!this.character || (this.now < this.busyUntil && weight < this.busyWeight)) return false;
+    this.busyWeight = weight;
+    this.busyUntil = this.now + (HOLD[act] ?? 1);
+    this.character.react(act);
+    return true;
+  }
+
+  /** Whether a card of note is still worth a word: it lies there, and none has come since, like the ace that takes the three. */
+  private isNews(note: Note): boolean {
+    return note === this.latest && this.snapshot !== null && lies(this.snapshot, note.cardId);
+  }
+
+  /**
+   * A card nobody overlooks lies there: the act, and its sound with it. A
+   * greeting, or anything else that matters as much, is performed to its end first.
+   */
+  private marvel(act: Act, note: Note, silent: boolean, until = this.now + STILL_NEWS): void {
+    if (!this.isNews(note)) return;
+    if (this.now < this.busyUntil && this.busyWeight >= WEIGHT.greet) {
+      const { busyUntil, quietFrom } = this;
+      const at = !silent && quietFrom < until ? Math.max(busyUntil, quietFrom) : busyUntil;
+      if (at < until) this.queue.push({ at: at + BREATH, run: () => this.marvel(act, note, silent, until) });
+      return;
+    }
+    // What it is afraid of now is that very card
+    const shown = act === 'noCapture' && this.worry ? 'nervous' : act;
+    // Any lesser act gives way to it, and so does this one, once it is on, to whatever the next move calls for.
+    // Only its own sigh is not to be followed by the fear for the same card
+    this.busyUntil = 0;
+    this.enact(shown, act === 'noCapture' ? WEIGHT.oppCapture : WEIGHT.noCapture);
+    if (!silent) this.marvelAloud(note, until);
+  }
+
+  /** The sound alone, once nobody is speaking: if that takes a while, only as long as the card lies there. */
+  private marvelAloud(note: Note, until = this.now + STILL_NEWS): void {
+    const { quietFrom } = this;
+    if (quietFrom <= this.now) this.exclaim(note.cue, NOTED);
+    else if (quietFrom < until) {
+      this.queue.push({ at: quietFrom + BREATH, run: () => this.isNews(note) && this.marvelAloud(note, until) });
+    }
+  }
+
+  /** When the last word has been heard, or read. */
+  private get quietFrom(): number {
+    const { speaking, utterance } = this;
+    return speaking && !speaking.speech ? this.speechEnds : utterance?.until ?? 0;
   }
 
   private chanceOfLine(act: Act): number {
@@ -490,11 +607,11 @@ export class Director {
   }
 
   /** A sound without words, if one is due: never over a line, nor over another one. True if it is made. */
-  private exclaim(cue: LineCue): boolean {
+  private exclaim(cue: SoundCue, weight: number): boolean {
     if (!this.character || this.utterance) return false;
     const noise = this.outbursts.choose(cue, this.now, this.now - this.lastWord, this.fortune.value < 0);
     if (!noise) return false;
-    this.utter(noise.text[this.language], weightOf(cue), noise);
+    this.utter(noise.text[this.language], weight, noise);
     return true;
   }
 
@@ -595,7 +712,7 @@ export class Director {
     if (!musing.isDue) return;
     if (player && !player.seesTable()) return musing.hold(ASIDE);
     musing.done();
-    if (Math.random() < WORDLESS && this.exclaim('thinking')) return;
+    if (Math.random() < WORDLESS && this.exclaim('thinking', MUSING)) return;
     this.speak('thinking');
   }
 

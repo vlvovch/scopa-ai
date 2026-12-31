@@ -106,6 +106,72 @@ describe('robbed', () => {
   });
 });
 
+describe('a card nobody overlooks', () => {
+  const noted = (beats: Beat[]) => beats.flatMap((beat) => (beat.type === 'noted' ? [`${beat.seat} ${beat.card.id}`] : []));
+  const deal = (patch: Partial<TableSnapshot>) => {
+    const game = new Game();
+    return noted(game.show({ roundKey: '2', phase: 'dealing', dealStage: 'table', turn: null, ...patch }));
+  };
+
+  it('is the sette bello, whoever lays it down', () => {
+    const game = new Game({ ...base, hands: { human: cards('coins-7 clubs-9'), cpu: cards('cups-6 cups-7') } });
+    expect(noted(game.move('cpu', 'cups-6'))).toEqual([]);
+    expect(noted(game.move('human', 'coins-7'))).toEqual(['human coins-7']);
+    expect(noted(game.move('cpu', 'cups-7', 'coins-7'))).toEqual([]);
+    const other = new Game({ ...base, hands: { human: cards('clubs-9'), cpu: cards('coins-7') } });
+    expect(noted(other.move('cpu', 'coins-7'))).toEqual(['cpu coins-7']);
+    expect(noted(other.move('human', 'clubs-9'))).toEqual([]);
+  });
+
+  it('is told when it has arrived, and not at all if it takes something', () => {
+    for (const captured of ['', 'cups-7']) {
+      const game = new Game({ ...base, table: cards('cups-7 cups-10'), hands: { human: cards('clubs-9'), cpu: cards('coins-7') } });
+      const play = { seat: 'cpu' as const, card: card('coins-7'), captured: cards(captured) };
+      expect(noted(game.show({ play: { ...play, phase: 'reveal' } }))).toEqual([]);
+      expect(noted(game.show({ play: { ...play, phase: 'moving' } }))).toEqual([]);
+      const { hands, table, piles } = game.now;
+      const landed = captured
+        ? { play: { ...play, phase: 'capturing' as const }, table: cards('cups-10'), piles: { ...piles, cpu: { cards: cards('cups-7 coins-7'), scopaCards: [] } } }
+        : { play: null, table: [...table, card('coins-7')], turn: 'human' as const };
+      expect(noted(game.show({ ...landed, hands: { ...hands, cpu: [] } }))).toEqual(captured ? [] : ['cpu coins-7']);
+      expect(noted(game.show({ play: null, turn: 'human' }))).toEqual([]);
+    }
+  });
+
+  it('is seen in the deal, once', () => {
+    expect(deal({ table: cards('cups-2 coins-7 clubs-4 cups-9') })).toEqual(['null coins-7']);
+    expect(deal({ table: cards('cups-2 cups-7 clubs-4 cups-9') })).toEqual([]);
+    const game = new Game();
+    game.show({ roundKey: '2', phase: 'dealing', dealStage: 'table', turn: null, table: cards('coins-7 clubs-4') });
+    expect(noted([...game.show({ dealStage: 'pause' }), ...game.show({ dealStage: 'hands' }), ...game.show({ phase: 'playing', dealStage: null, turn: 'human' })])).toEqual([]);
+  });
+
+  it('is old news to somebody who joins a round, or was not looking when it came', () => {
+    const plot = new Plot();
+    const joined: TableSnapshot = { ...base, phase: 'dealing', dealStage: 'hands', table: cards('coins-7'), piles: { ...base.piles, human: { cards: cards('cups-2 clubs-2'), scopaCards: [] } } };
+    expect(noted(plot.read(openTable(joined), diffSnapshots(null, joined)))).toEqual([]);
+    const game = new Game({ ...base, table: cards('coins-7 cups-10') });
+    expect(noted(game.move('cpu', 'cups-6'))).toEqual([]);
+    game.plot.forget();
+    expect(noted(game.move('human', 'clubs-9'))).toEqual([]);
+    // On its way when the tab was hidden, and there when it is shown again
+    const away = new Game({ ...base, hands: { human: cards('clubs-9'), cpu: cards('coins-7') } });
+    away.show({ play: { seat: 'cpu', card: card('coins-7'), captured: [], phase: 'moving' } });
+    away.now = { ...away.now, play: null, turn: 'human', table: cards('coins-7'), hands: { human: cards('clubs-9'), cpu: [] } };
+    away.plot.forget();
+    expect(noted(away.move('human', 'clubs-9'))).toEqual([]);
+  });
+
+  it('is in Briscola the ace or the three that is turned up', () => {
+    const briscola = { game: 'briscola' as const, dealStage: 'hands' as const, table: [], trick: { lead: null, follow: null, winner: null } };
+    for (const [id, told] of [['cups-1', true], ['cups-3', true], ['cups-10', false], ['cups-7', false]] as const) {
+      expect(deal({ ...briscola, trump: card(id) }), id).toEqual(told ? [`null ${id}`] : []);
+    }
+    // In Scopa a sette bello among the cards is what counts, and the deck has no trump
+    expect(deal({ ...briscola, trump: card('coins-7') })).toEqual([]);
+  });
+});
+
 describe('danger', () => {
   it('is a table that one card could clear, until the other side has moved', () => {
     const game = new Game({ ...base, table: cards('cups-3') });
@@ -180,8 +246,34 @@ describe('Briscola', () => {
   });
 
   it('does not fear for a trump, nor call an ace of trumps small', () => {
-    expect(trick('cpu', 'cups-1', 'swords-4', 'cpu').first).toEqual([]);
-    expect(trick('human', 'coins-1', 'cups-1', 'cpu').second).toEqual([]);
+    expect(trick('cpu', 'cups-1', 'swords-4', 'cpu').first).toEqual(['noted:cpu']);
+    expect(trick('human', 'coins-1', 'cups-1', 'cpu').second).toEqual(['noted:cpu']);
+  });
+
+  /** Who has played a trump nobody overlooks, with the first card and with the second. */
+  const trumps = (leader: Seat, lead: string, follow: string, winner: Seat) => {
+    const { first, second, third } = trick(leader, lead, follow, winner);
+    expect(third).toEqual([]);
+    return [first, second].map((beats) => beats.filter((name) => name.startsWith('noted')));
+  };
+
+  it('notices the ace and the three of trumps, whoever plays them, and no other', () => {
+    expect(trumps('cpu', 'cups-1', 'swords-4', 'cpu')).toEqual([['noted:cpu'], []]);
+    expect(trumps('human', 'coins-1', 'cups-3', 'cpu')).toEqual([[], ['noted:cpu']]);
+    expect(trumps('cpu', 'swords-2', 'cups-3', 'human')).toEqual([[], ['noted:human']]);
+    expect(trumps('human', 'cups-10', 'cups-9', 'human')).toEqual([[], []]);
+    expect(trumps('cpu', 'clubs-1', 'coins-3', 'cpu')).toEqual([[], []]);
+  });
+
+  it('has no eye for a three thrown under the ace, but for the ace that beats one', () => {
+    expect(trumps('human', 'cups-1', 'cups-3', 'human')).toEqual([['noted:human'], []]);
+    expect(trumps('human', 'cups-3', 'cups-1', 'cpu')).toEqual([['noted:human'], ['noted:cpu']]);
+  });
+
+  it('knows the trumps when the last of them has been drawn, also if it has not seen it lie there', () => {
+    const game = new Game({ ...start, turn: 'human', hands: { human: cards('cups-1'), cpu: cards('clubs-4') }, trump: null, trumpSuit: 'cups', deckCount: 0 });
+    const lead = { seat: 'human' as const, card: card('cups-1') };
+    expect(names(game.show({ table: [lead.card], trick: { lead, follow: null, winner: null }, turn: 'cpu', hands: { human: [], cpu: cards('clubs-4') } }))).toEqual(['noted:human']);
   });
 
   it('knows a trick that was lost by a single rank', () => {

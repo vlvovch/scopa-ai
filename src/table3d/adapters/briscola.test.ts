@@ -82,7 +82,7 @@ describe('briscolaSnapshot', () => {
   });
 
   it('takes the trump card from the table when the deck runs out', () => {
-    expect(view({ status: 'playing', game: { ...game, round: { ...game.round, deck: [] } } })).toMatchObject({ deckCount: 0, trump: null });
+    expect(view({ status: 'playing', game: { ...game, round: { ...game.round, deck: [] } } })).toMatchObject({ deckCount: 0, trump: null, trumpSuit: 'cups' });
   });
 
   it('hides what the server does not tell, and never shows a card twice', () => {

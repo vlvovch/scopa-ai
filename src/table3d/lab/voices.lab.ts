@@ -14,7 +14,7 @@ import { getTableAudioContext } from '../../hooks/useSound';
 import { createCharacter } from '../characters';
 import { VENUE_CLOTH, type PersonaId } from '../contract';
 import { LINES, type Language, type LineCue } from '../director/lines';
-import { NOISES } from '../director/noises';
+import { isNoted, NOISES, NOTED_ACTS, type SoundCue } from '../director/noises';
 import { PERSONAS } from '../director/personas';
 import { speechSeconds } from '../director/voice';
 import { OPPONENT_SEAT } from '../space';
@@ -67,13 +67,13 @@ export default async function voices({ stage, params, container, button }: LabCo
   const sounds = NOISES[who] ?? [];
 
   /** Performs and says one line; resolves with the seconds it takes to say. */
-  const say = async (cue: LineCue, text: string): Promise<number> => {
+  const say = async (cue: SoundCue, text: string): Promise<number> => {
     // A click has just allowed the sound, but a new context needs a moment to start
     await Promise.all([getTableAudioContext().resume(), speaker.ready]);
     caption.textContent = `${cue}: ${text}`;
     if (params.get('act') !== '0') {
       figure.setThinking(cue === 'thinking');
-      if (cue !== 'thinking') figure.react(cue === 'stillWaiting' ? 'impatient' : cue);
+      if (cue !== 'thinking') figure.react(isNoted(cue) ? NOTED_ACTS[cue] : cue === 'stillWaiting' ? 'impatient' : cue);
     }
     const murmured = persona.voice ? speechSeconds(text, persona.voice) : 1;
     const speech = speaker.say(text, () => figure.speak(murmured));
@@ -125,7 +125,7 @@ export default async function voices({ stage, params, container, button }: LabCo
     figure.setThinking(false);
   });
   heading(panel, pack ? `Voice made by: ${pack.made}` : 'No voice pack: murmured');
-  const choice = (cue: LineCue, text: string, name = text) => {
+  const choice = (cue: SoundCue, text: string, name = text) => {
     const clip = pack?.clip(text);
     button(clip ? `${name}  ${clip.seconds.toFixed(1)}` : `${name}  (not recorded)`, () => {
       run++;

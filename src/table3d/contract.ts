@@ -70,6 +70,8 @@ export interface TableSnapshot {
   deckCount: number;
   /** Briscola: the trump card under the deck while it is there; null once drawn, and in Scopa. */
   trump: TableCard | null;
+  /** Briscola: the trump suit, also once that card is drawn. Left out, it is the card's. */
+  trumpSuit?: Suit;
   hands: Record<Seat, TableCard[]>;
   /** Whether that seat's hand shows its faces to the viewer. */
   handFaceUp: Record<Seat, boolean>;

@@ -1,10 +1,10 @@
 // What the opponent makes of the moves: the real director, cards and figure
 // play through a few scripted turns, as in the game.
 //
-//   scene=robbed|snatched|suspense|respect|scopa|briscola|hair
+//   scene=robbed|snatched|suspense|respect|scopa|offered|givenup|briscola|hair|trump|trumped
 //   who=furbo|...   venue=osteria|... (default: where the figure is at home)
 //   n=3 (robbed: how many times in a row)   then=spared|scopa|taken (suspense: how it ends)
-//   by=human (scopa: whose)   wait=3 (seconds the player thinks)   take=0 (which performance; default: as they come)
+//   by=human (scopa, trump: whose)   deck=0 (trump: in the last tricks)   wait=3 (seconds the player thinks)   take=0 (which performance; default: as they come)
 //   nerves=1 cheek=0 gallant=1 memory=1 talkative=1 (the figure's temper)   won=6 (cards the player has taken, of 12)   speed=1   lang=it   seed=1
 
 import { Color } from 'three';
@@ -135,6 +135,15 @@ const SCENES: Record<string, { table: string; human: string; cpu: string; play: 
     table: 'cups-5 cups-2', human: 'clubs-7 coins-5 swords-4', cpu: 'swords-7 swords-5 cups-4',
     play: (t, p) => (p.get('by') === 'human' ? t.play('human', 'clubs-7', 'cups-5 cups-2') : t.play('cpu', 'swords-7', 'cups-5 cups-2')),
   },
+  // The sette bello is laid down for the other side to take
+  offered: {
+    table: 'cups-10 swords-9', human: 'coins-7 clubs-2 swords-4', cpu: 'cups-7 swords-5 cups-4',
+    play: (t) => t.play('human', 'coins-7').wait(1).play('cpu', 'cups-7', 'coins-7'),
+  },
+  givenup: {
+    table: 'cups-10 swords-9', human: 'clubs-7 clubs-2 swords-4', cpu: 'coins-7 swords-5 cups-4',
+    play: (t, p) => t.play('cpu', 'coins-7').wait(Number(p.get('wait') ?? 3)).play('human', 'clubs-7', 'coins-7'),
+  },
   briscola: {
     table: '', human: 'cups-2 coins-5 swords-4', cpu: 'coins-1 swords-5 clubs-4',
     play: (t, p) => t.trick('cpu', 'coins-1', 'cups-2', 'human', Number(p.get('wait') ?? 3)),
@@ -142,6 +151,15 @@ const SCENES: Record<string, { table: string; human: string; cpu: string; play: 
   hair: {
     table: '', human: 'coins-1 coins-5 swords-4', cpu: 'coins-3 swords-5 clubs-4',
     play: (t) => t.trick('cpu', 'coins-3', 'coins-1', 'human', 1.6),
+  },
+  // An ace taken with it: that hurts
+  trumped: {
+    table: '', human: 'cups-3 coins-5 swords-4', cpu: 'coins-1 swords-5 clubs-4',
+    play: (t) => t.trick('cpu', 'coins-1', 'cups-3', 'human', 1.6),
+  },
+  trump: {
+    table: '', human: 'cups-3 coins-5 swords-4', cpu: 'cups-1 swords-5 clubs-4',
+    play: (t, p) => (p.get('by') === 'human' ? t.trick('human', 'cups-3', 'swords-5', 'human', 1.8) : t.trick('cpu', 'cups-1', 'swords-4', 'cpu', Number(p.get('wait') ?? 3))),
   },
 };
 
@@ -203,14 +221,14 @@ export default async function feel({ stage, params, button }: LabContext) {
 
   const name = params.get('scene') ?? 'robbed';
   const setting = SCENES[name];
-  const briscola = name === 'briscola' || name === 'hair';
+  const briscola = ['briscola', 'hair', 'trump', 'trumped'].includes(name);
   const used = cards([setting.table, setting.human, setting.cpu, 'cups-7'].join(' '));
   const rest = (['clubs', 'swords', 'cups', 'coins'] as const).flatMap((suit) => Array.from({ length: 10 }, (_, i) => card(`${suit}-${i + 1}`)))
     .filter(({ id }) => !used.some((c) => c.id === id));
   const won = Number(params.get('won') ?? 6);
   let state: TableSnapshot = {
-    game: briscola ? 'briscola' : 'scopa', roundKey: 'r1', phase: 'playing', dealStage: null, dealer: 'human', turn: name === 'snatched' || name === 'respect' || params.get('by') === 'human' ? 'human' : 'cpu',
-    deckCount: 24, trump: briscola ? card('cups-7') : null,
+    game: briscola ? 'briscola' : 'scopa', roundKey: 'r1', phase: 'playing', dealStage: null, dealer: 'human', turn: ['snatched', 'respect', 'offered'].includes(name) || params.get('by') === 'human' ? 'human' : 'cpu',
+    deckCount: Number(params.get('deck') ?? 24), trump: briscola && params.get('deck') !== '0' ? card('cups-7') : null, trumpSuit: briscola ? 'cups' : undefined,
     hands: { human: cards(setting.human), cpu: cards(setting.cpu) }, handFaceUp: { human: true, cpu: false }, table: cards(setting.table),
     trick: briscola ? { lead: null, follow: null, winner: null } : null,
     piles: { human: { cards: rest.slice(0, won), scopaCards: [] }, cpu: { cards: rest.slice(won, 12), scopaCards: [] } }, play: null,

@@ -7,7 +7,7 @@ import type { Stage } from '../stage/Stage';
 import { Director, type SpeechLine } from './Director';
 import { diffSnapshots } from './events';
 import { LINES, type LineCue } from './lines';
-import { NOISES, spellings } from './noises';
+import { NOISES, spellings, type NotedCue } from './noises';
 import { PERSONAS } from './personas';
 import { speechSeconds } from './voice';
 
@@ -1042,6 +1042,356 @@ describe('Director', () => {
     run(1.5);
     expect(cast.reactions).toContain('robbed');
     expect(cast.reactions).not.toContain('oppBigCapture');
+  });
+
+  // -- a card nobody overlooks --------------------------------------------------
+
+  const inHands = { human: cards('coins-7 clubs-9 clubs-8'), cpu: cards('cups-7 cups-6 cups-5') };
+  const soundsOf = (cue: NotedCue) => NOISES.furbo!.filter((noise) => noise.for.includes(cue)).map(({ text }) => text.en);
+
+  it('chuckles when the player has to lay the sette bello down, and thanks for it when it takes it', () => {
+    chance(4);
+    const { move } = game({ turn: 'human', canAct: true, hands: inHands });
+    move('human', 'coins-7');
+    run(0.4);
+    expect(cast.reactions).toEqual([]);
+    run(0.6);
+    expect(cast.reactions).toEqual(['gloat']);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0].wordless).toBe(true);
+    expect(soundsOf('belloOffered')).toContain(lines()[0].text);
+    move('cpu', 'cups-7', 'coins-7');
+    run(3);
+    expect(last(cast.reactions)).toBe('setteBello');
+    expect(LINES.furbo!.en.setteBello).toContain(last(lines())!.text);
+  });
+
+  it('sighs when it has to lay it down itself, afraid or not, and only once', () => {
+    for (const roll of [0.3, 0.99]) {
+      vi.spyOn(Math, 'random').mockReturnValue(roll);
+      begin();
+      const { move } = game({ hands: { human: cards('clubs-9'), cpu: cards('coins-7 cups-5') } });
+      move('cpu', 'coins-7');
+      run(2);
+      expect(cast.reactions.filter((act) => act !== 'yourTurn')).toEqual([roll < 0.5 ? 'nervous' : 'noCapture']);
+      expect(lines()).toHaveLength(1);
+      expect(soundsOf('belloGivenUp')).toContain(lines()[0].text);
+    }
+  });
+
+  it('does not shrug as well while the sette bello is on its way', () => {
+    chance(5);
+    const { show } = game({ hands: { human: cards('clubs-9'), cpu: cards('coins-7 cups-5') } });
+    const play = { seat: 'cpu' as const, card: card('coins-7'), captured: [] };
+    show({ play: { ...play, phase: 'reveal' } });
+    run(0.6);
+    show({ play: { ...play, phase: 'moving' } });
+    run(0.6);
+    expect(cast.reactions).toEqual([]);
+    show({ play: null, turn: 'human', table: cards('cups-10 swords-10 coins-7'), hands: { human: cards('clubs-9'), cpu: cards('cups-5') } });
+    run(2);
+    expect(cast.reactions.filter((act) => act !== 'yourTurn')).toHaveLength(1);
+    expect(sounds()).toHaveLength(1);
+  });
+
+  it('says so every time, however little it talks and whatever it has said a moment ago', () => {
+    chance(9);
+    for (const id of ['furbo', 'apple', 'esperto'] as const) {
+      director.setCast(id, cast.character, null);
+      for (let i = 0; i < 6; i++) {
+        said.length = 0;
+        const { move } = game({ roundKey: `${id}-${i}`, turn: 'human', canAct: true, hands: inHands });
+        see([{ type: 'capture', seat: 'cpu', cards: [], value: 1 }], { ...base, table: cards('cups-10') });
+        run(3);
+        said.length = 0;
+        move('human', 'coins-7');
+        run(3);
+        expect(sounds(), id).toHaveLength(1);
+        run(20);
+      }
+    }
+  });
+
+  it('looks up when it is dealt, after its greeting and not in the middle of it', () => {
+    chance(2);
+    const { end } = withVoice(1.6);
+    const table = cards('cups-2 coins-7 clubs-4 cups-9');
+    see([{ type: 'roundStart' }], { ...base, roundKey: 'new', phase: 'dealing', dealStage: 'table', turn: null, canAct: false, table });
+    run(1.5);
+    expect(cast.reactions).toEqual(['greet']);
+    expect(lines()).toHaveLength(1);
+    run(0.45);
+    end();
+    run(0.4);
+    expect(cast.reactions).toEqual(['greet', 'oppCapture']);
+    expect(soundsOf('belloDealt')).toContain(last(lines())!.text);
+    expect(lines()).toHaveLength(2);
+  });
+
+  it('greets to the end, however short the words, or without any', () => {
+    for (const id of ['apple', 'maschera'] as const) {
+      begin();
+      chance(2);
+      const { end } = withVoice(0.6);
+      director.setCast(id, cast.character, null);
+      see([{ type: 'roundStart' }], { ...base, roundKey: 'new', phase: 'dealing', dealStage: 'table', turn: null, canAct: false, table: cards('coins-7 cups-9') });
+      run(1);
+      end();
+      run(1.1);
+      expect(cast.reactions, id).toEqual(['greet']);
+      run(0.4);
+      expect(cast.reactions, id).toEqual(['greet', 'oppCapture']);
+      expect(sounds(), id).toHaveLength(id === 'maschera' ? 0 : 1);
+    }
+  });
+
+  it('still picks up its cards after a sette bello was dealt, at twice the speed too', () => {
+    for (const duration of [1, 0.5]) {
+      begin();
+      chance(2);
+      director.duration = duration;
+      const deal = { ...base, scores: { human: 1, cpu: 0 }, turn: null, canAct: false, table: cards('coins-7 cups-9') };
+      see([{ type: 'roundStart' }], { ...deal, roundKey: 'new', phase: 'dealing', dealStage: 'table' });
+      run(2.9 * duration);
+      see([{ type: 'handsDealt' }], { ...deal, roundKey: 'new' });
+      run(1);
+      expect(cast.reactions).toEqual(['oppCapture', 'pickUpCards']);
+    }
+  });
+
+  it('has its sigh for the sette bello also when it is still wailing over the last card', () => {
+    chance(4);
+    const { move } = game({ hands: { human: cards('clubs-6 clubs-9'), cpu: cards('cups-6 coins-7') } });
+    move('cpu', 'cups-6');
+    run(3);
+    move('human', 'clubs-6', 'cups-6');
+    run(1.6);
+    cast.reactions.length = said.length = 0;
+    move('cpu', 'coins-7');
+    run(3);
+    expect(cast.reactions.filter((act) => act !== 'yourTurn')).toEqual([expect.toBeOneOf(['noCapture', 'nervous'])]);
+    expect(sounds().map(({ text }) => text)).toEqual([expect.toBeOneOf(soundsOf('belloGivenUp'))]);
+  });
+
+  it('leaves the greeting its time to be read when nothing is heard', () => {
+    chance(2);
+    see([{ type: 'roundStart' }], { ...base, roundKey: 'new', phase: 'dealing', dealStage: 'table', turn: null, canAct: false, table: cards('coins-7 cups-9') });
+    let read = 0;
+    for (let t = 0; t < 5 && lines().length < 2; t += 0.05) {
+      run(0.05);
+      if (last(said)) read += 0.05;
+    }
+    expect(lines()).toHaveLength(2);
+    expect(read).toBeGreaterThan(1.6);
+  });
+
+  it('says nothing more about it once it is gone, or when that would be old news', () => {
+    chance(2);
+    for (const gone of [true, false]) {
+      begin();
+      const { end } = withVoice(gone ? 2.4 : 6);
+      const { move, now } = game({ turn: 'human', canAct: true, hands: inHands });
+      see([{ type: 'scopa', seat: 'cpu' }], now);
+      run(1);
+      move('human', 'coins-7');
+      run(0.8);
+      if (gone) see([], { ...now, table: cards('cups-10') });
+      run(gone ? 1 : 5);
+      end();
+      run(3);
+      expect(sounds()).toEqual([]);
+      expect(cast.reactions).toEqual(gone ? ['scopa'] : ['scopa', 'gloat']);
+    }
+  });
+
+  it('turns to it in the middle of an answer to a poke, but makes its sound only after the last word, and only if the card is still there', () => {
+    for (const taken of [false, true]) {
+      begin();
+      chance(2);
+      const { end } = withVoice(2.4);
+      const { move, now } = game({ turn: 'human', canAct: true, hands: inHands });
+      director.poke();
+      move('human', 'coins-7');
+      run(0.9);
+      expect(cast.reactions).toEqual(['poked', 'gloat']);
+      expect(lines()).toHaveLength(1);
+      if (taken) see([], { ...now, table: cards('cups-10') });
+      run(1.5);
+      end();
+      run(1);
+      expect(lines()).toHaveLength(taken ? 1 : 2);
+      if (!taken) expect(soundsOf('belloOffered')).toContain(last(lines())!.text);
+    }
+  });
+
+  const noCards = { lead: null, follow: null, winner: null };
+  /** One trick of Briscola with cups as trumps, the second card `answer` seconds after the first; what was performed and heard. */
+  const trick = (leader: Seat, first: string, second: string, winner: Seat, { answer = 2, visible = 1.1, duration = 1, deck = 10, start = begin, ahead = () => {}, before = () => {} } = {}) => {
+    start();
+    director.duration = duration;
+    const { show, now } = game({ game: 'briscola', trump: deck ? card('cups-7') : null, trumpSuit: 'cups', table: [], trick: noCards, turn: leader, hands: { human: cards('swords-2'), cpu: cards('swords-4') }, deckCount: deck });
+    const [lead, follow] = [{ seat: leader, card: card(first) }, { seat: otherSeat(leader), card: card(second) }];
+    ahead();
+    show({ table: [lead.card], trick: { lead, follow: null, winner: null }, turn: follow.seat });
+    run(answer);
+    const afterFirst = { acts: cast.reactions.splice(0).filter((act) => act !== 'yourTurn'), heard: sounds().map(({ text }) => text) };
+    said.length = 0;
+    before();
+    show({ table: [lead.card, follow.card], trick: { lead, follow, winner }, turn: null });
+    run(visible);
+    show({ table: [], trick: noCards, turn: winner, piles: { ...now.piles, [winner]: { cards: [lead.card, follow.card], scopaCards: [] } } });
+    run(2);
+    return { afterFirst, afterSecond: { acts: cast.reactions.filter((act) => act !== 'yourTurn'), heard: sounds().map(({ text }) => text) } };
+  };
+
+  /** One act, and one sound that belongs to the moment. */
+  const answer = (act: Act, cue: NotedCue) => ({ acts: [act], heard: [expect.toBeOneOf(soundsOf(cue))] });
+
+  it('laughs with its own ace or three of trumps', () => {
+    chance(3);
+    expect(trick('cpu', 'cups-1', 'swords-5', 'cpu').afterFirst).toEqual(answer('gloat', 'ownTrump'));
+    expect(trick('human', 'coins-10', 'cups-3', 'cpu').afterSecond).toEqual(answer('bigCapture', 'ownTrump'));
+  });
+
+  it('is only surprised when the player spends one on nothing much: it gets rid of a small card that way', () => {
+    chance(3);
+    for (let i = 0; i < 12; i++) {
+      // And that is all: the trick it gets with it holds nothing of the opponent's
+      expect(trick('human', 'cups-3', 'swords-5', 'human')).toEqual({ afterFirst: answer('respect', 'trumpSpent'), afterSecond: { acts: [], heard: [] } });
+      expect(trick('cpu', 'swords-5', 'cups-3', 'human').afterSecond).toEqual(answer('respect', 'trumpSpent'));
+      expect(trick('cpu', 'coins-10', 'cups-1', 'human').afterSecond).toEqual(answer('respect', 'trumpSpent'));
+    }
+  });
+
+  it('is surprised again at the next one: only everyday gestures wear out', () => {
+    // As worn as can be: what was shown just now is left out
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    trick('cpu', 'swords-5', 'cups-3', 'human');
+    const next = trick('cpu', 'swords-6', 'cups-1', 'human', { start: () => { cast.reactions.length = 0; said.length = 0; run(30); } });
+    expect(next.afterSecond.acts).toEqual(['respect']);
+  });
+
+  it('groans when that takes an ace or a three, and at any in the last tricks', () => {
+    chance(3);
+    expect(trick('cpu', 'coins-1', 'cups-3', 'human').afterSecond).toEqual(answer('oppBigCapture', 'oppTrump'));
+    expect(trick('cpu', 'coins-3', 'cups-1', 'human').afterSecond).toEqual(answer('oppBigCapture', 'oppTrump'));
+    const last = trick('human', 'cups-3', 'swords-5', 'human', { deck: 0 });
+    expect(last.afterFirst).toEqual(answer('oppCapture', 'oppTrump'));
+    expect(last.afterSecond.acts).toEqual([expect.toBeOneOf(['oppBigCapture', 'respect'])]);
+    // Any other ace that comes home is worth as much as ever
+    expect(trick('human', 'coins-1', 'swords-5', 'human').afterSecond.acts).toEqual([expect.toBeOneOf(['oppBigCapture', 'respect'])]);
+    // Led, and an ace has to be thrown under it
+    expect(trick('human', 'cups-3', 'coins-1', 'human').afterSecond.acts).toEqual([expect.toBeOneOf(['oppBigCapture', 'respect'])]);
+    expect(trick('cpu', 'swords-5', 'cups-3', 'human', { deck: 0 }).afterSecond).toEqual(answer('oppBigCapture', 'oppTrump'));
+  });
+
+  it('has something to say about a trick taken with one, even if the cards are gone at once', () => {
+    chance(3);
+    const instant = { visible: 0.05, duration: 0.02 };
+    expect(trick('human', 'coins-10', 'cups-3', 'cpu', instant).afterSecond).toEqual({ acts: ['bigCapture'], heard: [expect.toBeOneOf(soundsOf('ownTrump'))] });
+    expect(trick('cpu', 'coins-1', 'cups-3', 'human', instant).afterSecond).toEqual(answer('oppBigCapture', 'oppTrump'));
+    expect(trick('cpu', 'coins-10', 'cups-1', 'human', instant).afterSecond).toEqual(answer('respect', 'trumpSpent'));
+    // Poked just before: that answer is longer than the trick lies there
+    const before = () => { withVoice(3); director.poke(); run(0.1); };
+    expect(trick('cpu', 'coins-1', 'cups-3', 'human', { before }).afterSecond.acts).toEqual(['poked', 'oppBigCapture']);
+    expect(trick('cpu', 'coins-10', 'cups-1', 'human', { before }).afterSecond.acts).toEqual(['poked', 'respect']);
+  });
+
+  it('answers the trick as well when the second card comes quickly', () => {
+    chance(3);
+    expect(trick('cpu', 'cups-1', 'coins-10', 'cpu', { answer: 0.6 })).toMatchObject({ afterFirst: { acts: ['gloat'] }, afterSecond: { acts: ['bigCapture'] } });
+    const quickly = { answer: 0.9, duration: 0.5 };
+    expect(trick('human', 'cups-1', 'coins-1', 'human', quickly)).toMatchObject({ afterFirst: { acts: ['respect'] }, afterSecond: { acts: [expect.toBeOneOf(['oppBigCapture', 'respect'])] } });
+    // A king is a small loss
+    expect(trick('human', 'cups-1', 'coins-10', 'human', quickly)).toMatchObject({ afterFirst: { acts: ['respect'] }, afterSecond: { acts: ['oppCapture'] } });
+  });
+
+  it('stops chuckling over the sette bello when its next move calls for something else', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const { move } = game({ turn: 'human', canAct: true, hands: { human: cards('coins-7 clubs-9'), cpu: cards('cups-6 cups-5') } });
+    move('human', 'coins-7');
+    run(0.8);
+    move('cpu', 'cups-6');
+    run(0.5);
+    expect(cast.reactions).toEqual(['gloat', 'noCapture']);
+  });
+
+  it('does not laugh over its three any more once the ace has taken it', () => {
+    chance(3);
+    // Its answer to a poke is still being read when it leads
+    const { afterFirst, afterSecond } = trick('cpu', 'cups-3', 'cups-1', 'human', { answer: 0.5, visible: 2.5, ahead: () => { director.poke(); run(0.1); } });
+    expect(afterFirst.acts).toEqual(['poked', 'gloat']);
+    expect(afterSecond).toEqual({ acts: ['byAHair'], heard: [expect.toBeOneOf(soundsOf('oppTrump'))] });
+  });
+
+  it('does not laugh over a three that it has to throw under the ace, and holds its fingers up when the ace takes its three', () => {
+    chance(3);
+    const thrown = trick('human', 'cups-1', 'cups-3', 'human').afterSecond;
+    expect(thrown.heard.filter((text) => soundsOf('ownTrump').includes(text) && !soundsOf('oppTrump').includes(text))).toEqual([]);
+    expect(thrown.acts).not.toContain('bigCapture');
+    expect(trick('cpu', 'cups-3', 'cups-1', 'human').afterSecond).toEqual({ acts: ['byAHair'], heard: [expect.toBeOneOf(soundsOf('oppTrump'))] });
+  });
+
+  it('nods at an ace that is turned up as the trump card, once it has seen its own cards', () => {
+    chance(6);
+    see([], { ...base, game: 'briscola', scores: { human: 1, cpu: 0 } });
+    said.length = 0;
+    see([{ type: 'roundStart' }], { ...base, game: 'briscola', roundKey: 'new', phase: 'dealing', dealStage: 'hands', scores: { human: 1, cpu: 0 }, turn: null, trick: noCards, trump: card('cups-1') });
+    run(1.5);
+    see([{ type: 'handsDealt' }], { ...base, game: 'briscola', roundKey: 'new', scores: { human: 1, cpu: 0 }, turn: null, trick: noCards, trump: card('cups-1') });
+    // It takes two seconds at least to look at them (characters/*/clips.ts)
+    run(2);
+    expect(cast.reactions).toEqual(['pickUpCards']);
+    run(0.4);
+    expect(cast.reactions).toEqual(['pickUpCards', 'oppCapture']);
+    expect(lines()).toHaveLength(1);
+    expect(soundsOf('trumpTurned')).toContain(lines()[0].text);
+  });
+
+  it('has no word for them with the last card of a round', () => {
+    chance(3);
+    const { show } = game({ game: 'briscola', trump: null, trumpSuit: 'cups', deckCount: 0, table: cards('swords-2'), hands: { human: cards('cups-1'), cpu: [] }, trick: { ...noCards, lead: { seat: 'cpu', card: card('swords-2') } } });
+    show({ hands: { human: [], cpu: [] }, table: cards('swords-2 cups-1'), trick: { lead: { seat: 'cpu', card: card('swords-2') }, follow: { seat: 'human', card: card('cups-1') }, winner: 'human' }, turn: null });
+    run(3);
+    expect(cast.reactions).toEqual(['oppBigCapture']);
+    expect(lines()).toHaveLength(0);
+  });
+
+  it('gives nothing away about its hand with any of this', () => {
+    const briscola = { game: 'briscola' as const, trump: card('cups-7'), table: [], trick: noCards, deckCount: 10 };
+    const led = (seat: Seat, id: string) => ({ table: [card(id)], turn: otherSeat(seat), trick: { ...noCards, lead: { seat, card: card(id) } } });
+    const deal = { roundKey: 'new', phase: 'dealing' as const, turn: null, canAct: false };
+    const stories: Record<NotedCue, (cpu: TableCard[]) => void> = {
+      belloDealt: (cpu) => game({ hands: { human: [], cpu } }).show({ ...deal, dealStage: 'table', table: cards('coins-7 cups-9') }),
+      belloOffered: (cpu) => game({ turn: 'human', canAct: true, hands: { human: cards('coins-7 clubs-9'), cpu } }).move('human', 'coins-7'),
+      belloGivenUp: (cpu) => game({ hands: { human: cards('clubs-9'), cpu: [...cpu, card('coins-7')] } }).move('cpu', 'coins-7'),
+      trumpTurned: (cpu) => game({ ...briscola, hands: { human: [], cpu } }).show({ ...deal, dealStage: 'hands', trump: card('cups-1') }),
+      ownTrump: (cpu) => game({ ...briscola, hands: { human: cards('coins-2'), cpu: [...cpu, card('cups-1')] } }).show({ ...led('cpu', 'cups-1'), hands: { human: cards('coins-2'), cpu } }),
+      trumpSpent: (cpu) => game({ ...briscola, turn: 'human', hands: { human: cards('cups-1'), cpu } }).show({ ...led('human', 'cups-1'), hands: { human: [], cpu } }),
+      oppTrump: (cpu) => game({ ...briscola, trump: null, trumpSuit: 'cups', deckCount: 0, turn: 'human', hands: { human: cards('cups-1'), cpu } }).show({ ...led('human', 'cups-1'), hands: { human: [], cpu } }),
+    };
+    for (const [cue, play] of Object.entries(stories)) {
+      const told = (cpu: string) => {
+        begin();
+        chance(7);
+        play(cards(cpu));
+        run(4);
+        return { reactions: cast.reactions, said, looks: cast.looks };
+      };
+      const [rich, poor] = [told('cups-3 swords-7 clubs-1'), told('coins-4 swords-8 clubs-8')];
+      expect(rich.said.some((line) => line && soundsOf(cue as NotedCue).includes(line.text)), cue).toBe(true);
+      expect(rich, cue).toEqual(poor);
+    }
+  });
+
+  it('is only an act for a person who plays online', () => {
+    director.setCast('maschera', cast.character, null);
+    said.length = 0;
+    const { move } = game({ turn: 'human', canAct: true, hands: inHands }, true);
+    move('human', 'coins-7');
+    run(2);
+    expect(cast.reactions).toEqual(['gloat']);
+    expect(said.filter(Boolean)).toEqual([]);
   });
 
   it('keeps its eyes on what moves, then on the player', () => {

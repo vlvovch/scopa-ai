@@ -885,15 +885,38 @@ something lies there for the player to take (`nervous`, then `relieved` or
   instead of 14. What weighs as much as a sette bello has its words first; a
   greeting, a scopa and the end of a round never have anything else, and after the
   last move of a round there is neither. Nothing of it while the player chooses,
-  except as the answer to a poke. A trick worth nothing in Briscola is no reason to
+  except as the answer to a poke, or right at the start of the turn about a card
+  nobody overlooks (below). A trick worth nothing in Briscola is no reason to
   laugh or to groan, nor is a player who takes something else than was feared a
   reason to laugh; and whoever is losing does not giggle when poked.
 - Which sound answers what is a matter of the lists in `noises.ts`: the laugh out
   loud is kept for the good moments and the groan for the bad ones, so that each is
   heard in most matches, and what happens at every turn has the small sounds.
+- **A card nobody overlooks** always has its sound (`noted` in `plot.ts`,
+  `Director.marvel`): the sette bello when it is dealt to the table or laid down by
+  either side, and in Briscola the ace and the three of trumps when one is turned up as
+  the trump card or played. The opponent chuckles when the player has to leave the sette
+  bello there and sighs when it has to itself, laughs with its own great trump and is
+  surprised at the player's: whoever leads one lets it get rid of a small card
+  (`trumpSpent`, with the wide eyes of `respect`). It groans only if that trump takes an
+  ace or a three from it, or once there is nothing left to draw and every point counts
+  (`oppTrump`); the act at the end of the trick goes by the same rule (`lossOf`). It
+  happens once in two rounds of Scopa and twice in one of Briscola, so it needs no
+  silence before it; it waits until a line has been said (3 seconds at most, and only as
+  long as the card lies there), and the sentences are as many as without it. The act
+  that goes with it waits for the end of a greeting, or of anything else that weighs as
+  much (`WEIGHT`), and gives way to whatever the next move calls for; a trick that is
+  won with such a trump has its own act at the usual moment, even if the cards are gone
+  at once, as at the highest speed. In ten minutes it is one or two sounds more in Scopa
+  and five or six more in Briscola than given above. Everybody has two sounds for each
+  of these moments, all of them recorded for other acts as well. Nothing for a three
+  thrown under the ace, nor after the last card of a round. Whether the opponent can
+  take the card, or has the other one, makes no difference: a chuckle must not give its
+  hand away.
 - Their rhythm is in `Outbursts.ts`: 12 seconds of silence before one, after a word
   as after another sound (after a poke only the other sound counts); the same one
-  not within two minutes (after a poke 15 seconds will do), and never twice running.
+  not within two minutes (15 seconds will do after a poke, 20 for a card nobody
+  overlooks), and never twice running.
   A sound does not begin while a line is being said, and a line that is due during a
   sound waits for its end, 1.6 seconds at most (`packs.test.ts` holds them to that).
 - A player who takes long (`Patience.ts`, `Director.watchTheClock`) is spoken to

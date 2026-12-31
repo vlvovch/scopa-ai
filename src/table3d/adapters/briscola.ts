@@ -64,6 +64,7 @@ export function briscolaSnapshot({ state, matchKey, watching }: BriscolaTableInp
     turn,
     deckCount: round.deck.length,
     trump: round.deck.length > 0 ? round.trump : null,
+    trumpSuit: round.trumpSuit,
     hands: handsOf(state, game),
     handFaceUp: { human: true, cpu: false },
     table: [trick.lead, trick.follow].flatMap((entry) => (entry ? [entry.card] : [])),
