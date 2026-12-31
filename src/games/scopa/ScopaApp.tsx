@@ -2004,7 +2004,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     }
   }, [multiplayer]);
 
-  // Handle a dragged card being released in multiplayer mode
+  // Handle a dragged card being released in multiplayer mode.
+  // (The end of a round draws the board anew: a card held through it still has
+  // the handler of the old board, so this one is asked for as it is now)
+  const onlineRoundOver = useLatest(!!multiplayer.roundEndData);
   const handleMultiplayerCardDrop = useCallback((card: Card, isOverTable: boolean, handLocked: boolean) => {
     setIsDragging(false);
 
@@ -2012,6 +2015,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // this very card. A forced capture locks the hand before the turn passes.
     if (
       handLocked ||
+      onlineRoundOver.current ||
       !multiplayer.gameState ||
       multiplayer.gameState.round.currentPlayer !== multiplayer.playerId ||
       !multiplayer.gameState.self.hand.some(c => c.id === card.id)
@@ -2024,7 +2028,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // handleMultiplayerCardDoubleClick clears selection after move. Drag
     // cancelled (not dropped on table) - keep card selected, don't clear!
     if (isOverTable) handleMultiplayerCardDoubleClick(card);
-  }, [multiplayer, handleMultiplayerCardDoubleClick]);
+  }, [multiplayer, handleMultiplayerCardDoubleClick, onlineRoundOver]);
 
   // Execute a place move in multiplayer
   const executeMultiplayerPlace = useCallback(() => {
@@ -2075,6 +2079,23 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       prev.some(c => c.id === card.id) ? prev.filter(c => c.id !== card.id) : [...prev, card]
     );
   }, [multiplayerValidCaptureTargetIds, multiplayerValidMoves, captureInMultiplayer]);
+
+  // A selected card and an open choice of captures belong to the table as it was:
+  // the opponent can force a move meanwhile, and the round or the match can end.
+  // (The cards are compared, for a reconnection sends the same table once more)
+  const onlineState = multiplayer.gameState;
+  const onlineTable = onlineState && [
+    onlineState.roundNumber,
+    onlineState.round.currentPlayer,
+    ...onlineState.self.hand.map(c => c.id),
+    '|',
+    ...onlineState.round.table.map(c => c.id),
+  ].join(' ');
+  useEffect(() => {
+    setSelectedCard(null);
+    setSelectedTableCards([]);
+    setCaptureChoiceModal({ isOpen: false, playedCard: null, captureOptions: [] });
+  }, [onlineTable, multiplayer.lastMove, multiplayer.roundEndData]);
 
   // Handle capture choice in multiplayer
   const handleMultiplayerCaptureChoice = useCallback((move: Move) => {
@@ -3122,7 +3143,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   if (multiplayer.gameState) {
     const mpState = multiplayer.gameState;
     const isMyTurn = mpState.round.currentPlayer === multiplayer.playerId;
-    const handLocked = !isMyTurn || !!multiplayerAnimatingCard || multiplayerIsDealing;
+    // (A forced last card ends the round without a new table: the state still shows my turn)
+    const handLocked = !isMyTurn || !!multiplayerAnimatingCard || multiplayerIsDealing || !!multiplayer.roundEndData;
     const myId = multiplayer.playerId!;
     const oppId = myId === 'player1' ? 'player2' : 'player1';
     const { roundEndData, gameEndData } = multiplayer;

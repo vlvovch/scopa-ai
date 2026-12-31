@@ -31,6 +31,10 @@
   gap: var(--space-3);
   justify-items: center;
   overflow: hidden;
+  /* Safari marks the texts of the board when one pulls at a card that cannot
+     be moved, although the cards themselves cannot be selected */
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Desktop-site-mode rescue: body is zoomed by --dmode-scale but vh is
