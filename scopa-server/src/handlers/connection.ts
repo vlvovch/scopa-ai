@@ -15,6 +15,7 @@ import {
   getOpponent,
   getPlayerVisibleState,
   startGame,
+  turnTimeLeft,
 } from '../room.js';
 import { handleGameMessage } from './game.js';
 
@@ -272,6 +273,7 @@ function handleReconnect(
       // loaded the page anew
       restartRequestedBy: [...room.restartRequests][0] ?? null,
       nextRoundRequestedBy: [...room.nextRoundRequests],
+      turnTimer: turnTimeLeft(room),
     },
   };
   ws.send(JSON.stringify(successMsg));

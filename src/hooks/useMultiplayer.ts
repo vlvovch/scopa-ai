@@ -204,6 +204,35 @@ export function useMultiplayer(): UseMultiplayerReturn {
     if (session && !!session.endSeen !== endSeen) saveSession({ ...session, endSeen });
   }, [loadSession, saveSession]);
 
+  // No turn is under way until the server starts the next one (TIMER_START)
+  const stopTurnTimer = useCallback(() => {
+    if (timerIntervalRef.current) {
+      clearInterval(timerIntervalRef.current);
+      timerIntervalRef.current = null;
+    }
+    setCanForceMove(false);
+    setTurnTimerSeconds(null);
+  }, []);
+
+  // The server says when a turn begins and when its time is up; the seconds
+  // in between are counted here
+  const startTurnTimer = useCallback((seconds: number) => {
+    stopTurnTimer();
+    setTurnTimerSeconds(seconds);
+    timerIntervalRef.current = window.setInterval(() => {
+      setTurnTimerSeconds(prev => {
+        if (prev === null || prev <= 1) {
+          if (timerIntervalRef.current) {
+            clearInterval(timerIntervalRef.current);
+            timerIntervalRef.current = null;
+          }
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  }, [stopTurnTimer]);
+
   // ============================================================================
   // WebSocket Message Handling
   // ============================================================================
@@ -258,12 +287,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
         // Don't update game state immediately - store it for after animation
         // The animation effect in App.tsx will apply the pending state after animation completes
         // Stop local timer countdown (server will send TIMER_START for next turn)
-        if (timerIntervalRef.current) {
-          clearInterval(timerIntervalRef.current);
-          timerIntervalRef.current = null;
-        }
-        setCanForceMove(false);
-        setTurnTimerSeconds(null);
+        stopTurnTimer();
         // Track last move with pending state for animations
         setLastMove({
           move: message.payload.move,
@@ -321,6 +345,19 @@ export function useMultiplayer(): UseMultiplayerReturn {
         // One's own "Next round" may have been lost with the connection: the
         // button would wait for ever. Asking once more does no harm
         setNextRoundRequests(new Set(message.payload.nextRoundRequestedBy));
+        // So may one's own wish for another match
+        setNewGameRequestedBy(by => (by === message.payload.playerId ? null : by));
+        // The turn went on being timed meanwhile, and that its time was up is
+        // said only once. (An older server does not say)
+        if (message.payload.turnTimer !== undefined) {
+          const { turnTimer } = message.payload;
+          stopTurnTimer();
+          if (turnTimer && turnTimer.secondsLeft > 0) startTurnTimer(turnTimer.secondsLeft);
+          else if (turnTimer) {
+            setTurnTimerSeconds(0);
+            setCanForceMove(turnTimer.player !== message.payload.playerId);
+          }
+        }
         // (While the room still waits for the other player there is no table yet)
         if (message.payload.state && message.payload.state.status !== 'waiting') {
           const { state } = message.payload;
@@ -345,25 +382,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
         break;
 
       case 'TIMER_START':
-        // Clear any existing timer interval
-        if (timerIntervalRef.current) {
-          clearInterval(timerIntervalRef.current);
-        }
-        setCanForceMove(false);
-        setTurnTimerSeconds(message.payload.seconds);
-        // Start local countdown
-        timerIntervalRef.current = window.setInterval(() => {
-          setTurnTimerSeconds(prev => {
-            if (prev === null || prev <= 1) {
-              if (timerIntervalRef.current) {
-                clearInterval(timerIntervalRef.current);
-                timerIntervalRef.current = null;
-              }
-              return 0;
-            }
-            return prev - 1;
-          });
-        }, 1000);
+        startTurnTimer(message.payload.seconds);
         break;
 
       case 'TIMER_EXPIRED':
@@ -459,7 +478,7 @@ export function useMultiplayer(): UseMultiplayerReturn {
         // Keep-alive response, nothing to do
         break;
     }
-  }, [nickname, playerId, gameState, roundEndData, gameEndData, saveSession, loadSession, clearSession, noteEndSeen]);
+  }, [nickname, playerId, gameState, roundEndData, gameEndData, saveSession, loadSession, clearSession, noteEndSeen, startTurnTimer, stopTurnTimer]);
 
   // Keep the ref updated with the latest callback
   handleServerMessageRef.current = handleServerMessage;
@@ -732,7 +751,9 @@ export function useMultiplayer(): UseMultiplayerReturn {
 
   const requestNewGame = useCallback(() => {
     sendMessage({ type: 'START_NEW_GAME' });
-  }, [sendMessage]);
+    // The server tells only the other player of it
+    if (playerId) setNewGameRequestedBy(playerId);
+  }, [sendMessage, playerId]);
 
   const requestRestart = useCallback(() => {
     sendMessage({ type: 'RESTART_GAME' });

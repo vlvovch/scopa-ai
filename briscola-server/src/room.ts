@@ -424,6 +424,21 @@ export function startTurnTimer(room: RoomState): void {
 }
 
 /**
+ * The turn that is being timed and the seconds it still has, for a player who
+ * comes back: TIMER_START and TIMER_EXPIRED are sent only once.
+ */
+export function turnTimeLeft(room: RoomState): { player: MultiplayerPlayerId; secondsLeft: number } | null {
+  if (!room.turnTimerEnabled || room.currentTurnStartedAt === null) return null;
+  if (!room.gameState?.round || room.gameState.status !== 'playing') return null;
+  const passed = (Date.now() - room.currentTurnStartedAt) / 1000;
+  return {
+    player: room.gameState.round.currentPlayer,
+    // Rounded up: FORCE_MOVE is refused while anything is left
+    secondsLeft: Math.max(0, Math.ceil(room.turnTimerSeconds - passed)),
+  };
+}
+
+/**
  * Clear the turn timer
  */
 export function clearTurnTimer(roomCode: string): void {

@@ -225,6 +225,8 @@ export type ServerMessage =
         /** Who waits for an answer to a restart, and for the next round. Older servers leave both out. */
         restartRequestedBy?: MultiplayerPlayerId | null;
         nextRoundRequestedBy?: MultiplayerPlayerId[];
+        /** The turn that is being timed, and the seconds it still has (0: run out). Null without one; older servers leave it out. */
+        turnTimer?: { player: MultiplayerPlayerId; secondsLeft: number } | null;
       };
     }
   | {
