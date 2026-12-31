@@ -459,6 +459,15 @@ function hasStoredMpSession(): boolean {
   }
 }
 
+/** The room in which this player's seat is kept, if any. */
+function storedMpRoom(): string | null {
+  try {
+    return JSON.parse(storage.get(MP_SESSION_KEY) ?? 'null')?.roomCode ?? null;
+  } catch {
+    return null; // Unreadable, or the browser denies site storage
+  }
+}
+
 // Parse a join code from the URL on initial load: either `/join/CODE`
 // or `?join=CODE`. Mirrors Scopa's getInitialJoinCode so a shared link
 // (e.g. http://host/join/BRISCOLA-XXXX) drops the visitor straight into
@@ -1181,7 +1190,8 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     setConfirmInvite(null);
     onInviteHandled?.();
     const target = gameFromRoomCode(code) ?? DEFAULT_GAME;
-    if (inMultiplayer) exitMultiplayer();
+    // (Not where a seat in that very room is kept)
+    if (inMultiplayer && storedMpRoom() !== code) exitMultiplayer();
     cancelOnDeviceRequests();
     cancelOpenRouterRequests();
     if (state.status !== 'idle') dispatch({ type: 'RESET' });
@@ -1202,8 +1212,11 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
 
   useEffect(() => {
     if (!pendingInvite) return;
-    if (pendingInvite === multiplayer.roomCode) {
-      onInviteHandled?.(); // Already in this room, which leaving would close
+    // Already in this room, or on the way back to it: leaving would give up the
+    // seat. (A cold launch of the iOS app names its link here once more)
+    if (pendingInvite === (multiplayer.roomCode ?? initialJoinCode)) {
+      setConfirmInvite(null); // The link tapped last counts
+      onInviteHandled?.();
       return;
     }
     const soloInProgress =

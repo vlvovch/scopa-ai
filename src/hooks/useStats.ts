@@ -153,6 +153,9 @@ export function useStats() {
       useThinking,
     };
 
+    // Kept at once: a switch to the other game may take this component away
+    // before the effect above has run
+    saveStats({ games: [...loadStats().games, record], lastUpdated: Date.now() });
     setStats(prev => ({
       games: [...prev.games, record],
       lastUpdated: Date.now(),
