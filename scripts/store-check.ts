@@ -198,48 +198,83 @@ async function ratingsSection(countries: string[]) {
 
 /**
  * Impressions, page views and conversion come from the analytics reports, which have to be
- * switched on once with a request that only an Admin key may send. With ASC_ADMIN_KEY_ID and
- * ASC_ADMIN_KEY_PATH in the settings this sends it and stores the request id; reading the
- * reports afterwards needs the Sales and Reports key only.
+ * switched on once with requests that only an Admin key may send: an ongoing one (daily data
+ * from now on) and a one-time snapshot (the data from before). With ASC_ADMIN_KEY_ID and
+ * ASC_ADMIN_KEY_PATH in the settings this sends whichever is missing and stores its id;
+ * reading the reports afterwards needs the Sales and Reports key only.
  */
-async function analyticsSection(settings: Record<string, string>, token: string) {
-  console.log('\nAnalytics reports');
-  let requestId = settings.ASC_ANALYTICS_REQUEST_ID;
-  if (!requestId && settings.ASC_ADMIN_KEY_ID && settings.ASC_ADMIN_KEY_PATH) {
-    const admin = tokenFor(settings.ASC_ADMIN_KEY_ID, settings.ASC_ADMIN_KEY_PATH, settings.ASC_ISSUER_ID);
-    const headers = { Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' };
-    const existing = await fetch(`${API}/v1/apps/${APP_ID}/analyticsReportRequests?filter[accessType]=ONGOING`, { headers });
-    if (!existing.ok) throw new Error(`analytics requests: HTTP ${existing.status} ${describe(await errorsOf(existing))}`);
+const ANALYTICS_REQUESTS = [
+  { accessType: 'ONGOING', setting: 'ASC_ANALYTICS_REQUEST_ID', label: 'ongoing', note: 'The ongoing analytics report request of the app (not a secret)' },
+  { accessType: 'ONE_TIME_SNAPSHOT', setting: 'ASC_ANALYTICS_SNAPSHOT_ID', label: 'one-time snapshot', note: 'The one-time analytics snapshot request: the data from before (not a secret)' },
+] as const;
+
+async function switchOnAnalytics(settings: Record<string, string>) {
+  const admin = tokenFor(settings.ASC_ADMIN_KEY_ID, settings.ASC_ADMIN_KEY_PATH, settings.ASC_ISSUER_ID);
+  const headers = { Authorization: `Bearer ${admin}`, 'Content-Type': 'application/json' };
+  for (const request of ANALYTICS_REQUESTS) {
+    if (settings[request.setting]) continue;
+    const existing = await fetch(`${API}/v1/apps/${APP_ID}/analyticsReportRequests?filter[accessType]=${request.accessType}`, { headers });
+    if (!existing.ok) throw new Error(`analytics requests (${request.label}): HTTP ${existing.status} ${describe(await errorsOf(existing))}`);
     const found = ((await existing.json()) as { data: Array<{ id: string; attributes: { stoppedDueToInactivity: boolean } }> }).data.find((r) => !r.attributes.stoppedDueToInactivity);
+    let id: string;
     if (found) {
-      requestId = found.id;
-      console.log('  an ongoing request already exists');
+      id = found.id;
+      console.log(`  ${request.label}: a request already exists`);
     } else {
       const created = await fetch(`${API}/v1/analyticsReportRequests`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ data: { type: 'analyticsReportRequests', attributes: { accessType: 'ONGOING' }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } }),
+        body: JSON.stringify({ data: { type: 'analyticsReportRequests', attributes: { accessType: request.accessType }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } }),
       });
-      if (!created.ok) throw new Error(`switching on the analytics reports: HTTP ${created.status} ${describe(await errorsOf(created))}`);
-      requestId = ((await created.json()) as { data: { id: string } }).data.id;
-      console.log('  switched on: Apple generates the first reports in one to two days');
+      if (!created.ok) throw new Error(`switching on the analytics reports (${request.label}): HTTP ${created.status} ${describe(await errorsOf(created))}`);
+      id = ((await created.json()) as { data: { id: string } }).data.id;
+      console.log(`  ${request.label}: requested; Apple generates the first reports in one to two days`);
     }
-    appendFileSync(ENV_FILE, `\n# The ongoing analytics report request of the app (not a secret)\nASC_ANALYTICS_REQUEST_ID=${requestId}\n`);
-    console.log('  request id stored in the settings; the Admin key can be revoked and its two lines removed');
+    appendFileSync(ENV_FILE, `\n# ${request.note}\n${request.setting}=${id}\n`);
+    settings[request.setting] = id;
   }
-  if (!requestId) {
+  console.log('  request ids stored in the settings; the Admin key can be revoked and its two lines removed');
+}
+
+async function analyticsSection(settings: Record<string, string>, token: string) {
+  console.log('\nAnalytics reports');
+  const missing = ANALYTICS_REQUESTS.some((request) => !settings[request.setting]);
+  if (missing && settings.ASC_ADMIN_KEY_ID && settings.ASC_ADMIN_KEY_PATH) await switchOnAnalytics(settings);
+  if (!settings.ASC_ANALYTICS_REQUEST_ID) {
     console.log('  not switched on. It needs one request from an Admin key: see the comments in ios/AppStoreConnect.local.env.');
     return;
   }
-  const reports = await fetch(`${API}/v1/analyticsReportRequests/${requestId}/reports?limit=200`, { headers: { Authorization: `Bearer ${token}` } });
-  if (!reports.ok) {
-    console.log(`  the reports cannot be listed yet: HTTP ${reports.status} ${describe(await errorsOf(reports))}`);
-    return;
+  for (const request of ANALYTICS_REQUESTS) {
+    const id = settings[request.setting];
+    if (!id) continue;
+    const reports = await fetch(`${API}/v1/analyticsReportRequests/${id}/reports?limit=200`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!reports.ok) {
+      console.log(`  ${request.label}: the reports cannot be listed yet: HTTP ${reports.status} ${describe(await errorsOf(reports))}`);
+      continue;
+    }
+    const list = ((await reports.json()) as { data: Array<{ id: string; attributes: { name: string; category: string } }> }).data;
+    console.log(`  ${request.label}: ${list.length} kinds of report`);
+    // Of those, the few that answer "how many saw the listing, and how many installed": how many days of data each has.
+    for (const name of KEY_REPORTS) {
+      const report = list.find((candidate) => candidate.attributes.name === name);
+      if (!report) {
+        console.log(`    ${name}: not offered`);
+        continue;
+      }
+      const instances = await fetch(`${API}/v1/analyticsReports/${report.id}/instances?filter[granularity]=DAILY&limit=200`, { headers: { Authorization: `Bearer ${token}` } });
+      const days = instances.ok ? ((await instances.json()) as { data: unknown[] }).data.length : -1;
+      console.log(`    ${name}: ${days < 0 ? `HTTP ${instances.status}` : days ? `${days} days of data` : 'no data yet (the first takes one to two days)'}`);
+    }
   }
-  const list = ((await reports.json()) as { data: Array<{ attributes: { name: string; category: string } }> }).data;
-  console.log(`  ${list.length} reports are available${list.length ? ':' : ' so far (the first ones take one to two days)'}`);
-  for (const report of list) console.log(`    ${report.attributes.category}: ${report.attributes.name}`);
 }
+
+/** The analytics reports the store check is going to read: listing views and impressions, downloads, installs and deletions, sessions. */
+const KEY_REPORTS = [
+  'App Store Discovery and Engagement Standard',
+  'App Downloads Standard',
+  'App Store Installation and Deletion Standard',
+  'App Sessions Standard',
+];
 
 async function main() {
   const settings = readSettings();
