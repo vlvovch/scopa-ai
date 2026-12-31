@@ -30,6 +30,10 @@ export async function startPreviousApp(storage: NativeStorage, plugin: PreviousA
       // Merging into something that could not be read would lose it
       if (storage.degraded.length) throw new Error('saved data unreadable');
       const moved = applyMovedData(data, storage);
+      // Only what is on the disk is there at the next start. Until then nothing says that it
+      // is done: brought over once more, the same games count once
+      await storage.flush();
+      if (storage.unsaved.length) throw new Error(`not saved: ${storage.unsaved.join(', ')}`);
       // Nothing in that browser: the data may be in another one, so the way stays open
       const empty = !moved.scopa && !moved.briscola && !moved.settings && moved.match === 'none';
       storage.set(ANSWER_KEY, empty ? 'later' : 'moved');

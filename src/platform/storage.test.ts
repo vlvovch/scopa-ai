@@ -134,6 +134,12 @@ describe('native storage', () => {
     await store.flush();
     expect(store.get('scopa-language')).toBe('it');
     expect(warn).toHaveBeenCalled();
+    // Whoever has to know can ask, until a later write arrives
+    expect(store.unsaved).toEqual(['scopa-language']);
+    stores.prefs.set = async () => {};
+    store.set('scopa-language', 'en');
+    await store.flush();
+    expect(store.unsaved).toEqual([]);
   });
 });
 

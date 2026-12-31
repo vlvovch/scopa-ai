@@ -100,7 +100,7 @@ async function withRetries(task: () => Promise<void>, attempts: number, delayMs:
 export interface NativeStorage extends KeyValueStorage {
   /** Resolves once hydration finished; safe to call repeatedly. */
   ready(): Promise<void>;
-  /** Resolves when every queued write has been persisted (tests / teardown). */
+  /** Resolves when every queued write has been tried; what failed is in `unsaved`. */
   flush(): Promise<void>;
   /** True after ready() resolved. */
   readonly hydrated: boolean;
@@ -117,6 +117,12 @@ export interface NativeStorage extends KeyValueStorage {
    * read everything.
    */
   readonly degraded: readonly string[];
+  /**
+   * Whose last write or removal did not reach the disk (it is full, say): key
+   * names, and `secret:<field>`. A write never throws, so whoever has to know
+   * that something is kept asks here after flush().
+   */
+  readonly unsaved: readonly string[];
 }
 
 /** Split the settings JSON into a storable part and the secret fields. */
@@ -159,6 +165,7 @@ export function mergeSecrets(stored: string, secrets: Record<string, string | nu
 export function createNativeStorage(stores: NativeStores): NativeStorage {
   const memory = new Map<string, string>();
   const queues = new Map<string, Promise<void>>();
+  const failedWrites = new Set<string>();
   let hydrated = false;
   let readyPromise: Promise<void> | null = null;
 
@@ -197,11 +204,15 @@ export function createNativeStorage(stores: NativeStores): NativeStorage {
 
   function enqueue(key: string, task: () => Promise<void>): void {
     const prev = queues.get(key) ?? Promise.resolve();
-    const next = prev
-      .then(task)
-      .catch((err) => {
+    const next = prev.then(task).then(
+      () => {
+        failedWrites.delete(key);
+      },
+      (err) => {
+        failedWrites.add(key);
         console.warn(`[storage] persisting "${key}" failed:`, err);
-      });
+      }
+    );
     queues.set(key, next);
   }
 
@@ -313,6 +324,9 @@ export function createNativeStorage(stores: NativeStores): NativeStorage {
     },
     get degraded() {
       return degradedList();
+    },
+    get unsaved() {
+      return Array.from(failedWrites);
     },
     isDegraded,
     ready() {

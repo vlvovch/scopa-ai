@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
     readFile: vi.fn(),
     writeFile: vi.fn(),
     deleteFile: vi.fn(),
+    rename: vi.fn(),
     mkdir: vi.fn(),
   },
   Preferences: {
@@ -103,12 +104,136 @@ describe('files backend', () => {
     expect(mocks.Filesystem.mkdir).toHaveBeenCalledTimes(1);
     expect(mocks.Filesystem.mkdir).toHaveBeenCalledWith({ path: 'scopa-data', directory: 'LIBRARY', recursive: true });
     expect(mocks.Filesystem.writeFile).toHaveBeenCalledTimes(2);
+    // Beside the old file, whose place it takes when it is complete
     expect(mocks.Filesystem.writeFile).toHaveBeenCalledWith({
-      path: 'scopa-data/scopa-game-stats.json',
+      path: 'scopa-data/scopa-game-stats.json.new',
       directory: 'LIBRARY',
       data: '[]',
       encoding: 'utf8',
     });
+    expect(mocks.Filesystem.rename).toHaveBeenCalledWith({
+      from: 'scopa-data/scopa-game-stats.json.new', directory: 'LIBRARY',
+      to: 'scopa-data/scopa-game-stats.json', toDirectory: 'LIBRARY',
+    });
+  });
+});
+
+/**
+ * A disk as the plugin leaves it on iOS and Android: a file is emptied before
+ * it is written, a rename deletes what is in the way first. `dies` stops the
+ * app at that step.
+ */
+describe('files backend: a full disk, and an app stopped while it saves', () => {
+  const OLD = '{"games":[1]}', NEXT = '{"games":[1,2]}';
+  const disk = { files: new Map<string, string>(), size: Infinity, dies: null as null | 'writing' | 'between' };
+  const name = (path: string) => path.replace('scopa-data/', '');
+  const never = () => new Promise<never>(() => {});
+
+  beforeEach(() => {
+    Object.assign(disk, { files: new Map([['stats.json', OLD]]), size: Infinity, dies: null });
+    mocks.Filesystem.readdir.mockImplementation(async ({ path }) => listing(path ? [...disk.files.keys()] : ['scopa-data']));
+    mocks.Filesystem.readFile.mockImplementation(async ({ path }) => ({ data: disk.files.get(name(path)) }));
+    mocks.Filesystem.writeFile.mockImplementation(async ({ path, data }: { path: string; data: string }) => {
+      disk.files.set(name(path), '');
+      const free = disk.size - [...disk.files.values()].join('').length;
+      disk.files.set(name(path), data.slice(0, disk.dies === 'writing' ? 5 : Math.max(0, free)));
+      if (disk.dies === 'writing') return never();
+      if (data.length > free) throw new Error('ENOSPC');
+    });
+    mocks.Filesystem.deleteFile.mockImplementation(async ({ path }) => {
+      if (!disk.files.delete(name(path))) throw new Error('File does not exist');
+    });
+    mocks.Filesystem.rename.mockImplementation(async ({ from, to }) => {
+      disk.files.delete(name(to));
+      if (disk.dies === 'between') return never();
+      disk.files.set(name(to), disk.files.get(name(from))!);
+      disk.files.delete(name(from));
+    });
+  });
+  /** The next start: what is listed, and what is in it. */
+  const nextStart = async () => {
+    disk.dies = null;
+    const stores = await freshStores();
+    return Object.fromEntries(await Promise.all((await stores.files.list()).map(async (n) => [n, await stores.files.read(n)])));
+  };
+
+  it('replaces a file', async () => {
+    const stores = await freshStores();
+    await stores.files.write('stats.json', NEXT);
+    expect(Object.fromEntries(disk.files)).toEqual({ 'stats.json': NEXT });
+  });
+
+  it('keeps the old file when there is no space for the new one, and leaves nothing behind', async () => {
+    disk.size = OLD.length + 4;
+    const stores = await freshStores();
+    await expect(stores.files.write('stats.json', NEXT)).rejects.toThrow('ENOSPC');
+    expect(Object.fromEntries(disk.files)).toEqual({ 'stats.json': OLD });
+    disk.size = Infinity;
+    await stores.files.write('stats.json', NEXT);
+    expect(await nextStart()).toEqual({ 'stats.json': NEXT });
+  });
+
+  it.each([
+    ['while it wrote: the old one counts', 'writing', OLD],
+    ['between the two files: the new one counts', 'between', NEXT],
+  ] as const)('stopped %s', async (_, dies, kept) => {
+    disk.dies = dies;
+    const stores = await freshStores();
+    void stores.files.write('stats.json', NEXT);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(disk.files.has('stats.json.new')).toBe(true);
+    expect(await nextStart()).toEqual({ 'stats.json': kept });
+    expect([...disk.files.keys()]).toEqual(['stats.json']);
+  });
+
+  it('stopped during the very first save: half a file is none', async () => {
+    disk.files.clear();
+    disk.dies = 'writing';
+    const stores = await freshStores();
+    void stores.files.write('stats.json', NEXT);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await nextStart()).toEqual({});
+    expect(disk.files.size).toBe(0);
+  });
+
+  it('what is removed does not come back from a rename that failed', async () => {
+    const stores = await freshStores();
+    await stores.files.list();
+    mocks.Filesystem.rename.mockRejectedValueOnce(new Error('EBUSY'));
+    await expect(stores.files.write('stats.json', NEXT)).rejects.toThrow('EBUSY');
+    await stores.files.remove('stats.json');
+    expect(disk.files.size).toBe(0);
+  });
+
+  it('an import that did not fit costs none of the games played here, and the next try adds the others', async () => {
+    const quiet = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((spy) => spy.mockImplementation(() => {}));
+    const mine = JSON.stringify({ games: [{ id: 'mine', timestamp: 2 }] });
+    disk.files = new Map([['scopa-game-stats.json', mine]]);
+    disk.size = mine.length + 20;
+    const prefs = new Map<string, string>();
+    mocks.Preferences.keys.mockImplementation(async () => ({ keys: [...prefs.keys()] }));
+    mocks.Preferences.get.mockImplementation(async ({ key }) => ({ value: prefs.get(key) ?? null }));
+    mocks.Preferences.set.mockImplementation(async ({ key, value }) => void prefs.set(key, value));
+    mocks.SecureStorage.get.mockResolvedValue({ value: null });
+    const data = JSON.stringify({ v: 1, left: 0, data: { 'scopa-game-stats': '{"games":[{"id":"theirs","timestamp":1}]}' } });
+    /** The page is loaded again when the data arrives: everything comes from the disk. */
+    const arrive = async () => {
+      const stores = await freshStores();
+      const [{ createNativeStorage }, { startPreviousApp }, { previousApp }] = await Promise.all([
+        import('./storage'), import('./previousAppStart'), import('./previousApp'),
+      ]);
+      const storage = createNativeStorage(stores);
+      await storage.ready();
+      await startPreviousApp(storage, { take: async () => ({ data }), status: async () => ({ updated: true }), open: async () => {}, addListener: async () => ({ remove: async () => {} }) }, true);
+      return previousApp.get();
+    };
+    const games = () => JSON.parse(disk.files.get('scopa-game-stats.json')!).games.map((g: { id: string }) => g.id);
+    expect(await arrive()).toMatchObject({ available: true, dialog: 'failed' });
+    expect(games()).toEqual(['mine']);
+    disk.size = Infinity;
+    expect(await arrive()).toMatchObject({ available: false, dialog: 'moved', moved: { scopa: 1 } });
+    expect(games()).toEqual(['theirs', 'mine']);
+    quiet.forEach((spy) => spy.mockRestore());
   });
 });
 

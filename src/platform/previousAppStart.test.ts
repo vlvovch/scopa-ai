@@ -1,13 +1,13 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { startPreviousApp } from './previousAppStart';
 import { previousApp } from './previousApp';
-import type { NativeStorage } from './storage';
+import { createNativeStorage, type NativeStorage } from './storage';
 
 function setup(saved: Record<string, string> = {}, degraded: string[] = []) {
   const map = new Map(Object.entries(saved));
   const flush = vi.fn(async () => {});
   const storage = {
-    get: (k: string) => map.get(k) ?? null, set: (k: string, v: string) => void map.set(k, v), remove: (k: string) => void map.delete(k), flush, degraded,
+    get: (k: string) => map.get(k) ?? null, set: (k: string, v: string) => void map.set(k, v), remove: (k: string) => void map.delete(k), flush, degraded, unsaved: [],
   } as unknown as NativeStorage;
   return { map, storage, flush };
 }
@@ -40,7 +40,7 @@ describe('startPreviousApp', () => {
     await startPreviousApp(storage, plugin({ data: DATA }), true);
     expect(map.get('scopa-language')).toBe('it');
     expect(map.get('previous-app')).toBe('moved');
-    expect(flush).toHaveBeenCalledOnce();
+    expect(flush).toHaveBeenCalledTimes(2);
     expect(previousApp.get()).toMatchObject({ available: false, dialog: 'moved', moved: { scopa: 1 } });
   });
 
@@ -61,6 +61,44 @@ describe('startPreviousApp', () => {
     expect(map.size).toBe(0);
     expect(previousApp.get()).toMatchObject({ available: true, dialog: 'failed' });
     quiet.mockRestore();
+  });
+
+  it('does not call it done while something could not be saved, and the next try does it', async () => {
+    const quiet = [vi.spyOn(console, 'error'), vi.spyOn(console, 'warn')].map((spy) => spy.mockImplementation(() => {}));
+    const disk = { prefs: new Map<string, string>(), files: new Map<string, string>(), full: true };
+    const start = async () => {
+      const storage = createNativeStorage({
+        prefs: { keys: async () => [...disk.prefs.keys()], get: async (k) => disk.prefs.get(k) ?? null, set: async (k, v) => void disk.prefs.set(k, v), remove: async (k) => void disk.prefs.delete(k) },
+        files: {
+          list: async () => [...disk.files.keys()],
+          read: async (n) => disk.files.get(n) ?? null,
+          write: async (n, v) => {
+            if (disk.full) throw new Error('disk full');
+            disk.files.set(n, v);
+          },
+          remove: async (n) => void disk.files.delete(n),
+        },
+        secrets: { get: async () => null, set: async () => {}, remove: async () => {} },
+      });
+      await storage.ready();
+      return storage;
+    };
+    await startPreviousApp(await start(), plugin({ data: DATA }), true);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: 'failed' });
+    expect(disk.prefs.has('previous-app')).toBe(false);
+
+    // The app is started again: the offer is still there
+    const again = await start();
+    expect(again.get('scopa-game-stats')).toBeNull();
+    await startPreviousApp(again, plugin({}), true);
+    expect(previousApp.get()).toMatchObject({ available: true, dialog: 'offer' });
+
+    disk.full = false;
+    await startPreviousApp(again, plugin({ data: DATA }), true);
+    expect(previousApp.get()).toMatchObject({ available: false, dialog: 'moved', moved: { scopa: 1 } });
+    expect(JSON.parse(disk.files.get('scopa-game-stats.json')!).games).toHaveLength(1);
+    expect(disk.prefs.get('previous-app')).toBe('moved');
+    quiet.forEach((spy) => spy.mockRestore());
   });
 
   it('starts over at the same address when it arrives, for that may name an invitation still open', async () => {

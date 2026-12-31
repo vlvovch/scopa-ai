@@ -102,6 +102,14 @@ logged so a startup default can never overwrite saved data. Persistence was
 verified across termination and relaunch in the Simulator (a remembered
 game selection stored in Preferences reopens Briscola directly).
 
+**A file is never written over.** The plugin empties a file before it writes,
+on both systems, so a full phone or an app stopped at that moment used to leave
+an empty or cut-off one. `nativeStores.ts` writes `<key>.json.new` beside it,
+which then takes its place. What an app stopped in between has left is sorted
+out at the next start: the old file counts while it is there, otherwise the new
+one if it is complete. Tried with both apps' file libraries on a full 2 MB disk
+on a Mac (2026-12-30), not yet in the apps themselves.
+
 **Missing is not the same as unreadable.** Every backend resolves `null`
 when nothing is saved and rejects when a saved value could not be read
 (the Filesystem store only reads files it has just listed, so a rejection

@@ -110,7 +110,10 @@ cannot read. It has them brought over once:
    (`src/platform/previousAppStart.ts`, `movedData.ts`) and says what came. Games
    are added to those played here meanwhile; a setting, key or match the player
    already has here is kept. An import nobody asked for
-   in the last hour is ignored. If the browser had nothing, the link stays.
+   in the last hour is ignored. If the browser had nothing, the link stays. It
+   counts as done only when everything is on the disk: if a write fails (no
+   space left), the app says that it did not work and offers it again. What has
+   arrived already is not counted twice.
 
 One hand-over carries about 5,000 games; of more, the newest come along and the
 player is told. Online matches in progress are not moved.
