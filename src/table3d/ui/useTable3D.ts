@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SPEED_MULTIPLIER, type AnimationSpeed, type TableView } from '../../hooks/useSettings';
 import { moveMs, TURN_MS_3D } from '../timing';
+import { markTable3DKnown } from './announced';
 import { useLatest } from './useLatest';
 
 /** Why the 3D table is not on screen although it was chosen; also the name of its text (t.table3d). */
@@ -57,6 +58,11 @@ export function useTable3D(
     setFailure(null);
     setDismissed(false);
   }, [view, playing]);
+
+  // By whatever way it was chosen: whoever knows it need not be told of it (Table3DAnnouncement.tsx)
+  useEffect(() => {
+    if (view === '3d') markTable3DKnown();
+  }, [view]);
 
   const choose = useCallback((next: TableView) => {
     setFailure(null);

@@ -7,8 +7,7 @@
 // false or `view` is null the hook is inert and reports no odds.
 
 import { useEffect, useRef, useState } from 'react';
-import type { AIContext } from '../ai/types';
-import type { WinOdds } from '../ai/winOdds';
+import type { WinOdds, WinOddsView } from '../ai/winOdds';
 import type {
   WinOddsWorkerMessage,
   WinOddsWorkerResponse,
@@ -17,8 +16,8 @@ import type {
 export interface UseWinOddsOptions {
   enabled: boolean;
   /** Player-1 info-set view, or null when odds shouldn't be computed
-   *  (not the human's turn, round over, etc.). */
-  view: AIContext | null;
+   *  (cards on the move, round over, etc.). */
+  view: WinOddsView | null;
   totalSamples?: number;
   chunkSize?: number;
   debounceMs?: number;
@@ -34,11 +33,12 @@ export interface UseWinOddsResult {
 
 /** Stable string identifying a position (also seeds the RNG so the same
  *  position reproduces the same stream — no flicker on re-render). */
-function viewKey(v: AIContext): string {
+function viewKey(v: WinOddsView): string {
   const ids = (cs: { id: string }[] | undefined) =>
     (cs ?? []).map((c) => c.id).sort().join(',');
   return [
     v.player,
+    v.opponentToMove ? 'opp' : 'me',
     ids(v.hand),
     v.leadCard?.id ?? '-',
     v.trump.id,

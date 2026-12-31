@@ -8,12 +8,12 @@
 // Determinism: the per-chunk seeds are derived from the job's baseSeed,
 // so the same position + baseSeed reproduces the same stream.
 
-import type { AIContext } from '../ai/types';
 import {
   tallyWinOdds,
   formatWinOdds,
   type WinOdds,
   type WinOddsTally,
+  type WinOddsView,
   type OutcomeTally,
 } from '../ai/winOdds';
 
@@ -21,7 +21,7 @@ export type WinOddsWorkerMessage =
   | {
       type: 'run';
       jobId: number;
-      ctx: AIContext;
+      ctx: WinOddsView;
       totalSamples: number;
       chunkSize: number;
       baseSeed: number;
@@ -42,22 +42,26 @@ function post(msg: WinOddsWorkerResponse) {
   (self as unknown as Worker).postMessage(msg);
 }
 
+const emptyTally = (): OutcomeTally => ({ wins: 0, ties: 0, losses: 0, played: 0 });
+
+function add(a: OutcomeTally, p: OutcomeTally): void {
+  a.wins += p.wins;
+  a.ties += p.ties;
+  a.losses += p.losses;
+  a.played += p.played;
+}
+
 function mergeInto(acc: WinOddsTally, t: WinOddsTally): void {
   acc.played += t.played;
+  if (t.overall) add((acc.overall ??= emptyTally()), t.overall);
   for (const [id, p] of Object.entries(t.perCard)) {
-    const a: OutcomeTally =
-      acc.perCard[id] ??
-      (acc.perCard[id] = { wins: 0, ties: 0, losses: 0, played: 0 });
-    a.wins += p.wins;
-    a.ties += p.ties;
-    a.losses += p.losses;
-    a.played += p.played;
+    add((acc.perCard[id] ??= emptyTally()), p);
   }
 }
 
 async function runJob(
   jobId: number,
-  ctx: AIContext,
+  ctx: WinOddsView,
   totalSamples: number,
   chunkSize: number,
   baseSeed: number,

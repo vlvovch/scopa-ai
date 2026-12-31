@@ -19,6 +19,7 @@ import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
 import { useCardGlide } from './useCardGlide';
 import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from './OtherGameAnnouncement';
+import { Table3DAnnouncement } from '../../table3d/ui/Table3DAnnouncement';
 import { AIConsentModal } from './AIConsentModal';
 import { StoreBadges, StoreCredits } from './StoreBadges';
 import { RulesPageLink } from './RulesPageLink';
@@ -159,6 +160,10 @@ export function StartScreen({
   const [gameMode, setGameMode] = useState<StartMode>('play');
   useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
   const { card, remember } = useCardGlide(tableView);
+  const chooseTable = (view: TableView) => {
+    remember();
+    onChangeTableView(view);
+  };
   const [geminiModels, setGeminiModels] = useState<GeminiModelInfo[]>([]);
   const [openaiModels, setOpenAIModels] = useState<OpenAIModelInfo[]>([]);
   const [claudeModels, setClaudeModels] = useState<ClaudeModelInfo[]>([]);
@@ -692,6 +697,7 @@ export function StartScreen({
     <div className={styles.container}>
       <LanguageToggle />
       {onSwitchGame && <OtherGameAnnouncement game="scopa" onSwitchGame={onSwitchGame} />}
+      <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
       {onOpenSettings && (
         <button
           onClick={onOpenSettings}
@@ -882,10 +888,7 @@ export function StartScreen({
           <div className={styles.startRow}>
             <TableViewToggle
               value={tableView}
-              onChange={(view) => {
-                remember();
-                onChangeTableView(view);
-              }}
+              onChange={chooseTable}
               withCaption
             />
             <button

@@ -6,10 +6,9 @@ gloats and sulks. It is a *view*: rules, bots, statistics and multiplayer are
 the games' own, exactly as with the 2D table. Only the steps of a turn take
 their own time.
 
-Status: online only as a test version, playscopa.net/3d
-([deployment.md](deployment.md#the-3d-test-version-at-3d)); every web build contains it,
-so the next deploy of the sites brings it to them
-([what to do then](deployment.md#when-the-live-sites-get-the-3d-table)).
+Status: on both websites since 2026-12-30, as a choice; the classic table is the
+default. The test version at playscopa.net/3d leads there now
+([deployment.md](deployment.md#when-the-live-sites-get-the-3d-table)).
 
 The iOS app is built without it (`VITE_TABLE_3D=false` in `.env.ios`), for it has not
 been tried on a device yet: no switch, `?table=3d` and a stored `3d` mean 2D, and
@@ -73,6 +72,19 @@ as wide as the card, in every window and all three modes. (Beside the button it 
 a row on phones, but looked awkward.) So that the button stays on the screen, short windows
 leave out the line under the game modes (up to 760px high) and the subtitle (700px);
 builds without the 3D table have no such row and keep both.
+
+**Returning players are told of it once**, by a small window on the start screens
+(`ui/Table3DAnnouncement.tsx`): "Try 3D" chooses the 3D table, "Not now" (or Escape, or a
+click outside) leaves the classic one, and neither starts a match. Who sees it is decided in
+`ui/announced.ts`: whoever had played a match here before this visit and has never had
+the 3D table on, by whatever way (`table3d-known` in the storage; on phones also what the
+table found out about the chip). Not in the same visit as the notice about the other game (a
+no holds for the visit, also when the page is loaded again), not offline, with data saving on
+or without WebGL 2. It lives on the start screens, so never over an invitation or a saved
+match, and it is not shown to somebody with a seat in an online match. While it is open the
+page is not loaded again for a new version (`hooks/useUpdateReload.ts`). The picture is the table itself with Furbo, without the
+texts, cut to 16:10 and 880 pixels wide (`ui/announcement/`); it is fetched only by those who
+are told, and the builds without the table leave it out (`withoutTable3d` in `vite.config.ts`).
 
 **The opponent** is chosen by portraits, in either view of the table
 (`ui/OpponentSeat.tsx`, in both start screens): the three CPU opponents are radio
@@ -540,7 +552,9 @@ while offline (that would use up the only attempt) or with data saving on. **In
   has to be the `PersonaId` or `VenueId`; otherwise it is simply imported. The
   browser's cache makes one download of the two, except in a private window of
   Safari, which has none on disk; and a view that comes up meanwhile waits for
-  what is on its way.
+  what is on its way for this match. The downloads for an opponent or a place
+  that is no longer the choice are stopped (`letGo`): they neither hold up the
+  match nor share the line with it.
 - A failure shows nowhere. The view makes its own attempt when the match begins.
 - If the scene is ready when the view comes up, there is no loading picture, not
   even for a moment, and the table fades in at once: the view asks `isUp` before

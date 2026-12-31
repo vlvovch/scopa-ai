@@ -1545,6 +1545,8 @@ Added copyright footer to both StartScreen and in-game layout:
 
 The win-odds panel (`Analysis/WinOddsPanel.tsx`) is passed to `GameLayout` as `belowHand` and rendered in a slot inside the human hand's area. The slot is out of flow, so the panel never moves the cards.
 
+It is on screen for the whole match (single player and watch mode, setting on). The last estimate stays until there is a newer one: while cards move, while the opponent thinks and after a round's last card, up to the summary. During a round's deal and until its first estimate the panel says that it is simulating. A card you play already has its odds, so those are shown and nothing is computed again. While the opponent is to lead, the odds are those of the position (Briscola: `opponentToMove` in `ai/winOdds.ts`, kept together by `hooks/useRoundOdds.ts`; Scopa: in `ScopaApp.tsx`). The numbers under the cards belong to a choice and are there on your own turn only.
+
 - **Where**: right under the per-card numbers that hang below the hand, in every layout.
 - **The per-card numbers** themselves (`PlayerHand`'s card captions) are plain text on the green table. On the tablecloth, too light and too busy for light text, each sits on a dark pill and none is dimmed: `--card-note-bg`, `--card-note-pad` and `--card-note-dim` among the tablecloth's variables in `index.css`. The pill is never wider than its card, and the slot's offset includes its padding.
 - **How big**: the room between the hand and the bottom of the window depends on the window, the text size, the language and the number of rows on the table, so `useFitBelowHand` measures it. It sets `data-fit` on the slot to the first form that fits, and the panel's styles define the forms. It runs after every render and from a `ResizeObserver` on the layout's rows and areas.
@@ -1555,7 +1557,8 @@ The win-odds panel (`Analysis/WinOddsPanel.tsx`) is passed to `GameLayout` as `b
   - The forms without the title may cover the credits line before the first figure alone is taken.
   - The pile and the buttons are never covered. The turn label is kept clear too (its box if a form allows it, else its text). A label too long to avoid (the opponent thinking, on a short screen) is drawn under the panel, which then takes the form and the place that cover the least of it.
   - If no form fits (three or four rows on the table on a short screen), the panel is hidden (`data-fit="none"`) rather than laid over the numbers under the cards, and returns when there is room.
-  - While the analysis runs, the title and the figures pulse instead of showing the word "computing", which would make the panel wider at every turn.
+
+While the analysis runs, the title and the figures pulse, in every layout: a word for it would make the panel wider at every turn.
 
 The panel's styles hold only its look. Its position is `.belowHand` in `GameLayout.module.css`.
 

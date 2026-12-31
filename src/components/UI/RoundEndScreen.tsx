@@ -127,6 +127,8 @@ interface RoundEndScreenProps {
   opponentRequestedNextRound?: boolean;
   /** Opponent's name for waiting message (multiplayer) */
   opponentName?: string;
+  /** Leaves the match (multiplayer): the opponent may never ask for the next round */
+  onLeaveGame?: () => void;
 }
 
 // Get the best prime card for each suit
@@ -192,6 +194,7 @@ export function RoundEndScreen({
   nextRoundRequested,
   opponentRequestedNextRound,
   opponentName,
+  onLeaveGame,
 }: RoundEndScreenProps) {
   const t = useT();
   const [hoveredCategory, setHoveredCategory] = useState<HoverCategory>(null);
@@ -446,6 +449,12 @@ export function RoundEndScreen({
             ? t.roundEnd.countdownIn(isGameOver ? t.roundEnd.results : t.roundEnd.nextRound, countdown)
             : isGameOver ? t.roundEnd.seeResults : (nextRoundRequested ? t.roundEnd.waiting : t.roundEnd.nextRound)}
         </button>
+
+        {onLeaveGame && (
+          <button className={styles.leaveButton} onClick={onLeaveGame}>
+            {t.multiplayer.leaveGame}
+          </button>
+        )}
       </div>
 
       {/* CPU cards on the right */}

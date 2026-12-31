@@ -100,6 +100,24 @@ function hasAnyKey(keys: string[]): boolean {
   return keys.some((key) => storage.get(key) !== null);
 }
 
+/** Written only by playing: a saved match, a seat kept online, the name for online play. */
+const MATCH_KEYS = ['scopa-game-state', 'scopa-mp-session', 'briscola-mp-session', ...SHARED_USE_KEYS];
+
+/**
+ * Whether a match of either game was played on this device
+ * (src/table3d/ui/announced.ts). Stricter than the keys above: the
+ * statistics exist, empty, as soon as a game has been on screen.
+ */
+export function hasPlayedHere(): boolean {
+  try {
+    if (hasAnyKey(MATCH_KEYS)) return true;
+    const recorded = (key: string, list: 'games' | 'matches') => !!JSON.parse(storage.get(key) ?? 'null')?.[list]?.length;
+    return recorded('scopa-game-stats', 'games') || recorded('briscola-game-stats', 'matches');
+  } catch {
+    return false;
+  }
+}
+
 /**
  * localStorage marker: the one-time "you can now play <other game>" notice
  * has been shown on this origin (dismissed or accepted).

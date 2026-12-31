@@ -41,6 +41,7 @@ import type { GameAppProps } from '../gameLoaders';
 import { getValidMoves } from './rules';
 import { getAppleAI, isAppleAvailable, isOnDeviceAIType, cancelOnDeviceRequests, prewarmAppleAI } from './ai';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
+import { useUpdateReload } from '../../hooks/useUpdateReload';
 import { AI_PLAYERS, getGeminiAI, getGeminiSingleTurnAI, isAsyncAI, isGeminiAIType, isGeminiFreeAIType, isOpenAIAIType, isClaudeAIType, getGeminiTokenStats, getGeminiTokenDelta, resetGeminiTokenStats, startGeminiRound, endGeminiRound, getGeminiSingleTurnTokenStats, getGeminiSingleTurnTokenDelta, resetGeminiSingleTurnTokenStats, startGeminiSingleTurnRound, endGeminiSingleTurnRound, getOpenAI, getOpenAITokenStats, getOpenAITokenDelta, resetOpenAITokenStats, startOpenAIRound, endOpenAIRound, getOpenAISingleTurnAI, getOpenAISingleTurnTokenStats, getOpenAISingleTurnTokenDelta, resetOpenAISingleTurnTokenStats, startOpenAISingleTurnRound, endOpenAISingleTurnRound, getClaudeAI, getClaudeTokenStats, getClaudeTokenDelta, resetClaudeTokenStats, startClaudeRound, endClaudeRound, getClaudeSingleTurnAI, getClaudeSingleTurnTokenStats, getClaudeSingleTurnTokenDelta, resetClaudeSingleTurnTokenStats, startClaudeSingleTurnRound, endClaudeSingleTurnRound, isOpenRouterAIType, getOpenRouterAI, getOpenRouterTokenStats, getOpenRouterTokenDelta, resetOpenRouterTokenStats, startOpenRouterRound, endOpenRouterRound, cancelOpenRouterRequests, getGeminiFreeAI, getGeminiFreeTokenStats, getGeminiFreeTokenDelta, resetGeminiFreeTokenStats, startGeminiFreeRound, endGeminiFreeRound, newGeminiFreeGame, RateLimitError } from './ai';
 import type { ExtendedAIType, LLMAIContext, AnyAIPlayer, GeminiTokenStats, GeminiTokenDelta, OpenAITokenStats, OpenAITokenDelta, ClaudeTokenStats, ClaudeTokenDelta } from './ai';
 import { openRouterModelDisplayName } from '../../ai/openrouterProvider';
@@ -864,19 +865,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Apply a pending service-worker update at the next safe moment: the
   // page keeps running old code until a reload, so reload on the start
   // screen only (never mid-game, never inside the multiplayer flow).
-  const [swUpdatePending, setSwUpdatePending] = useState<boolean>(
-    () => !!(window as unknown as { __swUpdated?: boolean }).__swUpdated
-  );
-  useEffect(() => {
-    const onSwUpdated = () => setSwUpdatePending(true);
-    window.addEventListener('sw-updated', onSwUpdated);
-    return () => window.removeEventListener('sw-updated', onSwUpdated);
-  }, []);
-  useEffect(() => {
-    if (swUpdatePending && activeState.status === 'idle' && !inMultiplayerFlow) {
-      window.location.reload();
-    }
-  }, [swUpdatePending, activeState.status, inMultiplayerFlow]);
+  useUpdateReload(activeState.status === 'idle' && !inMultiplayerFlow);
 
 
   // Track deck count to detect deals (more reliable than hand count)
@@ -1305,10 +1294,11 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     deep: settings.winOddsDeep,
   });
 
-  // Cache the most recently computed odds so the panel stays visible
-  // (with the previous estimate) while the opponent is thinking /
-  // animating. Cleared when the round changes or the feature toggles
-  // off, so the panel doesn't carry numbers across deals.
+  // Cache the most recently computed odds: the panel is on screen for the
+  // whole round and keeps the previous estimate while the opponent is
+  // thinking or cards are on the move, up to the round's summary. Cleared
+  // when the round changes or the feature toggles off, so the panel
+  // doesn't carry numbers across deals.
   const [displayedWinOdds, setDisplayedWinOdds] = useState<WinOdds | null>(null);
   useEffect(() => {
     if (winOdds) setDisplayedWinOdds(winOdds);
@@ -1318,12 +1308,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     setFreezeUntilCpuPlay(false);
   }, [state.roundNumber]);
   useEffect(() => {
-    // Clear on round end so the panel doesn't keep showing stale odds
-    // behind the round-end overlay.
-    if (state.status !== 'playing') {
-      setDisplayedWinOdds(null);
-      setFreezeUntilCpuPlay(false);
-    }
+    // A round that has ended keeps its last odds until the next one (or
+    // until the match is over).
+    if (state.status !== 'playing') setFreezeUntilCpuPlay(false);
+    if (state.status !== 'playing' && state.status !== 'roundEnd') setDisplayedWinOdds(null);
   }, [state.status]);
   useEffect(() => {
     if (!winOddsActive) {
@@ -1350,10 +1338,12 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     const curr = activeState.players.human.hand;
     prevHumanHandRef.current = curr;
 
+    // The round's last card ends it: that card's odds are shown as well
+    const roundOver = activeState.status === 'roundEnd';
     if (
       !winOddsActive ||
       isSpectatorMode ||
-      activeState.status !== 'playing'
+      (activeState.status !== 'playing' && !roundOver)
     ) {
       return;
     }
@@ -1379,7 +1369,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         // (and per-card / capture-modal lookups key off real card ids,
         // so they correctly show nothing).
       });
-      setFreezeUntilCpuPlay(true);
+      setFreezeUntilCpuPlay(!roundOver);
     }
   }, [
     activeState.players.human.hand,
@@ -1882,7 +1872,15 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     multiplayer.leaveRoom();
     setIsMultiplayerMode(false);
     setInitialJoinCode(undefined);
+    setMpOpenPile(null);
   }, [multiplayer]);
+
+  // The round's summary comes in place of an open pile, which must not lie
+  // over the next round
+  const mpRoundIsOver = !!(multiplayer.roundEndData || multiplayer.gameEndData);
+  useEffect(() => {
+    if (mpRoundIsOver) setMpOpenPile(null);
+  }, [mpRoundIsOver]);
 
   // ============================================================================
   // MULTIPLAYER COMPUTED VALUES
@@ -3321,7 +3319,15 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             isGameOver={isFinalRound}
             tiedScore={tiedScore}
             onShowGameEnd={multiplayer.clearRoundEnd}
+            onLeaveGame={isFinalRound ? undefined : handleLeaveMultiplayer}
           />
+          {/* After the last round nobody has to come back: the result can be looked at alone */}
+          {!multiplayer.isOpponentConnected && !isFinalRound && (
+            <OpponentDisconnected
+              opponentNickname={multiplayer.opponentNickname}
+              onLeaveRoom={handleLeaveMultiplayer}
+            />
+          )}
           {inviteDialog}
         </DeckProvider>
       );
@@ -3347,6 +3353,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             opponentName={multiplayer.opponentNickname || t.common.opponent}
             onLeaveGame={handleLeaveMultiplayer}
           />
+          {/* Whoever wants another match has to know that there is nobody to play it with */}
+          {!multiplayer.isOpponentConnected && multiplayer.newGameRequestedBy === myId && (
+            <OpponentDisconnected
+              opponentNickname={multiplayer.opponentNickname}
+              onLeaveRoom={handleLeaveMultiplayer}
+            />
+          )}
           {inviteDialog}
         </DeckProvider>
       );
@@ -3468,7 +3481,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
                   ? multiplayerRoundEndAnimation.lastCapture
                   : multiplayerAnimatingCard?.capturedCards.length ? multiplayerAnimatingCard.player : undefined
               }
-              onCardClick={isMyTurn && !multiplayerRoundEndAnimation ? handleTableCardClick : undefined}
+              onCardClick={isMyTurn && !multiplayerRoundEndAnimation ? handleMultiplayerTableCardClick : undefined}
               selectable={isMyTurn && selectedCard !== null && !multiplayerRoundEndAnimation}
               isDragOver={isDragging}
               deckCount={mpState.round.deckCount}
@@ -3937,14 +3950,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   const winOddsPanel = winOddsActive && (
     <WinOddsPanel
-      // Last computed odds, retained while the opponent is thinking
-      // or their card is animating — so the panel doesn't blink off
-      // between turns.
-      odds={displayedWinOdds}
-      // Surface a 'simulating…' state when we have nothing to show
-      // yet (very first deal, before the first estimate arrives) so
-      // the panel is visible from the start.
-      computing={winOddsComputing || (!displayedWinOdds && !!winOddsView)}
+      // Last computed odds; none during a round's deal and until its
+      // first estimate, when the panel says that it is simulating.
+      odds={isRoundStartDeal ? null : displayedWinOdds}
+      computing={winOddsComputing}
       metric="diff"
       caption={t.winOddsPanel.expertCaption('Expert')}
     />

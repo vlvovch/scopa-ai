@@ -1,10 +1,11 @@
 // Shared win-odds panel (analysis mode) — used by both Scopa and
 // Briscola. Unobtrusive readout of the round win/tie/loss estimate under
 // the hand (GameLayout's belowHand slot). Only mounted in single-player
-// Play mode with the setting on. Shows the settling number while the
-// worker streams (marked "computing"; on phones by a pulse instead of
-// the word), and a ± CI once it stabilises. Honest caption: it's a
-// self-play estimate, not ground truth.
+// Play mode with the setting on, and then on screen for the whole match:
+// the games hand it the last estimate until there is a newer one. Shows
+// the settling number while the worker streams (marked by a slow pulse,
+// which takes no room), and a ± CI once it stabilises. Honest caption:
+// it's a self-play estimate, not ground truth.
 
 import { useT } from '../../i18n/LanguageContext';
 import styles from './WinOddsPanel.module.css';
@@ -32,6 +33,7 @@ export function WinOddsPanel({
   metric = 'win',
   title,
 }: {
+  /** null before the round's first estimate. */
   odds: WinOddsLike | null;
   computing: boolean;
   /** Trailing footer caption, e.g. "Esperto self-play estimate". */
@@ -43,7 +45,6 @@ export function WinOddsPanel({
   title?: string;
 }) {
   const t = useT();
-  if (!odds && !computing) return null;
   const pct = (n: number) => `${Math.round(n)}%`;
   const captionText = caption ?? t.winOddsPanel.selfPlayEstimate;
   const heading =
@@ -51,10 +52,7 @@ export function WinOddsPanel({
 
   return (
     <div className={computing ? `${styles.panel} ${styles.computing}` : styles.panel} aria-live="polite">
-      <div className={styles.title}>
-        {heading}{' '}
-        {computing && <span className={styles.spinner}>·{t.winOddsPanel.computing}·</span>}
-      </div>
+      <div className={styles.title}>{heading}</div>
       {odds ? (
         metric === 'diff' ? (
           <>

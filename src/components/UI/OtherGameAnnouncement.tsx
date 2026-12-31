@@ -17,6 +17,7 @@ import {
 import { preloadGame } from '../../games/gameLoaders';
 import { CardImage } from '../Card/CardImage';
 import { SIGNATURE_CARD } from './signatureCards';
+import { useHoldUpdateReload } from '../../hooks/useUpdateReload';
 import { useT } from '../../i18n/LanguageContext';
 import { useBackButton } from '../../platform/backButton';
 import styles from './OtherGameAnnouncement.module.css';
@@ -36,6 +37,7 @@ export function OtherGameAnnouncement({ game, onSwitchGame }: OtherGameAnnouncem
     setOpen(false);
   };
   useBackButton(open, dismiss);
+  useHoldUpdateReload(open);
   if (!open) return null;
   const target = otherGame(DEFAULT_GAME);
   const name = GAME_NAMES[target];

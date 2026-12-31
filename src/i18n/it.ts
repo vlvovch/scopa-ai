@@ -185,7 +185,6 @@ export const it: Translation = {
   winOddsPanel: {
     expectedMargin: 'Margine atteso',
     winOdds: 'Prob. di vittoria',
-    computing: 'calcolo',
     ptsPerRound: 'punti/mano',
     win: 'vittoria',
     tie: 'pareggio',
@@ -538,6 +537,9 @@ export const it: Translation = {
     threeDTitle: 'Siediti al tavolo, faccia a faccia con l’avversario',
     switchTo3d: 'Passa al tavolo 3D',
     switchTo2d: 'Passa al tavolo classico',
+    announceTitle: 'Novità: il tavolo 3D',
+    announceBody: 'Siediti faccia a faccia con l’avversario, con voci e musica. Puoi tornare al tavolo classico quando vuoi.',
+    announceTry: 'Prova il 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Facile', heuristic: 'Medio', expert: 'Difficile' },
     farSeat: 'Il giocatore 2 ti siederà di fronte',

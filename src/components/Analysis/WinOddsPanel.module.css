@@ -24,11 +24,6 @@
   margin-bottom: 2px;
 }
 
-.spinner {
-  font-style: italic;
-  opacity: 0.6;
-}
-
 .row {
   display: flex;
   gap: 0.6rem;
@@ -41,6 +36,39 @@
   font-size: calc(11px * var(--font-scale, 1));
   opacity: 0.6;
   margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* That the analysis is still running shows as a slow pulse of the title
+   and, fainter, of the figures, rather than as a word after the title:
+   the word made the panel wider for a moment at every turn. (The rules
+   do not depend on data-fit: the layout goes through the forms to
+   measure them, and that would start the pulse over each time.) */
+.computing .title {
+  animation: titlePulse 1.4s ease-in-out infinite;
+}
+
+.computing .row {
+  animation: figuresPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes titlePulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes figuresPulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .computing .title,
+  .computing .row {
+    animation: none;
+  }
 }
 
 /* Compact form by design on phones held upright and in other small
@@ -123,42 +151,6 @@
    The figures are win, tie and loss (Briscola), or the expected margin
    and its unit (Scopa), where 3 and 6 look like 2 and 5.
    --------------------------------------------------------------------- */
-
-/* That the analysis is still running shows as a slow pulse of the title
-   and, fainter, of the figures, rather than as a word after the title:
-   the word made the panel wider for a moment at every turn. (The rules
-   do not depend on data-fit: the layout goes through the forms to
-   measure them, and that would start the pulse over each time.) */
-[data-narrow] .spinner {
-  display: none;
-}
-
-[data-narrow] .computing .title {
-  animation: titlePulse 1.4s ease-in-out infinite;
-}
-
-[data-narrow] .computing .row {
-  animation: figuresPulse 1.4s ease-in-out infinite;
-}
-
-@keyframes titlePulse {
-  50% {
-    opacity: 0.3;
-  }
-}
-
-@keyframes figuresPulse {
-  50% {
-    opacity: 0.7;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-narrow] .computing .title,
-  [data-narrow] .computing .row {
-    animation: none;
-  }
-}
 
 /* 1 and up: compact. */
 [data-narrow]:not([data-fit='0']) .panel {

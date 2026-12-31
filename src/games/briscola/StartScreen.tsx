@@ -17,6 +17,7 @@ import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
 import { useCardGlide } from '../../components/UI/useCardGlide';
 import type { TableView } from '../../hooks/useSettings';
 import { OtherGameAnnouncement } from '../../components/UI/OtherGameAnnouncement';
+import { Table3DAnnouncement } from '../../table3d/ui/Table3DAnnouncement';
 import { AIConsentModal } from '../../components/UI/AIConsentModal';
 import { StoreBadges, StoreCredits } from '../../components/UI/StoreBadges';
 import { RulesPageLink } from '../../components/UI/RulesPageLink';
@@ -186,6 +187,10 @@ export function StartScreen({
   const [gameMode, setGameMode] = useState<BriscolaGameMode>('play');
   useEffect(() => onShowMode(gameMode), [onShowMode, gameMode]);
   const { card, remember } = useCardGlide(tableView);
+  const chooseTable = (view: TableView) => {
+    remember();
+    onChangeTableView(view);
+  };
   const isPreset = (PRESET_BEST_OF as readonly number[]).includes(bestOf);
 
   useEffect(() => {
@@ -611,6 +616,7 @@ export function StartScreen({
     <div className={styles.container}>
       <LanguageToggle />
       {onSwitchGame && <OtherGameAnnouncement game="briscola" onSwitchGame={onSwitchGame} />}
+      <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
       {onOpenSettings && (
         <button
           onClick={onOpenSettings}
@@ -784,10 +790,7 @@ export function StartScreen({
           <div className={styles.startRow}>
             <TableViewToggle
               value={tableView}
-              onChange={(view) => {
-                remember();
-                onChangeTableView(view);
-              }}
+              onChange={chooseTable}
               withCaption
             />
             <button

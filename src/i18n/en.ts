@@ -188,7 +188,6 @@ export const en = {
   winOddsPanel: {
     expectedMargin: 'Expected margin',
     winOdds: 'Win odds',
-    computing: 'computing',
     ptsPerRound: 'pts/round',
     win: 'win',
     tie: 'tie',
@@ -543,6 +542,10 @@ export const en = {
     threeDTitle: 'Sit at the table, face to face with your opponent',
     switchTo3d: 'Switch to the 3D table',
     switchTo2d: 'Switch to the classic table',
+    /** The notice for returning players (Table3DAnnouncement.tsx) */
+    announceTitle: 'New: the 3D table',
+    announceBody: 'Sit down face to face with your opponent, with voices and music. You can go back to the classic table whenever you like.',
+    announceTry: 'Try 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Easy', heuristic: 'Medium', expert: 'Hard' },
     farSeat: 'Player 2 will sit across from you',

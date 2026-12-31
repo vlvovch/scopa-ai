@@ -139,10 +139,13 @@ import { isAsyncAI, type AnyAIPlayer, type LLMAIContext } from './ai/types';
 import { availableOpponents, whoCanPlay } from './opponents';
 import { getAppleBriscolaAI, startAppleBriscolaRound, endAppleBriscolaRound, cancelOnDeviceRequests } from './ai/apple';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
-import type { AIPlayer, AIContext } from './ai/types';
-import { useWinOdds } from './hooks/useWinOdds';
+import { useUpdateReload } from '../../hooks/useUpdateReload';
+import type { AIPlayer } from './ai/types';
+import { useRoundOdds } from './hooks/useRoundOdds';
+import { byOdds } from './ai/winOdds';
 import { WinOddsPanel } from '../../components/Analysis/WinOddsPanel';
 import { useSound } from '../../hooks/useSound';
+import { useBackButton } from '../../platform/backButton';
 import type { Card as BriscolaCard, GameState, GameStatus, Move, PlayerId } from './types';
 import { invitePath, isInvitePath } from '../../platform/sitePath';
 import { storage } from '../../platform/storage';
@@ -741,6 +744,14 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   const inMultiplayer = isMultiplayerMode || initialJoinCode !== undefined;
   const multiplayer = useBriscolaMultiplayer();
 
+  // Which player's captured pile is currently open as a modal (null = closed).
+  // The summary of a round covers it, so it closes with the round
+  const [openPile, setOpenPile] = useState<PlayerId | null>(null);
+  const roundIsOver = inMultiplayer ? !!(multiplayer.roundEndData || multiplayer.gameEndData) : state.status === 'roundEnd';
+  useEffect(() => {
+    if (roundIsOver) setOpenPile(null);
+  }, [roundIsOver]);
+
   // Fully leave multiplayer: drop the room, clear both entry signals
   // (explicit toggle + inbound join link), and scrub the /join/CODE URL
   // so we don't immediately re-enter MP from it.
@@ -750,6 +761,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     multiplayer.leaveRoom();
     setIsMultiplayerMode(false);
     setInitialJoinCode(undefined);
+    setOpenPile(null);
     if (
       window.location.pathname.startsWith('/join/') ||
       window.location.search.includes('join=')
@@ -814,33 +826,19 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   const mpWasFreshRef = useRef(false);
 
   // ── Win-odds analysis (single-player Play only; off by default) ──────
-  // Build the bottom seat's information-set view. Play OR watch mode
-  // (never multiplayer). It is always the bottom seat ('human' / watch
-  // player 1) and only on that seat's turn — on the opponent's turn we
-  // show nothing rather than flip perspective. Memoised on `state`
-  // (stable between renders until a move is dispatched) so the worker
-  // isn't re-kicked every render.
-  const winOddsView = useMemo<AIContext | null>(() => {
-    if (!settings.showWinOdds || inMultiplayer) return null;
-    if (state.status !== 'playing') return null;
-    const g = state.game;
-    if (g.round.currentPlayer !== 'human') return null;
-    if (g.players.human.hand.length === 0) return null;
-    return {
-      hand: g.players.human.hand,
-      player: 'human',
-      trump: g.round.trump,
-      trumpSuit: g.round.trumpSuit,
-      leadCard: g.round.trick.leadCard,
-      deckCount: g.round.deck.length,
-      myCaptured: g.players.human.captured,
-      oppCaptured: g.players.cpu.captured,
-    };
-  }, [state, inMultiplayer, settings.showWinOdds]);
-
-  const { odds: winOdds, computing: winOddsComputing } = useWinOdds({
-    enabled: settings.showWinOdds && !inMultiplayer,
-    view: winOddsView,
+  // Play OR watch mode (never multiplayer), always from the bottom seat
+  // ('human' / watch player 1), and on screen for the whole round.
+  // Not at instant speed between two bots that need no time to think: no
+  // position lasts long enough to compute anything, or to read it (as in Scopa).
+  const blitz =
+    gameMode === 'watch' && settings.animationSpeed === 'instant' &&
+    [watchOpponents.player1, watchOpponents.player2].every((name) => !isAIOpponent(name));
+  const oddsActive = settings.showWinOdds && !inMultiplayer && !blitz;
+  const roundOdds = useRoundOdds({
+    enabled: oddsActive,
+    game: state.status === 'idle' ? null : state.status === 'drawing' ? state.preDrawGame : state.game,
+    dealt: state.status !== 'idle' && state.status !== 'dealing',
+    settled: state.status === 'playing' || state.status === 'cpuAnimating',
     totalSamples: settings.winOddsSamples,
   });
 
@@ -850,23 +848,20 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   const winOddsHandAnnotations = useMemo<
     Record<string, React.ReactNode> | undefined
   >(() => {
-    const pc = winOdds?.perCard;
-    if (!settings.showWinOddsPerCard || !pc || !winOddsView) return undefined;
-    const cards = winOddsView.hand.filter((c) => pc[c.id]);
-    if (cards.length === 0) return undefined;
-    const bestWin = Math.max(...cards.map((c) => pc[c.id].winPct));
+    const pc = roundOdds.perCard;
+    if (!settings.showWinOddsPerCard || !pc) return undefined;
+    const [best] = Object.values(pc).sort(byOdds);
     const out: Record<string, React.ReactNode> = {};
-    for (const c of cards) {
-      const o = pc[c.id];
-      const best = o.winPct === bestWin;
-      out[c.id] = (
+    for (const [id, o] of Object.entries(pc)) {
+      const isBest = byOdds(best, o) === 0;
+      out[id] = (
         <span
           style={{
-            color: best ? 'var(--color-accent)' : 'var(--color-text-primary)',
-            fontWeight: best ? 700 : 500,
+            color: isBest ? 'var(--color-accent)' : 'var(--color-text-primary)',
+            fontWeight: isBest ? 700 : 500,
             // Dimmed next to the best card's number, except on the
             // tablecloth, where the numbers sit on a dark pill (index.css)
-            opacity: best ? 1 : 'var(--card-note-dim, 0.75)',
+            opacity: isBest ? 1 : 'var(--card-note-dim, 0.75)',
           }}
         >
           {Math.round(o.winPct)}%
@@ -874,7 +869,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       );
     }
     return out;
-  }, [winOdds, winOddsView, settings.showWinOddsPerCard]);
+  }, [roundOdds.perCard, settings.showWinOddsPerCard]);
 
   // Per-game accumulated round history for the multiplayer match. Server only
   // sends per-round scores at ROUND_END, so we maintain our own list here and
@@ -894,19 +889,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   // Apply a pending service-worker update at the next safe moment: the
   // page keeps running old code until a reload, so reload on the start
   // screen only (never mid-game, never inside the multiplayer flow).
-  const [swUpdatePending, setSwUpdatePending] = useState<boolean>(
-    () => !!(window as unknown as { __swUpdated?: boolean }).__swUpdated
-  );
-  useEffect(() => {
-    const onSwUpdated = () => setSwUpdatePending(true);
-    window.addEventListener('sw-updated', onSwUpdated);
-    return () => window.removeEventListener('sw-updated', onSwUpdated);
-  }, []);
-  useEffect(() => {
-    if (swUpdatePending && state.status === 'idle' && !isMultiplayerMode) {
-      window.location.reload();
-    }
-  }, [swUpdatePending, state.status, isMultiplayerMode]);
+  useUpdateReload(state.status === 'idle' && !isMultiplayerMode);
 
 
   // Last move each player made (used as `lastSelfMove` / `lastOpponentMove`
@@ -1853,9 +1836,6 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     [play, gameMode, stateNow]
   );
 
-  // Which player's captured pile is currently open as a modal (null = closed)
-  const [openPile, setOpenPile] = useState<PlayerId | null>(null);
-
   // Build a display label that includes the model when available — so every
   // UI surface (scoreboard, pile, modal title) agrees on "Claude Opus 4.7"
   // instead of some saying just "Claude" and others "Sonnet 4.5". Delegates
@@ -1989,6 +1969,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       iRequested: multiplayer.nextRoundRequests.has(myId),
       opponentRequested: multiplayer.nextRoundRequests.has(oppId),
       opponentLabel,
+      onLeave: handleLeaveMultiplayer,
     };
     const mpRematch = {
       iRequested: multiplayer.newGameRequestedBy === myId,
@@ -2063,8 +2044,9 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             onQuitGame: handleLeaveMultiplayer,
           }}
         />
-        {/* Opponent-disconnected overlay (server reports OPPONENT_DISCONNECTED) */}
-        {!multiplayer.isOpponentConnected && (
+        {/* Opponent-disconnected overlay (server reports OPPONENT_DISCONNECTED).
+            Nobody has to come back for the result of the match, only for another one */}
+        {!multiplayer.isOpponentConnected && (!multiplayer.gameEndData || mpRematch.iRequested) && (
           <OpponentDisconnected
             opponentNickname={multiplayer.opponentNickname}
             onLeaveRoom={handleLeaveMultiplayer}
@@ -2346,10 +2328,10 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
         showPileStats={settings.showPileStats}
         onCardClick={onPlayerCardClick}
         handAnnotations={winOddsHandAnnotations}
-        belowHand={settings.showWinOdds && !inMultiplayer && (
+        belowHand={oddsActive && (
           <WinOddsPanel
-            odds={winOdds}
-            computing={winOddsComputing}
+            odds={roundOdds.shown}
+            computing={roundOdds.computing}
             caption={t.winOddsPanel.expertCaption('Esperto')}
           />
         )}
@@ -2544,6 +2526,8 @@ function BriscolaBoard({
     iRequested: boolean;
     opponentRequested: boolean;
     opponentLabel: string;
+    /** Leaves the match: the opponent may never ask for the next round. */
+    onLeave: () => void;
   };
   /** Forwarded to RoundEndOverlay's match-over rematch handshake. */
   mpRematch?: {
@@ -3252,6 +3236,7 @@ function BriscolaCapturedModal({
   onClose: () => void;
 }) {
   const t = useT();
+  useBackButton(true, onClose);
   const points = sumPoints(cards);
   // Tally point cards by value for a compact stats row
   const tally = {
@@ -3613,6 +3598,8 @@ function RoundEndOverlay({
     iRequested: boolean;
     opponentRequested: boolean;
     opponentLabel: string;
+    /** Leaves the match: the opponent may never ask for the next round. */
+    onLeave: () => void;
   };
   /** Multiplayer only: rematch handshake at match-over, shown next to
    *  "Play Again" (same reason — a banner would sit behind the overlay). */
@@ -3649,6 +3636,13 @@ function RoundEndOverlay({
       clearTimeout(advance);
     };
   }, [autoAdvance, matchOver, onNextRound]);
+
+  // Online there must be a way out: the other player may never ask for more
+  const leave = mpNextRound && (
+    <button style={leaveButton} onClick={mpNextRound.onLeave}>
+      {t.multiplayer.leaveGame}
+    </button>
+  );
 
   // "You take/win" reads naturally for the local user; bot names take third-
   // person verbs ("Furbo takes the round"). Render the labels as JSX nodes
@@ -3770,7 +3764,7 @@ function RoundEndOverlay({
           </p>
         )}
         {matchOver ? (
-          // One footer with the line below the buttons: the 3D view keeps it in
+          // One footer with all that is below the buttons: the 3D view keeps it in
           // sight, and its background would cover a line outside
           <div data-summary-action>
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -3812,6 +3806,7 @@ function RoundEndOverlay({
                 {t.briscola.wantsRematchAccept(mpRematch.opponentLabel)}
               </p>
             )}
+            {leave}
           </div>
         ) : mpNextRound?.iRequested ? (
           // I already clicked — wait for the opponent (button would be a
@@ -3823,6 +3818,7 @@ function RoundEndOverlay({
             <p style={{ opacity: 0.7, margin: '0.75rem 0 0', fontSize: '0.9rem' }}>
               {t.briscola.readyNextRound}
             </p>
+            {leave}
           </div>
         ) : (
           <div data-summary-action>
@@ -3838,9 +3834,10 @@ function RoundEndOverlay({
                   fontWeight: 600,
                 }}
               >
-                {mpNextRound.opponentLabel} is ready — click to continue.
+                {t.roundEnd.readyContinue(mpNextRound.opponentLabel)}
               </p>
             )}
+            {leave}
           </div>
         )}
       </div>
@@ -3982,6 +3979,18 @@ const deckCountPill: React.CSSProperties = {
 
 
 // ---- Modals + buttons ----
+const leaveButton: React.CSSProperties = {
+  display: 'block',
+  margin: '1rem auto 0',
+  padding: '0.5rem 1rem',
+  fontSize: '0.85rem',
+  background: 'transparent',
+  color: 'var(--color-text-secondary)',
+  border: '1px solid rgba(255, 255, 255, 0.2)',
+  borderRadius: '6px',
+  cursor: 'pointer',
+};
+
 const primaryButton: React.CSSProperties = {
   background: 'var(--color-accent)',
   color: '#000',

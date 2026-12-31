@@ -73,6 +73,15 @@ export interface WinOdds {
   perCard?: Record<string, WinOdds>;
 }
 
+/** What the analysed seat knows, and whose turn it is. */
+export interface WinOddsView extends AIContext {
+  /**
+   * The other seat plays next. The odds are then those of the position as
+   * it stands, with no card of ours to choose, so there is no `perCard`.
+   */
+  opponentToMove?: boolean;
+}
+
 export interface WinOddsOptions {
   /** Number of determinizations to simulate. Default 200. */
   samples?: number;
@@ -96,6 +105,8 @@ export interface WinOddsTally {
   played: number;
   /** Per-card outcome counts, keyed by card id. */
   perCard: Record<string, OutcomeTally>;
+  /** The other seat plays next: the counts of the position itself. */
+  overall?: OutcomeTally;
 }
 
 /**
@@ -124,7 +135,7 @@ function rolloutToEnd(start: SimState, maxPlies?: number): SimState {
 }
 
 export function tallyWinOdds(
-  ctx: AIContext,
+  ctx: WinOddsView,
   options: WinOddsOptions = {}
 ): WinOddsTally {
   const samples = Math.max(1, options.samples ?? 200);
@@ -138,10 +149,12 @@ export function tallyWinOdds(
 
   const unseen = buildUnseen(ctx);
   // Same opponent-hand-size logic Esperto uses: if a card is led, the
-  // opponent has played one more card than us this trick.
+  // opponent has played one more card than us this trick (or one fewer,
+  // when the card led is ours and they have yet to answer it).
+  const oppToMove = ctx.opponentToMove === true;
   const oppHandSize =
     ctx.leadCard !== null
-      ? Math.max(0, ctx.hand.length - 1)
+      ? Math.max(0, ctx.hand.length + (oppToMove ? 1 : -1))
       : ctx.hand.length;
   const drawableOppHandSize = Math.min(oppHandSize, unseen.length);
 
@@ -152,8 +165,9 @@ export function tallyWinOdds(
   // value-of-clairvoyance inflation; this is exactly how Esperto
   // decides (commit one card, then average over sampled worlds).
   const perCard: Record<string, OutcomeTally> = Object.fromEntries(
-    ctx.hand.map((c) => [c.id, emptyTally()])
+    oppToMove ? [] : ctx.hand.map((c) => [c.id, emptyTally()])
   );
+  const overall = oppToMove ? emptyTally() : undefined;
 
   for (let i = 0; i < samples; i++) {
     const det = sampleDeterminization(
@@ -171,11 +185,16 @@ export function tallyWinOdds(
       oppHand: det.oppHand,
       deckQueue: det.deckQueue,
       leadCard: ctx.leadCard,
-      leader: ctx.leadCard !== null ? opp : me,
-      toMove: me,
+      leader: (ctx.leadCard !== null) === oppToMove ? me : opp,
+      toMove: oppToMove ? opp : me,
       myPoints: myPoints0,
       oppPoints: oppPoints0,
     };
+
+    if (overall) {
+      bucketOutcome(overall, rolloutToEnd(base, options.maxPlies).myPoints, 60);
+      continue;
+    }
 
     for (const c of ctx.hand) {
       const after = playCard(base, c);
@@ -189,33 +208,36 @@ export function tallyWinOdds(
     }
   }
 
-  return { played: samples, perCard };
+  return { played: samples, perCard, overall };
 }
+
+/** Orders cards by their odds, the best first: more wins, then more ties. */
+export const byOdds = (
+  a: Pick<WinOdds, 'winPct' | 'tiePct'>,
+  b: Pick<WinOdds, 'winPct' | 'tiePct'>
+): number => b.winPct - a.winPct || b.tiePct - a.tiePct;
 
 /**
  * Turn raw per-card tallies into displayable WinOdds. The headline
  * (winPct/tiePct/lossPct/CI) is the **best card's** outcome — the card
- * with the highest win rate, ties broken by hand order for determinism.
- * `perCard` carries every card's odds. Shared by estimateWinOdds and
+ * with the highest win rate, then the one that ties more often (a tie that
+ * can still be saved is not a lost round), then hand order for determinism.
+ * `perCard` carries every card's odds. While the other seat is to play
+ * there is no card to choose: the odds are the position's. Shared by estimateWinOdds and
  * the worker so the math has a single home.
  */
 export function formatWinOdds(tally: WinOddsTally): WinOdds {
+  if (tally.overall) return formatOutcome(tally.overall);
   const entries = Object.entries(tally.perCard);
   if (entries.length === 0) {
     return { winPct: 0, tiePct: 0, lossPct: 0, samples: 0, ciHalfWidth: 0 };
   }
-  const perCard: Record<string, WinOdds> = {};
-  let best: OutcomeTally | null = null;
-  let bestRate = -1;
-  for (const [id, t] of entries) {
-    perCard[id] = formatOutcome(t);
-    const rate = t.played > 0 ? t.wins / t.played : 0;
-    if (rate > bestRate) {
-      bestRate = rate;
-      best = t;
-    }
-  }
-  return { ...formatOutcome(best!), perCard };
+  const perCard: Record<string, WinOdds> = Object.fromEntries(
+    entries.map(([id, t]) => [id, formatOutcome(t)])
+  );
+  // sort() keeps the hand's order among equals
+  const [best] = Object.values(perCard).sort(byOdds);
+  return { ...best, perCard };
 }
 
 /**
@@ -228,7 +250,7 @@ export function formatWinOdds(tally: WinOddsTally): WinOdds {
  * real opponent hand or deck order; those are sampled.
  */
 export function estimateWinOdds(
-  ctx: AIContext,
+  ctx: WinOddsView,
   options: WinOddsOptions = {}
 ): WinOdds {
   // Degenerate guard: nothing left to decide — outcome is whatever's
