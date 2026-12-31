@@ -46,7 +46,7 @@ export async function startPreviousApp(storage: NativeStorage, plugin: PreviousA
     previousApp.set({ available: true, dialog: 'failed' });
   }
   // It arrives while the app is running: begin again with it, at the same
-  // address, which may name the invitation the app was started with, or a room
+  // address, which may name an invitation still open or the player's room
   plugin.addListener('arrived', () => window.location.reload()).catch(() => {});
 }
 

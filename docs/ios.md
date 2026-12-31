@@ -165,7 +165,9 @@ VITE_PROXY_URL=https://playscopa.net
   for each time a link is opened, and waits in the shell while no page listens.
   So an answered invitation is noted (session storage, as long-lived as the
   shell's memory) and does not come back, one whose question was still open is
-  asked again, and the seat in the room on screen is not given up without asking.
+  asked again, and a seat kept in another room is not given up without asking,
+  whichever game is on screen. (Only a cold launch with a link goes straight to
+  its lobby.)
 - The app registers the custom scheme **`playscopa://`** so links work
   before Universal Links are verified. Simulator test:
 

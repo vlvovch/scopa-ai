@@ -84,9 +84,8 @@ The first app opened every page of playscopa.net, this one only invitations.
 
 An invitation counts once (`src/platform/openedLinks.ts`, [ios.md](ios.md),
 Invitations and deep links): when the page is loaded again while the app runs,
-as after the hand-over below, one that was answered stays answered, and the one
-the app was started with stays open if it was not. One tapped while the app was
-running and not answered before the hand-over has to be tapped again.
+as after the hand-over below, one that was answered stays answered, and one still
+open stays open.
 When Android starts an app again that it had closed in the background, it
 repeats the first intent; `MainActivity.java` drops that one.
 

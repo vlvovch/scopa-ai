@@ -131,6 +131,66 @@ describe.each(['ios', 'android'] as const)('a link the %s app is opened with', (
     expect(page).toMatchObject({ path: '/', asked: [] });
   });
 
+  it('is asked about again while its question is open', async () => {
+    const { tap, load, page } = app(system);
+    const { markLinkDone } = await load();
+    tap(B);
+    await load();
+    expect(page.path).toBe('/join/BRISCOLA-BBBB');
+    page.path = '/'; // Left
+    tap(A);
+    markLinkDone('/join/SCOPA-AAAA');
+    tap(A); // Again, after it was answered
+    await load();
+    expect(page.path).toBe('/join/SCOPA-AAAA');
+    page.path = '/';
+    await load();
+    expect(page.path).toBe('/');
+  });
+
+  it('replaces one whose question is still open', async () => {
+    const { tap, load, stop, page } = app(system);
+    await load();
+    tap(B);
+    stop();
+    tap(A);
+    await load();
+    expect(page.path).toBe('/join/SCOPA-AAAA');
+    page.path = '/';
+    await load();
+    expect(page.path).toBe('/');
+  });
+
+  it('replaces the one the app was started with, also when that was tapped again', async () => {
+    const { tap, load, page } = app(system);
+    tap(A, 'start');
+    const { markLinkDone } = await load();
+    page.path = '/';
+    tap(A);
+    tap(B);
+    await load();
+    expect(page.path).toBe('/join/BRISCOLA-BBBB');
+    page.path = '/';
+    tap(A);
+    tap(B);
+    markLinkDone('/join/BRISCOLA-BBBB');
+    await load();
+    expect(page.path).toBe('/');
+  });
+
+  it('stays open when a link that names only a game follows', async () => {
+    const { tap, load, stop, page } = app(system);
+    await load();
+    tap(A);
+    stop();
+    tap('playscopa://briscola');
+    await load();
+    expect(page.path).toBe('/join/SCOPA-AAAA');
+    page.path = '/';
+    await load();
+    expect(page.path).toBe('/');
+  });
+
   it('never takes the seat in another room: the game asks', async () => {
     const { tap, load, stop, page, saved } = app(system);
     tap(A, 'start');
@@ -143,6 +203,31 @@ describe.each(['ios', 'android'] as const)('a link the %s app is opened with', (
     tap(B);
     await load();
     expect(page).toMatchObject({ path: '/join/SCOPA-CCCC', asked: ['BRISCOLA-BBBB'] });
+    await load(); // Not answered yet
+    expect(page).toMatchObject({ path: '/join/SCOPA-CCCC', asked: ['BRISCOLA-BBBB', 'BRISCOLA-BBBB'] });
+  });
+
+  it('nor when the server was never reached, so that the address does not name the room', async () => {
+    const { tap, load, stop, page, saved } = app(system);
+    saved.set('scopa-mp-session', JSON.stringify({ roomCode: 'SCOPA-CCCC' }));
+    await load();
+    stop();
+    tap(A);
+    await load();
+    expect(page).toMatchObject({ path: '/', asked: ['SCOPA-AAAA'] });
+  });
+
+  it('opens the lobby at once when the app starts with it, or when the seat is in that room', async () => {
+    const { tap, load, stop, page, saved } = app(system);
+    saved.set('scopa-mp-session', JSON.stringify({ roomCode: 'SCOPA-AAAA' }));
+    tap(B, 'start');
+    await load();
+    expect(page).toMatchObject({ path: '/join/BRISCOLA-BBBB', asked: [] });
+    page.path = '/';
+    stop();
+    tap(A);
+    await load();
+    expect(page).toMatchObject({ path: '/join/SCOPA-AAAA', asked: [] });
   });
 });
 
@@ -152,24 +237,6 @@ describe('on iOS, where the page may be stopped at any time', () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.doUnmock('./storage');
-  });
-
-  it('a question still open is asked again', async () => {
-    const { tap, load, page } = app('ios');
-    await load();
-    tap(B);
-    await load();
-    expect(page.path).toBe('/join/BRISCOLA-BBBB');
-  });
-
-  it('also when the same link was answered before', async () => {
-    const { tap, load, page } = app('ios');
-    const { markLinkDone } = await load();
-    tap(A);
-    markLinkDone('/join/SCOPA-AAAA');
-    tap(A);
-    await load();
-    expect(page.path).toBe('/join/SCOPA-AAAA');
   });
 
   it('a link that went to a page just stopped is not lost', async () => {
