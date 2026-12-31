@@ -306,8 +306,16 @@ next deploy); `public/sw.js` no longer stores a page in place of a file.
 
 Every web build contains it, so an ordinary deploy is the release. Around it:
 
-1. **Before the deploy, Caddy** (both sites, in the block that has `root` and serves the
-   files; not tried yet, so `caddy validate` first). Today a missing file under `/assets/` is answered with
+1. **The game servers** (`scopa-server` and `briscola-server`, "WebSocket server" under
+   Updating the App below). The online fixes of 2026-12-30 are partly theirs, and a deploy
+   of the sites does not touch them. Either side works with the other still being old. A
+   restart ends the matches being played (the rooms are only in memory), and with players
+   connected it can take a minute and a half: look first who is there,
+   `ss -Htn state established '( sport = :3100 )' | wc -l` (3102 for Briscola). The
+   packages on the server stay as they are.
+2. **Before the deploy, Caddy** (both sites, in the block that has `root` and serves the
+   files; not tried yet, so `caddy validate` first). Every reload of Caddy interrupts the
+   online matches for some seconds, so this too when nobody plays. Today a missing file under `/assets/` is answered with
    `index.html`, status 200 and a year of caching, and the new kinds of files (`.voice`,
    `.music`, `.pack`, `.webp`) have no caching at all. Everything under `/assets/` has its
    hash in the name:
@@ -332,8 +340,8 @@ Every web build contains it, so an ordinary deploy is the release. Around it:
    rewrite @page {file_match.relative}
    ```
 
-2. **Deploy** both sites.
-3. **After it, `/3d`** (playscopa.net): send its visitors to the live version, then delete
+3. **Deploy** both sites.
+4. **After it, `/3d`** (playscopa.net): send its visitors to the live version, then delete
    the folder `3d`. An invitation keeps its `?join=`:
 
    ```caddyfile
@@ -342,7 +350,7 @@ Every web build contains it, so an ordinary deploy is the release. Around it:
    redir /3d* "/?table=3d&{query}" 302
    ```
 
-4. **Look:** `curl -sI https://playscopa.net/assets/no-such-file.js` says 404, a voice and a
+5. **Look:** `curl -sI https://playscopa.net/assets/no-such-file.js` says 404, a voice and a
    script under `/assets/` say `immutable`, `/3d` leads to the 3D table.
 
 ## Verification
@@ -374,6 +382,8 @@ npm run build
 rsync -avz dist/ user@YOUR_SERVER_IP:/opt/scopa-server/dist/
 ssh user@YOUR_SERVER_IP "sudo systemctl restart scopa-server"
 ```
+
+The same for `briscola-server`, with its own folder and service.
 
 ### AI proxy server
 
