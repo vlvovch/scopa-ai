@@ -150,7 +150,7 @@ changes only with a release.
 
 ## Checked on 2026-12-30
 
-On an emulator with Android 15, not on a real phone:
+On an emulator with Android 15, except where a real phone is named:
 
 - Installed and first opened in airplane mode: both games start, and a full
   round of each was played by touch to its summary (Scopa on web view 124 and

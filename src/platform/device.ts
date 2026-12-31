@@ -10,6 +10,17 @@ export function isAppleTouchDevice(browser: Browser | undefined = typeof navigat
   return /iphone|ipad|ipod/i.test(browser.userAgent) || (/macintosh/i.test(browser.userAgent) && browser.maxTouchPoints > 1);
 }
 
+/**
+ * An Android phone or tablet, in a browser or in the app. One that shows the
+ * desktop site (Chrome does so by itself on large tablets) says it is a Linux
+ * computer, and its touch screen gives it away. A Linux laptop with a touch
+ * screen is taken for one too.
+ */
+export function isAndroidDevice(browser: Browser | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+  if (!browser) return false;
+  return /android/i.test(browser.userAgent) || (/linux/i.test(browser.userAgent) && browser.maxTouchPoints > 0);
+}
+
 /** The widest phone held upright, in the page's pixels; an unfolded one counts as a tablet. */
 const WIDEST_PHONE = 600;
 

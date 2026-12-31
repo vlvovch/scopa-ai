@@ -3,6 +3,7 @@
 
 import { useCallback, useRef, useEffect } from 'react';
 import { assetUrl } from '../assetUrl';
+import { isAndroidDevice } from '../platform/device';
 import { IS_NATIVE_BUILD } from '../platform/native';
 
 // The packaged app cannot rely on an MP3 decoder in its web view (the iPad
@@ -71,7 +72,7 @@ let tableContext: AudioContext | null = null;
  * and then, and each time it crackles (docs/table3d.md, Sound).
  */
 export function getTableAudioContext(): AudioContext {
-  if (!/Android/.test(navigator.userAgent)) return getAudioContext();
+  if (!isAndroidDevice()) return getAudioContext();
   return (tableContext ??= newAudioContext({ latencyHint: 'balanced' }));
 }
 

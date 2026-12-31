@@ -88,10 +88,10 @@ describe('the sound of the 3D table', () => {
   let made: Array<{ options?: AudioContextOptions; state: string; resume: ReturnType<typeof vi.fn> }>;
   let listeners: Record<string, () => void>;
 
-  const on = async (userAgent: string) => {
+  const on = async (userAgent: string, maxTouchPoints = 5) => {
     vi.resetModules();
     [kept, next, made, listeners] = [[], 0, [], {}];
-    vi.stubGlobal('navigator', { userAgent });
+    vi.stubGlobal('navigator', { userAgent, maxTouchPoints });
     vi.stubGlobal('window', {
       AudioContext: function (options?: AudioContextOptions) {
         const context = { options, state: 'suspended', resume: vi.fn(() => new Promise(() => {})), decodeAudioData: () => Promise.resolve({}) };
@@ -115,6 +115,11 @@ describe('the sound of the 3D table', () => {
     expect(made.map(({ options }) => options)).toEqual([undefined, { latencyHint: 'balanced' }]);
     expect(sound.getTableAudioContext()).toBe(table);
     expect(sound.getAudioContext()).toBe(game);
+  });
+
+  it('has it with the desktop site too, where Chrome says it runs on Linux', async () => {
+    const sound = await on('Mozilla/5.0 (X11; Linux x86_64) Chrome/159');
+    expect(sound.getTableAudioContext()).not.toBe(sound.getAudioContext());
   });
 
   it('is started there by the same touch, although the other one never answers', async () => {

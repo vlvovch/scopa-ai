@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isAppleTouchDevice, isPhone } from './device';
+import { isAndroidDevice, isAppleTouchDevice, isPhone } from './device';
 
 const agent = (userAgent: string, maxTouchPoints: number) => ({ userAgent, maxTouchPoints });
 
@@ -14,6 +14,22 @@ describe('isAppleTouchDevice', () => {
     expect(isAppleTouchDevice(agent('Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36', 5))).toBe(false);
     expect(isAppleTouchDevice(agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 10))).toBe(false);
     expect(isAppleTouchDevice(undefined)).toBe(false);
+  });
+});
+
+describe('isAndroidDevice', () => {
+  it('knows phones and tablets, and those that show the desktop site and call themselves a Linux computer', () => {
+    expect(isAndroidDevice(agent('Mozilla/5.0 (Linux; Android 16; Pixel 7) AppleWebKit/537.36', 5))).toBe(true);
+    expect(isAndroidDevice(agent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 5))).toBe(true);
+  });
+
+  it('takes no computer, Chromebook, iPhone or iPad for one', () => {
+    expect(isAndroidDevice(agent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36', 0))).toBe(false);
+    expect(isAndroidDevice(agent('Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36', 10))).toBe(false);
+    expect(isAndroidDevice(agent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', 10))).toBe(false);
+    expect(isAndroidDevice(agent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15', 5))).toBe(false);
+    expect(isAndroidDevice(agent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15', 5))).toBe(false);
+    expect(isAndroidDevice(undefined)).toBe(false);
   });
 });
 

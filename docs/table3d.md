@@ -1209,7 +1209,9 @@ the place where it touches something. `cards/CardTable.ts` and
   gaps in 9 s, 115 with four cores kept busy; with `latencyHint: 'balanced'` (20 ms)
   none, in 40 s altogether. It is heard about 40 ms later, which the lips and the
   cards allow for. `'playback'` is no better: 0.28 s late, and 8 gaps. The 2D table
-  keeps the quick one, and everywhere else there is only that.
+  keeps the quick one, and everywhere else there is only that. A browser that shows
+  the desktop site (Chrome does so by itself on large tablets) says it runs on
+  Linux; its touch screen gives it away (`isAndroidDevice` in `platform/device.ts`).
 - **Animations off**: one sound for the whole move.
 - **Silence** within 0.2 s, as for the voice, and nothing is kept for later: not
   in a hidden tab, nor while the browser holds the sound up.
