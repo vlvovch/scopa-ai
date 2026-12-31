@@ -45,8 +45,9 @@ export async function startPreviousApp(storage: NativeStorage, plugin: PreviousA
     console.error('[native] bringing over the first app\'s data failed:', err instanceof Error ? err.message : err);
     previousApp.set({ available: true, dialog: 'failed' });
   }
-  // It arrives while the app is running: begin again with it
-  plugin.addListener('arrived', () => window.location.replace('/')).catch(() => {});
+  // It arrives while the app is running: begin again with it, at the same
+  // address, which may name the invitation the app was started with, or a room
+  plugin.addListener('arrived', () => window.location.reload()).catch(() => {});
 }
 
 export function bringOver(language: string): Promise<void> {

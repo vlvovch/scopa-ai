@@ -10,7 +10,7 @@ import { Keyboard } from '@capacitor/keyboard';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { initNativeStorage, storage } from './storage';
-import { parseIncomingLink, pathForIncomingLink } from './links';
+import { takeOpenedLinks } from './openedLinks';
 import { readAppLanguage, readNativeBuildInfo } from './buildInfo';
 import { probeAppleIntelligence } from './appleIntelligence';
 import { pressBack } from './backButton';
@@ -18,13 +18,6 @@ import { NATIVE_PLATFORM } from './native';
 import { setOnDeviceModel } from '../ai/onDeviceModel';
 import { setSystemLanguage } from '../i18n/systemLanguage';
 import type { NativeBuildInfo } from '../analytics/gate';
-
-/** Window event carrying an invitation received while the app is running. */
-export const APP_INVITE_EVENT = 'app-invite';
-
-export interface AppInviteDetail {
-  joinCode: string;
-}
 
 function applyFontScale(): void {
   // index.html seeds --font-scale from web storage, which the app does not
@@ -127,27 +120,12 @@ export async function bootstrapNative(): Promise<NativeBootstrap> {
   console.info(`[native] on-device model: ${onDevice.model ? 'available' : `unavailable (${onDevice.reason})`}`);
   applyFontScaleSafe();
 
-  // Cold launch through a universal link / custom scheme: put the target
-  // path in place so the router (invite > game path > remembered game)
-  // and the lobbies read it exactly as they would on the website.
-  try {
-    const launch = await CapApp.getLaunchUrl();
-    const path = pathForIncomingLink(parseIncomingLink(launch?.url));
-    if (path) window.history.replaceState({}, '', path);
-  } catch {
-    // no launch url
-  }
-
-  // Links opened while running: hand the invitation to the React tree,
-  // which routes it through the games' leave-game confirmation.
-  CapApp.addListener('appUrlOpen', ({ url }) => {
-    const link = parseIncomingLink(url);
-    if (link.joinCode) {
-      window.dispatchEvent(
-        new CustomEvent<AppInviteDetail>(APP_INVITE_EVENT, { detail: { joinCode: link.joinCode } })
-      );
-    }
-  }).catch(() => {});
+  // Opened through a universal link / custom scheme: the target path goes into
+  // the address, so the router (invite > game path > remembered game) and the
+  // lobbies read it exactly as they would on the website. Links opened while
+  // running go to the React tree, which routes them through the games'
+  // leave-game confirmation.
+  await takeOpenedLinks(CapApp);
 
   // Returning to the foreground: the web view fires visibilitychange /
   // focus, which the sound hook (AudioContext resume) and the multiplayer

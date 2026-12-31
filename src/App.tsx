@@ -15,6 +15,8 @@ import {
   type GameRoute,
 } from './games/gameSelection';
 import { invitePath } from './platform/sitePath';
+import { IS_NATIVE_BUILD } from './platform/native';
+import { APP_INVITE_EVENT, markLinkDone, type AppInviteDetail } from './platform/openedLinks';
 import {
   GameLoadBoundary,
   GameLoadErrorScreen,
@@ -120,17 +122,22 @@ function App() {
   );
 
   // Invitations that arrive while the app is running (native universal
-  // links / custom scheme; src/platform/bootstrap.ts dispatches them).
+  // links / custom scheme; src/platform/openedLinks.ts dispatches them).
+  // Kept until the player has answered.
   const [pendingInvite, setPendingInvite] = useState<string | null>(null);
   useEffect(() => {
     const onInvite = (event: Event) => {
-      const code = (event as CustomEvent<{ joinCode: string }>).detail?.joinCode;
+      const code = (event as CustomEvent<AppInviteDetail>).detail?.joinCode;
+      event.preventDefault(); // Taken
       if (code) setPendingInvite(code);
     };
-    window.addEventListener('app-invite', onInvite);
-    return () => window.removeEventListener('app-invite', onInvite);
+    window.addEventListener(APP_INVITE_EVENT, onInvite);
+    return () => window.removeEventListener(APP_INVITE_EVENT, onInvite);
   }, []);
-  const onInviteHandled = useCallback(() => setPendingInvite(null), []);
+  const onInviteHandled = useCallback(() => {
+    if (IS_NATIVE_BUILD && pendingInvite) markLinkDone(invitePath(pendingInvite));
+    setPendingInvite(null);
+  }, [pendingInvite]);
 
   // The page the server sent is written for one game: index.html for the
   // build's game (it/index.html, the Italian home page, too), briscola/index.html
