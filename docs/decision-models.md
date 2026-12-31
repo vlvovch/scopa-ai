@@ -86,10 +86,12 @@ for the options.
 - Two prompt styles: `spelled` (what matters, a round memory, each move's
   outcome, taken from the on-device prompts) and `plain`. For chat models
   (`--api chat`) also `app`, the app's single-turn prompt, and since
-  2026-12-31 `chat` (Scopa only), the free AI's multi-turn chat: its
+  2026-12-31 `chat`, the free AI's multi-turn chat: its
   system instruction and turn prompt, the round's conversation sent again
   every turn, and a request for every move, forced ones at thinking low,
-  as `src/games/scopa/ai/gemini-free.ts` and `scopa-proxy` do.
+  as `src/games/scopa/ai/gemini-free.ts` and `scopa-proxy` do; for
+  Briscola, as its `gemini-free.ts` does (thinking on every request, no
+  request for the last card).
 - `--mock` runs the whole harness without requests. `--baselines-only`
   plays the reference pairings below.
 - The key comes from `OPENROUTER_API_KEY` or from `local/openrouter.env`
@@ -651,8 +653,7 @@ low add a little); the medians include the forced requests.
   round and three times as fast. Terra costs half as much and may sit
   between Furbo and Esperto (+0.23 ± 0.37, with Furbo's agreement), with
   one answer naming no legal move.
-- Not measured: Briscola (the free AI plays it multi-turn too; the bench's
-  chat mode is Scopa only).
+- Briscola: measured below.
 
 Spent: $7.24 (four one-deal checks, $0.36, and the four runs).
 
@@ -664,6 +665,30 @@ the first 40 rounds: **+0.21 ± 0.17 over 200 rounds**. With the 280
 single-turn rounds (+0.15 ± 0.14) Sol stands at about +0.17 ± 0.11 against
 Esperto: level, perhaps a little stronger, not shown (that would take some
 four times as many rounds, about $45).
+
+**Briscola, multi-turn (2026-12-31).** `--prompt chat` for Briscola plays as
+`src/games/briscola/ai/gemini-free.ts`: the conversation kept, thinking on
+every request (the client always asks for it, so the proxy sends `HIGH`), no
+request for the last card. 30 deals = 60 rounds each against Esperto, 6 in
+flight, 1,140 requests a run, no failed requests. Margins in card points (of
+120); for scale, Furbo against Esperto is −8.9 ± 1.1.
+
+| Briscola, multi-turn | vs Esperto | Esperto's move (Furbo's, same positions) | Furbo's move | Median request (90%) | Per request | Per round |
+|---|---|---|---|---|---|---|
+| Gemini 3 Flash Preview, high (the free AI today) | −15.3 ± 3.4 | 61% (66%) | 87% | 5.0 s (9.4 s) | $0.0036 | $0.068 |
+| Gemini 3 Flash Preview, low | −11.1 ± 3.4 | 55% (63%) | 83% | 1.5 s (3.0 s) | $0.0016 | $0.030 |
+| GPT-6.2 Sol, medium | −8.3 ± 3.6 | 61% (61%) | 85% | 1.3 s (5.3 s) | $0.0023 | $0.044 |
+
+- Sol plays Briscola at Furbo's level, not Esperto's, and probably better
+  than the free AI today (7.0 ± 4.9 card points a round), for two thirds
+  of its cost per round and four times as fast.
+- The preview at high plays a little below Furbo; at low it is no worse
+  (the gap is within the errors), at 45% of the cost.
+- Together with Scopa: Sol is the better free AI in both games, clearly in
+  Scopa, probably in Briscola, at the same or lower cost; the preview at
+  low is the cheap change that loses nothing measurable in either game.
+
+Spent: $8.49.
 
 ### Conclusion
 

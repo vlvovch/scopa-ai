@@ -76,6 +76,8 @@ import {
   formatMove as briscolaPlainMove,
   formatOnDeviceMove as briscolaSpelledMove,
   buildRoundMemory as briscolaMemory,
+  SYSTEM_INSTRUCTION_MULTITURN as BRISCOLA_MULTITURN,
+  buildTurnPrompt as briscolaTurnPrompt,
 } from '../src/games/briscola/ai/prompts';
 import type { GameState as BriscolaState, Move as BriscolaMove } from '../src/games/briscola/types';
 import type { LLMAIContext as BriscolaContext } from '../src/games/briscola/ai/types';
@@ -125,9 +127,9 @@ const HELP = `Decision-model benchmark (Scopa and Briscola)
                                   consequences: spelled plus the engine's facts about each move (Scopa: what it takes and leaves, the opponent's best answer and its odds; Briscola: the trick, the cards that beat a lead and the odds)
                                   plain: bare rules, position and moves
                                   app: the app's own single-turn prompt with the round's history (chat only, its default)
-                                  chat: the app's multi-turn chat, as the free AI plays (src/games/scopa/ai/gemini-free.ts): the round's
-                                        conversation kept and sent again each turn, a request for every move, forced ones at thinking low
-                                        (chat only, Scopa only)
+                                  chat: the app's multi-turn chat, as the free AI plays (src/games/<game>/ai/gemini-free.ts): the round's
+                                        conversation kept and sent again each turn; Scopa asks for every move, forced ones at thinking low,
+                                        Briscola sends nothing for its last card (chat only)
   --model ID                      default typesafe/jev-1.13, or gpt-6-luna with --api openai
   --base-url URL                  default https://openrouter.ai/api/alpha (chat: https://openrouter.ai/api/v1, openai: https://api.openai.com/v1)
   --baselines                     also play Esperto and Scimmietta against Furbo (no requests) for scale
@@ -183,7 +185,6 @@ function parseOptions(argv: string[]): Options {
   if (o.api === 'chat' && !promptGiven) o.prompt = 'app';
   if (o.api !== 'chat' && o.prompt === 'app') fail('--prompt app needs --api chat');
   if (o.api !== 'chat' && o.prompt === 'chat') fail('--prompt chat needs --api chat');
-  if (o.prompt === 'chat' && o.games.includes('briscola')) fail('--prompt chat is Scopa only: add --game scopa');
   if (o.prompt === 'history' && o.games.includes('briscola')) fail('--prompt history is Scopa only: add --game scopa');
   if (!o.model) o.model = o.api === 'openai' ? 'gpt-6-luna' : 'typesafe/jev-1.13';
   if (!o.baseUrl) o.baseUrl = o.api === 'chat' ? 'https://openrouter.ai/api/v1' : o.api === 'openai' ? 'https://api.openai.com/v1' : 'https://openrouter.ai/api/alpha';
@@ -987,7 +988,31 @@ function briscolaQuestion(context: BriscolaContext): Question {
   return { state: lines.join('\n'), options, system: `${rules}\n\n${JSON_ANSWER}`, user: `${position.join('\n').trim()}\n\n${numbered(options)}` };
 }
 
-async function briscolaMove(state: BriscolaState, bot: BotName, history: BriscolaMove[]): Promise<BriscolaMove> {
+/**
+ * A move in Briscola's free-AI chat (src/games/briscola/ai/gemini-free.ts):
+ * its system instruction and turn prompt, the round's conversation sent
+ * again every turn, thinking at the level asked for on every request (the
+ * client always asks for it). Its last card it plays without a request,
+ * as the client does.
+ */
+async function briscolaChatMove(context: BriscolaContext, history: BriscolaMove[], conversation: ChatMessage[]): Promise<BriscolaMove> {
+  const moves = context.validMoves;
+  const lastBy = (p: PlayerId) => [...history].reverse().find((m) => m.player === p) ?? null;
+  const turn: BriscolaContext = { ...context, lastSelfMove: lastBy(context.player), lastOpponentMove: lastBy(other(context.player)) };
+  const user = briscolaTurnPrompt(turn);
+  const question: Question = {
+    state: '', options: moves.map((move, i) => stripIndex(briscolaPlainMove(move, i))),
+    system: BRISCOLA_MULTITURN, user, messages: [...conversation, { role: 'user', content: user }],
+  };
+  const indexOf = (move: BriscolaMove) => moves.findIndex((m) => m.cardPlayed.id === move.cardPlayed.id);
+  const furbo = indexOf(briscolaFurbo.selectMove(context));
+  const reference = OPTIONS.agreement ? () => ({ furbo, esperto: indexOf(briscolaEsperto.selectMove(context)) }) : null;
+  const index = await modelChoice('briscola', question, Math.max(0, furbo), reference);
+  if (question.answer !== undefined) conversation.push({ role: 'user', content: user }, { role: 'assistant', content: question.answer });
+  return moves[index];
+}
+
+async function briscolaMove(state: BriscolaState, bot: BotName, history: BriscolaMove[], chat: Record<PlayerId, ChatMessage[]>): Promise<BriscolaMove> {
   const context = briscolaContext(state, history);
   if (bot === 'furbo') return briscolaFurbo.selectMove(context);
   if (bot === 'scimmietta') return briscolaRandom.selectMove(context);
@@ -995,6 +1020,7 @@ async function briscolaMove(state: BriscolaState, bot: BotName, history: Briscol
 
   const moves = context.validMoves;
   if (moves.length === 1) { modelStats.briscola.forced++; return moves[0]; }
+  if (OPTIONS.prompt === 'chat') return briscolaChatMove(context, history, chat[context.player]);
   const question = briscolaQuestion(context);
   const indexOf = (move: BriscolaMove) => moves.findIndex((m) => m.cardPlayed.id === move.cardPlayed.id);
   const furbo = indexOf(briscolaFurbo.selectMove(context));
@@ -1030,9 +1056,10 @@ function dealBriscola(): BriscolaState {
 async function playBriscolaRound(initial: BriscolaState, seats: Record<PlayerId, BotName>): Promise<Record<PlayerId, number>> {
   let state = initial;
   const history: BriscolaMove[] = [];
+  const chat: Record<PlayerId, ChatMessage[]> = { human: [], cpu: [] };
   for (let plies = 0; state.status === 'playing'; plies++) {
     if (plies > 60) throw new Error('briscola: the round does not end');
-    const move = await briscolaMove(state, seats[state.round.currentPlayer], history);
+    const move = await briscolaMove(state, seats[state.round.currentPlayer], history, chat);
     history.push(move);
     state = applyMove(state, move);
   }
@@ -1166,7 +1193,7 @@ function printModelStats(game: Game): void {
   const s = modelStats[game];
   if (!s.decisions && !s.fallbacks) return;
   console.log(`\n${game.toUpperCase()}: the model's decisions`);
-  console.log(`  ${s.decisions} decisions (${(s.optionsTotal / Math.max(1, s.decisions)).toFixed(1)} options on average), ${s.forced} forced moves ${OPTIONS.prompt === 'chat' ? 'sent at thinking low' : 'without a request'}, ${s.fallbacks} failed requests${s.invalid ? `, ${s.invalid} answers naming no legal move` : ''}`);
+  console.log(`  ${s.decisions} decisions (${(s.optionsTotal / Math.max(1, s.decisions)).toFixed(1)} options on average), ${s.forced} forced moves ${OPTIONS.prompt === 'chat' && game === 'scopa' ? 'sent at thinking low' : 'without a request'}, ${s.fallbacks} failed requests${s.invalid ? `, ${s.invalid} answers naming no legal move` : ''}`);
   if (s.confidenceCount) console.log(`  average confidence ${(s.confidenceTotal / s.confidenceCount).toFixed(2)}; the most probable option was the chosen one in ${percent(s.topChosen, s.withProbabilities)}`);
   if (s.compared) {
     console.log(`  same move as Esperto: ${percent(s.agreeEsperto, s.compared)}   same move as Furbo: ${percent(s.agreeFurbo, s.compared)}`);
