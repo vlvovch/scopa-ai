@@ -223,6 +223,20 @@ describe('a card on its way into the hand', () => {
     expect(actions.onHandCardDrop).toHaveBeenLastCalledWith(TRUMP, false);
   });
 
+  it.each([['is played', true], ['goes back into the hand if the opponent has forced a move meanwhile', false]])('%s when it is let go over the table', (_, canAct) => {
+    table.update(taken);
+    run(0.9);
+    table.update(draws());
+    run(1.5);
+    table.dragStart(table.pick(pointer(2))!, pointer(2));
+    table.dragMove(pointer(2, { up: 0.4 }));
+    run(0.3);
+    table.update({ ...draws(), canAct });
+    table.dragEnd(pointer(2, { up: 0.4 }), false);
+    expect(actions.onHandCardDrop).toHaveBeenCalledTimes(1);
+    expect(actions.onHandCardDrop).toHaveBeenLastCalledWith(NEW, canAct);
+  });
+
   it('goes from the air to the table when it is played, and cannot be played again', () => {
     table.update(taken);
     run(0.9);

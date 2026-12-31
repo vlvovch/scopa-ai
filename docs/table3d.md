@@ -994,6 +994,9 @@ are in `cards/input.ts`.
   quick flick upwards. Coming down again takes that back.
 - While the card would be played it lies flat over the table and the cloth
   glows; otherwise it is held up like the others.
+- A card let go after the opponent has forced a move (online, when the time has
+  run out) goes back into the hand: `canAct` counts at the drop, not only when
+  the card is taken.
 - A card on its way into the hand can be taken once it has come half the way
   and shows its face.
 

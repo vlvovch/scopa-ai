@@ -1307,7 +1307,7 @@ export class CardTable implements InputTarget {
     this.attention = approach(this.attention, snapshot?.canAct ? 1 : 0, 5 * quick, dt);
     this.lift = approach(this.lift, !this.layout.wide || this.slots.grid.rows > 1 ? LIFT.low : LIFT.high, 8, dt);
     this.updateDeckHop(16 * quick, dt);
-    this.dropGlow = approach(this.dropGlow, this.drag.overTable ? 1 : 0, 10, dt);
+    this.dropGlow = approach(this.dropGlow, this.wouldPlay ? 1 : 0, 10, dt);
     this.updateDrop(dt);
     this.updateClaim(dt);
     if (this.untilReach > 0 && (this.untilReach -= dt / this.speed) <= 0) this.reachForTrick();
@@ -1352,7 +1352,7 @@ export class CardTable implements InputTarget {
       raise = selected ? 1 : hovered ? (snapshot.canAct ? 0.6 : 0.35) : 0;
       glow = selected ? 0.85 + 0.1 * breath : hovered && snapshot.canAct ? 0.3 : 0;
       // In the player's fingers the glow says only one thing: let go now, and it is played
-      if (body === this.dragged) glow = this.drag.overTable ? 1 : 0;
+      if (body === this.dragged) glow = this.wouldPlay ? 1 : 0;
       dim = 0.84 + 0.16 * this.attention;
     } else if (snapshot && where.zone === 'table') {
       if (snapshot.selection.chosenIds.includes(body.id!)) {
@@ -1440,6 +1440,11 @@ export class CardTable implements InputTarget {
     if (this.dropped.patience > 0) return;
     this.sendHome(this.dropped.body);
     this.dropped = null;
+  }
+
+  /** Whether the held card is played if let go now: online the opponent can force a move meanwhile. */
+  private get wouldPlay(): boolean {
+    return this.drag.overTable && !!this.snapshot?.canAct;
   }
 
   private endDrag(): void {
@@ -1590,7 +1595,7 @@ export class CardTable implements InputTarget {
     const body = this.dragged;
     if (!body) return;
     this.drag.move(ray);
-    const over = this.drag.overTable && !cancelled;
+    const over = this.wouldPlay && !cancelled;
     body.motion.push(this.drag.velocity);
     this.drag.stop();
     this.dragged = null;

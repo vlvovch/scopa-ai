@@ -1,5 +1,6 @@
 // Card Component with Neapolitan-style SVG graphics and animations
 
+import { useState } from 'react';
 import { motion, PanInfo } from 'framer-motion';
 import type { Card as CardType } from '../../games/scopa/types';
 import { CardImage, CardBack } from './CardImage';
@@ -50,6 +51,13 @@ export function Card({
 }: CardProps) {
   const showBack = faceDown || card === null;
 
+  // A card in the player's hand stays draggable until it is let go, even if
+  // the turn passes meanwhile (online, when the opponent forces a move).
+  // Without its drag props framer-motion neither returns it to its place nor
+  // reports the end of the drag.
+  const [held, setHeld] = useState(false);
+  const canDrag = (draggable && !disabled) || held;
+
   const cardClasses = [
     styles.card,
     selected && styles.selected,
@@ -82,7 +90,7 @@ export function Card({
     animate: {
       opacity: 1,
       scale: selected ? 1.08 : 1,
-      y: selected && !draggable ? -10 : 0,
+      y: selected && !draggable && !held ? -10 : 0,
       transition: {
         type: 'spring',
         stiffness: 200,
@@ -102,15 +110,21 @@ export function Card({
     },
   };
 
-  const dragProps = draggable && !disabled ? {
+  const dragProps = canDrag ? {
     drag: true,
     dragSnapToOrigin: true,
     dragElastic: 1, // Full elasticity - card follows cursor exactly
     dragMomentum: false,
     dragListener: true, // Explicitly enable drag listener
     dragTransition: { bounceStiffness: 300, bounceDamping: 20 },
-    onDragStart,
-    onDragEnd,
+    onDragStart: () => {
+      setHeld(true);
+      onDragStart?.();
+    },
+    onDragEnd: (event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
+      setHeld(false);
+      onDragEnd?.(event, info);
+    },
     whileDrag: { scale: 1.08, zIndex: 100, cursor: 'grabbing' },
     style: { touchAction: 'none' as const, userSelect: 'none' as const },
   } : {};

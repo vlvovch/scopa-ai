@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, PanInfo } from 'framer-motion';
 import type { Card as CardType } from '../../games/scopa/types';
 import { Card } from '../Card/Card';
+import { useLatest } from '../../table3d/ui/useLatest';
 import styles from './PlayerHand.module.css';
 
 interface PlayerHandProps {
@@ -51,6 +52,9 @@ export function PlayerHand({
   // MotionConfig whose transformPagePoint divides pointer coords by the
   // --dmode-scale, so the card tracks the finger 1:1.
   const canDrag = isHuman && !disabled;
+  // The turn can pass while a card is held, and the card itself can leave the
+  // hand: its release goes to the handler of that moment, not of the drag's start.
+  const dragEnd = useLatest(onCardDragEnd);
 
   const handClasses = [
     styles.hand,
@@ -100,7 +104,7 @@ export function PlayerHand({
               layoutId={`hand-${card.id}`}
               draggable={canDrag}
               onDragStart={canDrag && onCardDragStart ? () => onCardDragStart(card) : undefined}
-              onDragEnd={canDrag && onCardDragEnd ? (_e, info: PanInfo) => onCardDragEnd(card, info) : undefined}
+              onDragEnd={isHuman ? (_e, info: PanInfo) => dragEnd.current?.(card, info) : undefined}
             />
             {cardAnnotations?.[card.id] != null && (
               <div

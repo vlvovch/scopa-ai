@@ -2005,10 +2005,17 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   }, [multiplayer]);
 
   // Handle a dragged card being released in multiplayer mode
-  const handleMultiplayerCardDrop = useCallback((card: Card, isOverTable: boolean) => {
+  const handleMultiplayerCardDrop = useCallback((card: Card, isOverTable: boolean, handLocked: boolean) => {
     setIsDragging(false);
 
-    if (!multiplayer.gameState || multiplayer.gameState.round.currentPlayer !== multiplayer.playerId) {
+    // While the card was held, the opponent may have forced a move, perhaps with
+    // this very card. A forced capture locks the hand before the turn passes.
+    if (
+      handLocked ||
+      !multiplayer.gameState ||
+      multiplayer.gameState.round.currentPlayer !== multiplayer.playerId ||
+      !multiplayer.gameState.self.hand.some(c => c.id === card.id)
+    ) {
       setSelectedCard(null);
       setSelectedTableCards([]);
       return;
@@ -3115,6 +3122,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   if (multiplayer.gameState) {
     const mpState = multiplayer.gameState;
     const isMyTurn = mpState.round.currentPlayer === multiplayer.playerId;
+    const handLocked = !isMyTurn || !!multiplayerAnimatingCard || multiplayerIsDealing;
     const myId = multiplayer.playerId!;
     const oppId = myId === 'player1' ? 'player2' : 'player1';
     const { roundEndData, gameEndData } = multiplayer;
@@ -3192,7 +3200,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           onCardClick: handleMultiplayerCardClick,
           onCardDoubleClick: handleMultiplayerCardDoubleClick,
           onDragStart: handleCardDragStart,
-          onDrop: handleMultiplayerCardDrop,
+          onDrop: (card, overTable) => handleMultiplayerCardDrop(card, overTable, handLocked),
           onTableCardClick: handleMultiplayerTableCardClick,
         }}
         scopa={scopaCelebration}
@@ -3429,9 +3437,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onCardClick={handleMultiplayerCardClick}
               onCardDoubleClick={handleMultiplayerCardDoubleClick}
               onCardDragStart={handleCardDragStart}
-              onCardDragEnd={(card, info) => handleMultiplayerCardDrop(card, endedOverTable(info))}
+              onCardDragEnd={(card, info) => handleMultiplayerCardDrop(card, endedOverTable(info), handLocked)}
               selectedCardId={selectedCard?.id}
-              disabled={!isMyTurn || !!multiplayerAnimatingCard || multiplayerIsDealing}
+              disabled={handLocked}
             />
           }
           controls={
