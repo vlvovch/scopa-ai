@@ -112,6 +112,15 @@ const MP_SESSION_KEY = 'scopa-mp-session';
 // site, "/scopa" when Scopa is the switched-to game on the Briscola site.
 const HOME_PATH = gameHomePath('scopa');
 
+/** The room in which this player's seat is kept, if any. */
+function storedMpRoom(): string | null {
+  try {
+    return JSON.parse(storage.get(MP_SESSION_KEY) ?? 'null')?.roomCode ?? null;
+  } catch {
+    return null; // Unreadable, or the browser denies site storage
+  }
+}
+
 // Check for join code from URL on initial load
 // Only clear session if joining a DIFFERENT room than the stored session
 // Note: URL cleanup is done via useEffect to avoid side effects in useState initializer
@@ -261,6 +270,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   const multiplayer = useMultiplayer();
   const [isMultiplayerMode, setIsMultiplayerMode] = useState(false);
   const [initialJoinCode, setInitialJoinCode] = useState(getInitialJoinCode);
+  // With an invitation a session still kept here is for that very room: the
+  // hook returns to it by itself
+  const [hadSession] = useState(() => storedMpRoom() !== null);
   const [multiplayerRoundHistory, setMultiplayerRoundHistory] = useState<RoundHistoryEntry[]>([]);
 
   // Keep URL in sync with multiplayer room state
@@ -411,6 +423,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
    */
   const inMultiplayerFlow = isMultiplayerMode || initialJoinCode !== undefined
     || multiplayer.isReconnecting || multiplayer.roomCode !== null;
+  /** In a room without a game yet: on the way back to it, or waiting for the other player. */
+  const inWaitingRoom = multiplayer.roomCode !== null && !multiplayer.gameState;
   /** For the analytics events: a ref, so that switching tables sends nothing. */
   const viewShown = useLatest<TableView>(table3d.active ? '3d' : '2d');
   // Until then the 3D table is made for whoever would sit there
@@ -890,7 +904,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // game in progress): Briscola has no such rule, and on a short screen (a
   // phone held sideways) its start screen has to scroll to reach Start Game.
   useEffect(() => {
-    if (state.status === 'idle') {
+    if (state.status === 'idle' || inWaitingRoom) {
       document.body.style.overflowY = 'auto';
     } else {
       document.body.style.overflowY = 'hidden';
@@ -898,7 +912,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     return () => {
       document.body.style.overflowY = '';
     };
-  }, [state.status]);
+  }, [state.status, inWaitingRoom]);
 
   // Persist spectator AI settings to localStorage
   useEffect(() => {
@@ -2650,6 +2664,49 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     resetGame();
   }, [useWorkerMode, stopSimulation, resetGame, resetAllTokenStats]);
 
+  // Seeded from the mount-time status: a session can restore directly
+  // into 'gameEnd' (tab closed at the end screen, state persisted), and
+  // that game was already recorded last session — re-recording it would
+  // duplicate the stats entry and the GAME_COMPLETED analytics event.
+  const gameRecorded = useRef(activeState.status === 'gameEnd');
+  /** Puts a finished match against the computer into the statistics. */
+  const recordFinishedMatch = useCallback(() => {
+    const opponentModel = isOpenAIAI(settings.cpuAI)
+      ? settings.openaiModel
+      : isOpenRouterAI(settings.cpuAI)
+      ? settings.openrouterModel
+      : isClaudeAI(settings.cpuAI)
+        ? settings.claudeModel
+        : isGeminiAI(settings.cpuAI)
+          ? settings.geminiModel
+          : isGeminiFree(settings.cpuAI)
+            ? 'gemini-3-flash-preview'
+            : undefined;
+
+    // Determine AI mode for LLM opponents
+    const isLLMOpponent = isLLMAI(settings.cpuAI);
+    const isCloudLLM = hasTokenAccounting(settings.cpuAI);
+    const isMultiTurn = isCloudLLM
+      ? !settings.cpuAI.includes('singleturn')
+      : undefined;
+    const useThinking = isCloudLLM
+      ? (isGeminiFree(settings.cpuAI) ? true : settings.useThinking)
+      : undefined;
+
+    recordGame(
+      settings.cpuAI,
+      activeState.scores.human,
+      activeState.scores.cpu,
+      activeState.roundNumber,
+      activeState.targetScore,
+      opponentModel,
+      isMultiTurn,
+      useThinking
+    );
+    gameRecorded.current = true;
+    trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: isLLMOpponent ? 'ai' : 'cpu', view: viewShown.current });
+  }, [activeState.scores, activeState.roundNumber, activeState.targetScore, settings.cpuAI, settings.openaiModel, settings.openrouterModel, settings.claudeModel, settings.geminiModel, settings.useThinking, recordGame, isOpenAIAI, isOpenRouterAI, isClaudeAI, isGeminiAI, isGeminiFree, isLLMAI, hasTokenAccounting, viewShown]);
+
   // ============================================================================
   // RUNTIME GAME SWITCH (Scopa ⇄ Briscola)
   // ============================================================================
@@ -2694,24 +2751,27 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     onSwitchGame(target);
   }, [onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, resetAllTokenStats, resetGame, activeState.status]);
 
+  /** A match against the computer that would be lost by leaving it. */
+  const soloInProgress =
+    activeState.status === 'playing' || activeState.status === 'roundEnd' || workerIsRunning;
+
   const requestSwitchGame = useCallback((target: GameId) => {
     if (target === 'scopa') return;
-    const soloInProgress =
-      activeState.status === 'playing' || activeState.status === 'roundEnd' || workerIsRunning;
     const multiplayerInProgress = inMultiplayerFlow && !!multiplayer.roomCode;
     if (soloInProgress || multiplayerInProgress) {
       setConfirmSwitchGame(target);
     } else {
       performSwitchGame(target);
     }
-  }, [activeState.status, workerIsRunning, inMultiplayerFlow, multiplayer.roomCode, performSwitchGame]);
+  }, [soloInProgress, inMultiplayerFlow, multiplayer.roomCode, performSwitchGame]);
 
   // Passed to the start screen and every Settings modal; undefined hides the
   // switcher entirely (itch builds).
   const switchGameProp = onSwitchGame ? requestSwitchGame : undefined;
 
   // ============================================================================
-  // INVITATIONS ARRIVING WHILE THIS GAME IS ON SCREEN (native deep links)
+  // INVITATIONS (native deep links while this game is on screen, and the
+  // link the page was opened with when a saved match covers its lobby)
   // ============================================================================
   // Same leaving semantics as the game switch: a match or room in progress
   // is abandoned only after the confirmation; cancelling keeps it and
@@ -2726,12 +2786,16 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       setUseWorkerMode(false);
       setWorkerFinalState(null);
     }
-    if (inMultiplayerFlow) {
+    // (Not where a seat in that very room is kept)
+    if (inMultiplayerFlow && storedMpRoom() !== code) {
       multiplayer.leaveRoom();
       setIsMultiplayerMode(false);
       setInitialJoinCode(undefined);
     }
     if (activeState.status !== 'idle') {
+      // The last round's summary: the match is over, only its result has not
+      // been looked at yet
+      if (activeState.status === 'roundEnd' && activeState.isGameOver && activeState.gameMode === 'pvsCPU') recordFinishedMatch();
       resetAllTokenStats();
       resetGame();
       clearPersistedGame();
@@ -2754,16 +2818,17 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     window.history.replaceState({}, '', invitePath(code));
     setInitialJoinCode(code);
     setIsMultiplayerMode(true);
-  }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, resetAllTokenStats, resetGame]);
+  }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, activeState.isGameOver, activeState.gameMode, recordFinishedMatch, resetAllTokenStats, resetGame]);
 
   useEffect(() => {
     if (!pendingInvite) return;
-    if (pendingInvite === multiplayer.roomCode) {
-      onInviteHandled?.(); // Already in this room, which leaving would close
+    // Already in this room, or on the way back to it: leaving would give up the
+    // seat. (A cold launch of the iOS app names its link here once more)
+    if (pendingInvite === (multiplayer.roomCode ?? initialJoinCode)) {
+      setConfirmInvite(null); // The link tapped last counts
+      onInviteHandled?.();
       return;
     }
-    const soloInProgress =
-      activeState.status === 'playing' || activeState.status === 'roundEnd' || workerIsRunning;
     const multiplayerInProgress = inMultiplayerFlow && !!multiplayer.roomCode;
     if (soloInProgress || multiplayerInProgress) setConfirmInvite(pendingInvite);
     else applyInvite(pendingInvite);
@@ -2771,21 +2836,41 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingInvite]);
 
+  // The page was opened with an invitation, but the saved match has come back
+  // on top of its lobby. Until the player answers, the address keeps naming the
+  // room, so that a reload asks again.
+  const coveredInvite =
+    initialJoinCode !== undefined && activeState.status !== 'idle' && storedMpRoom() === null
+      ? initialJoinCode
+      : null;
+  useLayoutEffect(() => {
+    if (!coveredInvite) return;
+    // The player had a seat in that room, but it is gone: no reason to give up the match
+    if (hadSession) setInitialJoinCode(undefined);
+    // Only the result of a finished match is in the way: nothing to ask
+    else if (activeState.status === 'gameEnd') applyInvite(coveredInvite);
+    // Not when a match that plays on behind the question comes to its end
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coveredInvite]);
+  const inviteToConfirm = confirmInvite ?? (hadSession ? null : coveredInvite);
+
+  const leavesRoom = inMultiplayerFlow && multiplayer.roomCode !== null;
   const inviteDialog = (
     <ConfirmDialog
-      isOpen={confirmInvite !== null}
+      isOpen={inviteToConfirm !== null}
       title={t.game.inviteJoinTitle}
-      message={
-        inMultiplayerFlow && multiplayer.roomCode
-          ? t.game.switchGameMessageMultiplayer
-          : t.game.inviteJoinMessage(GAME_NAMES.scopa)
-      }
+      // (A room can lie over a saved match: then both are given up)
+      message={[
+        leavesRoom && t.game.switchGameMessageMultiplayer,
+        (!leavesRoom || soloInProgress) && t.game.inviteJoinMessage(GAME_NAMES.scopa),
+      ].filter(Boolean).join(' ')}
       confirmLabel={t.game.inviteJoinConfirm}
       onConfirm={() => {
-        if (confirmInvite) applyInvite(confirmInvite);
+        if (inviteToConfirm) applyInvite(inviteToConfirm);
       }}
       onCancel={() => {
         setConfirmInvite(null);
+        if (coveredInvite) setInitialJoinCode(undefined);
         onInviteHandled?.();
       }}
     />
@@ -2883,11 +2968,6 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   }, []);
 
   // Record game stats when game ends (only for player vs CPU mode).
-  // Seeded from the mount-time status: a session can restore directly
-  // into 'gameEnd' (tab closed at the end screen, state persisted), and
-  // that game was already recorded last session — re-recording it would
-  // duplicate the stats entry and the GAME_COMPLETED analytics event.
-  const gameRecorded = useRef(activeState.status === 'gameEnd');
   useEffect(() => {
     // Only record for player vs CPU games
     if (activeState.gameMode !== 'pvsCPU') {
@@ -2897,40 +2977,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
     // Record when game reaches 'gameEnd' status (only once)
     if (activeState.status === 'gameEnd' && !gameRecorded.current) {
-      const opponentModel = isOpenAIAI(settings.cpuAI)
-        ? settings.openaiModel
-        : isOpenRouterAI(settings.cpuAI)
-        ? settings.openrouterModel
-        : isClaudeAI(settings.cpuAI)
-          ? settings.claudeModel
-          : isGeminiAI(settings.cpuAI)
-            ? settings.geminiModel
-            : isGeminiFree(settings.cpuAI)
-              ? 'gemini-3-flash-preview'
-              : undefined;
-
-      // Determine AI mode for LLM opponents
-      const isLLMOpponent = isLLMAI(settings.cpuAI);
-      const isCloudLLM = hasTokenAccounting(settings.cpuAI);
-      const isMultiTurn = isCloudLLM
-        ? !settings.cpuAI.includes('singleturn')
-        : undefined;
-      const useThinking = isCloudLLM
-        ? (isGeminiFree(settings.cpuAI) ? true : settings.useThinking)
-        : undefined;
-
-      recordGame(
-        settings.cpuAI,
-        activeState.scores.human,
-        activeState.scores.cpu,
-        activeState.roundNumber,
-        activeState.targetScore,
-        opponentModel,
-        isMultiTurn,
-        useThinking
-      );
-      gameRecorded.current = true;
-      trackGameCompleted({ game: 'scopa', mode: 'solo', opponent: isLLMOpponent ? 'ai' : 'cpu', view: viewShown.current });
+      recordFinishedMatch();
       noteGameFinished(activeState.scores.human > activeState.scores.cpu);
 
       // Play victory celebration sound
@@ -2941,7 +2988,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     if (activeState.status === 'idle') {
       gameRecorded.current = false;
     }
-  }, [activeState.status, activeState.gameMode, activeState.scores, activeState.roundNumber, activeState.targetScore, settings.cpuAI, settings.openaiModel, settings.openrouterModel, settings.claudeModel, settings.geminiModel, settings.useThinking, recordGame, isOpenAIAI, isOpenRouterAI, isClaudeAI, isGeminiAI, isLLMAI, playSound, viewShown]);
+  }, [activeState.status, activeState.gameMode, activeState.scores, activeState.roundNumber, activeState.targetScore, recordFinishedMatch, playSound]);
 
   // Human turn auto-play in spectator mode (with animation)
   // Uses same cpuAnimationScheduled ref since only one player moves at a time
@@ -3273,6 +3320,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             tiedScore={tiedScore}
             onShowGameEnd={multiplayer.clearRoundEnd}
           />
+          {inviteDialog}
         </DeckProvider>
       );
     }
@@ -3297,6 +3345,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             opponentName={multiplayer.opponentNickname || t.common.opponent}
             onLeaveGame={handleLeaveMultiplayer}
           />
+          {inviteDialog}
         </DeckProvider>
       );
     }
@@ -3632,8 +3681,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // IDLE STATE - START SCREEN / MULTIPLAYER LOBBY
   // ============================================================================
 
-  // If game hasn't started, show start screen or multiplayer UI
-  if (activeState.status === 'idle') {
+  // If game hasn't started, show start screen or multiplayer UI.
+  // (A room also comes before a saved match, which is there again afterwards)
+  if (activeState.status === 'idle' || inWaitingRoom) {
     // Multiplayer mode - show lobby or waiting screen
     if (inMultiplayerFlow) {
       // Reconnecting after a refresh / transient drop. Gate on the hook's
@@ -3996,6 +4046,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           }
           autoAdvance={isSpectatorMode && settings.autoAdvanceSpectator}
         />
+        {inviteDialog}
       </DeckProvider>
     );
   }
@@ -4023,6 +4074,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           roundHistory={activeState.roundHistory}
           categoryTotals={activeState.categoryTotals}
         />
+        {inviteDialog}
       </DeckProvider>
     );
   }

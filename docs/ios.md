@@ -155,7 +155,10 @@ VITE_PROXY_URL=https://playscopa.net
   (`appUrlOpen` → the game on screen honours it: immediately when idle,
   after the leave-game confirmation during a match, in a waiting room or
   while reconnecting, and by handing over to the other game when the code
-  belongs to it).
+  belongs to it). A cold launch with a Scopa invitation, or such a link
+  opened on the website, asks the same question when an unfinished Scopa
+  match is saved: that match comes back first and would hide the lobby.
+  (Briscola saves no match.)
 - The app registers the custom scheme **`playscopa://`** so links work
   before Universal Links are verified. Simulator test:
 
