@@ -36,6 +36,7 @@ import { trackGameStarted, trackGameCompleted } from '../../analytics/events';
 import { useT } from '../../i18n/LanguageContext';
 import { setAiThinkingLevel } from '../../ai/effort';
 import { DEFAULT_GAME, GAME_NAMES, gameFromRoomCode, gameHomePath, type GameId } from '../gameSelection';
+import { replacesSeat, storedRoom } from '../../multiplayer/storedSeat';
 import type { GameAppProps } from '../gameLoaders';
 import { getValidMoves } from './rules';
 import { getAppleAI, isAppleAvailable, isOnDeviceAIType, cancelOnDeviceRequests, prewarmAppleAI } from './ai';
@@ -113,13 +114,7 @@ const MP_SESSION_KEY = 'scopa-mp-session';
 const HOME_PATH = gameHomePath('scopa');
 
 /** The room in which this player's seat is kept, if any. */
-function storedMpRoom(): string | null {
-  try {
-    return JSON.parse(storage.get(MP_SESSION_KEY) ?? 'null')?.roomCode ?? null;
-  } catch {
-    return null; // Unreadable, or the browser denies site storage
-  }
-}
+const storedMpRoom = () => storedRoom('scopa');
 
 // Check for join code from URL on initial load
 // Only clear session if joining a DIFFERENT room than the stored session
@@ -2820,8 +2815,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, activeState.isGameOver, activeState.gameMode, recordFinishedMatch, resetAllTokenStats, resetGame]);
 
-  /** In a room, or a seat is kept in one, also while the server cannot be reached. */
-  const leavesRoom = multiplayer.roomCode !== null || storedMpRoom() !== null;
+  /**
+   * Whether this invitation takes the player out of another room: the one on
+   * screen, or one in which a seat is kept, also while the server cannot be
+   * reached or while the invitation's game is not the one on screen.
+   */
+  const leavesOtherRoom = (code: string) =>
+    ((multiplayer.roomCode !== null || storedMpRoom() !== null) && storedMpRoom() !== code) || replacesSeat(code);
   useEffect(() => {
     if (!pendingInvite) return;
     // Already in this room, or on the way back to it: leaving would give up the
@@ -2831,7 +2831,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       onInviteHandled?.();
       return;
     }
-    if (soloInProgress || (leavesRoom && storedMpRoom() !== pendingInvite)) setConfirmInvite(pendingInvite);
+    if (soloInProgress || leavesOtherRoom(pendingInvite)) setConfirmInvite(pendingInvite);
     else applyInvite(pendingInvite);
     // React only when a new invitation arrives, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2854,7 +2854,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [coveredInvite]);
   const inviteToConfirm = confirmInvite ?? (hadSession ? null : coveredInvite);
-  const leavesOtherRoom = leavesRoom && storedMpRoom() !== inviteToConfirm;
+  const leavingRoom = inviteToConfirm !== null && leavesOtherRoom(inviteToConfirm);
 
   const inviteDialog = (
     <ConfirmDialog
@@ -2863,8 +2863,8 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       // (A room can lie over a saved match: then both are given up. Neither is
       // left when the server says meanwhile that the room is gone)
       message={[
-        leavesOtherRoom && t.game.switchGameMessageMultiplayer,
-        (soloInProgress || (!leavesOtherRoom && activeState.status !== 'idle')) && t.game.inviteJoinMessage(GAME_NAMES.scopa),
+        leavingRoom && t.game.switchGameMessageMultiplayer,
+        (soloInProgress || (!leavingRoom && activeState.status !== 'idle')) && t.game.inviteJoinMessage(GAME_NAMES.scopa),
       ].filter(Boolean).join(' ')}
       confirmLabel={t.game.inviteJoinConfirm}
       onConfirm={() => {

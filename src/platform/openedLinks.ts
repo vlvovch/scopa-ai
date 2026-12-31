@@ -8,11 +8,13 @@
 // The page can be loaded again while the app runs on: iOS stops the page of an
 // app in the background when memory is short, and the Android app starts over
 // with the first app's data. So a link from the event is always new, and
-// getLaunchUrl counts only for a link that nobody has answered: the question
-// was still open, or iOS had just stopped the page and the event went nowhere.
+// getLaunchUrl counts only for one the page does not know yet: iOS had just
+// stopped the page, and the event went nowhere. A link whose question is still
+// open is noted, and asked about again.
 import { invitePath } from './sitePath';
-import { parseIncomingLink, pathForIncomingLink, type IncomingLink } from './links';
-import { storage } from './storage';
+import { parseJoinCode } from '../games/gameSelection';
+import { parseIncomingLink, pathForIncomingLink } from './links';
+import { storedRoom } from '../multiplayer/storedSeat';
 
 /** Window event with an invitation for the React tree (src/App.tsx), which cancels it to say that it has it. */
 export const APP_INVITE_EVENT = 'app-invite';
@@ -27,50 +29,55 @@ export interface LinkShell {
   getLaunchUrl(): Promise<{ url: string } | undefined>;
 }
 
-// In session storage, which outlives a reload of the page and is empty when the
-// app itself starts anew: exactly as long as the shell remembers its link.
-const DONE_KEY = 'links-done';
+/**
+ * What the page notes of its links. In session storage, which outlives a reload
+ * of the page and is empty when the app itself starts anew: exactly as long as
+ * the shell remembers its link.
+ */
+interface Notes {
+  /** Answered, or taken into the address: getLaunchUrl may go on naming them. */
+  done: string[];
+  /** Handed to the game and not answered yet. */
+  open: string | null;
+}
+const NOTES_KEY = 'opened-links';
 
-function linksDone(): string[] {
+/** Null on the first page since the app started. */
+function readNotes(): Notes | null {
   try {
-    const done: unknown = JSON.parse(window.sessionStorage.getItem(DONE_KEY) ?? '[]');
-    return Array.isArray(done) ? done : [];
+    return JSON.parse(window.sessionStorage.getItem(NOTES_KEY) ?? 'null');
   } catch {
-    return [];
+    return null;
   }
 }
 
-function noteLink(path: string, done: boolean): void {
+function note(change: (notes: Notes) => Partial<Notes>): void {
   try {
-    const others = linksDone().filter((other) => other !== path);
-    window.sessionStorage.setItem(DONE_KEY, JSON.stringify(done ? [...others, path] : others));
+    const notes = readNotes() ?? { done: [], open: null };
+    window.sessionStorage.setItem(NOTES_KEY, JSON.stringify({ ...notes, ...change(notes) }));
   } catch {
-    // Then the link may be asked about once more, nothing worse
+    // Then a link may be asked about once more, nothing worse
   }
 }
+
+const without = (path: string, paths: string[]) => paths.filter((other) => other !== path);
 
 /** The player has answered this link, or the address names it from now on. */
 export function markLinkDone(path: string): void {
-  noteLink(path, true);
+  note(({ done, open }) => ({ done: [...without(path, done), path], open: open === path ? null : open }));
 }
 
-/** Whether the game on its way back goes to its seat in the room that the address names. */
-function returnsToSeat(): boolean {
-  return ['scopa-mp-session', 'briscola-mp-session'].some((key) => {
-    try {
-      const room = JSON.parse(storage.get(key) ?? 'null')?.roomCode;
-      return !!room && window.location.pathname === invitePath(room);
-    } catch {
-      return false;
-    }
-  });
-}
+/** Whether a seat is kept in another room than this one, whatever its game. */
+const hasOtherSeat = (joinCode: string | null) =>
+  (['scopa', 'briscola'] as const).some((game) => ![null, joinCode].includes(storedRoom(game)));
 
 let waiting: string | null = null;
 
 /** To the React tree, as soon as it listens; the link opened last counts. */
 function handOver(joinCode: string): void {
-  noteLink(invitePath(joinCode), false); // Tapped again: a new question
+  const path = invitePath(joinCode);
+  // It replaces one still open, and is a new question if it was answered before
+  note(({ done, open }) => ({ done: without(path, open ? [...done, open] : done), open: path }));
   waiting = joinCode;
   deliver();
 }
@@ -84,33 +91,43 @@ function deliver(): void {
 /**
  * Before the first render: puts the link the app was opened with into the
  * address, where the router and the lobbies read it as they would on the
- * website, and hands over those that come later. The seat in the room that the
- * address names is never given up here: there the game asks first.
+ * website, and hands over those that come later. Once the app runs, a seat in
+ * another room is not given up here: the game asks first. (An app started by an
+ * invitation goes straight to its lobby, as the website does.)
  */
 export async function takeOpenedLinks(shell: LinkShell): Promise<void> {
-  let opened: IncomingLink | null = null;
+  const before = readNotes();
+  if (!before) note(() => ({}));
+  let opened: string | null = null;
   let started = false;
   shell.addListener('appUrlOpen', ({ url }) => {
     const link = parseIncomingLink(url);
     const path = pathForIncomingLink(link);
-    if (!started) opened = link;
+    if (!started) opened = path;
     else if (link.joinCode) handOver(link.joinCode);
     else if (path) markLinkDone(path); // Names only a game: nothing to do while one is on screen
   }).catch(() => {});
 
   // The shell answers in order: once it has answered this, a link that was
   // waiting for the listener is here too.
-  const named = parseIncomingLink((await shell.getLaunchUrl().catch(() => undefined))?.url);
+  const launch = await shell.getLaunchUrl().catch(() => undefined);
   started = true;
 
-  const link = opened ?? named;
-  const path = pathForIncomingLink(link);
-  if (!path || (!opened && linksDone().includes(path))) return;
-  if (path !== window.location.pathname && returnsToSeat()) {
-    if (link.joinCode) handOver(link.joinCode);
+  const named = pathForIncomingLink(parseIncomingLink(launch?.url));
+  let path = opened ?? (named && !before?.done.includes(named) ? named : null);
+  const open = before?.open ?? null;
+  if (open && !(path && parseJoinCode(path, ''))) {
+    if (path) markLinkDone(path); // Names only a game: nothing against an open question
+    path = open;
+  }
+  if (!path) return;
+  const joinCode = parseJoinCode(path, '');
+  if (before && hasOtherSeat(joinCode)) {
+    if (joinCode) handOver(joinCode);
     else markLinkDone(path);
     return;
   }
+  if (open) markLinkDone(open); // This one, or one it replaces
   markLinkDone(path);
   window.history.replaceState({}, '', path);
 }

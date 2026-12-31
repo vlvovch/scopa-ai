@@ -38,6 +38,7 @@ import { ScoreBoard } from '../../components/UI/ScoreBoard';
 import { DeckProvider } from '../../contexts/DeckContext';
 import { useT } from '../../i18n/LanguageContext';
 import { DEFAULT_GAME, GAME_NAMES, gameFromRoomCode, gameHomePath, type GameId } from '../gameSelection';
+import { replacesSeat, storedRoom } from '../../multiplayer/storedSeat';
 import type { GameAppProps } from '../gameLoaders';
 import pileStyles from '../../components/Table/CapturedPile.module.css';
 import { StarIcon } from '../../components/Table/PileIcons';
@@ -460,13 +461,7 @@ function hasStoredMpSession(): boolean {
 }
 
 /** The room in which this player's seat is kept, if any. */
-function storedMpRoom(): string | null {
-  try {
-    return JSON.parse(storage.get(MP_SESSION_KEY) ?? 'null')?.roomCode ?? null;
-  } catch {
-    return null; // Unreadable, or the browser denies site storage
-  }
-}
+const storedMpRoom = () => storedRoom('briscola');
 
 // Parse a join code from the URL on initial load: either `/join/CODE`
 // or `?join=CODE`. Mirrors Scopa's getInitialJoinCode so a shared link
@@ -1170,14 +1165,14 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     onSwitchGame(target);
   }, [onSwitchGame, inMultiplayer, exitMultiplayer]);
 
+  const soloInProgress =
+    state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
   const requestSwitchGame = useCallback((target: GameId) => {
     if (target === 'briscola') return;
-    const soloInProgress =
-      state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
     const multiplayerInProgress = inMultiplayer && !!multiplayer.roomCode;
     if (soloInProgress || multiplayerInProgress) setConfirmSwitchGame(target);
     else performSwitchGame(target);
-  }, [state, inMultiplayer, multiplayer.roomCode, performSwitchGame]);
+  }, [soloInProgress, inMultiplayer, multiplayer.roomCode, performSwitchGame]);
 
   // Passed to the start screen and every Settings modal; undefined hides the
   // switcher entirely (itch builds).
@@ -1210,8 +1205,13 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     setIsMultiplayerMode(true);
   }, [onInviteHandled, onSwitchGame, inMultiplayer, exitMultiplayer, state.status]);
 
-  /** In a room, or on the way back to a seat in one. */
-  const leavesRoom = inMultiplayer && (multiplayer.roomCode !== null || storedMpRoom() !== null);
+  /**
+   * Whether this invitation takes the player out of another room: the one on
+   * screen (or on the way back to it), or one in which a seat is kept while the
+   * invitation's game is not the one on screen.
+   */
+  const leavesOtherRoom = (code: string) =>
+    (inMultiplayer && (multiplayer.roomCode !== null || storedMpRoom() !== null) && storedMpRoom() !== code) || replacesSeat(code);
   useEffect(() => {
     if (!pendingInvite) return;
     // Already in this room, or on the way back to it: leaving would give up the
@@ -1221,24 +1221,23 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       onInviteHandled?.();
       return;
     }
-    const soloInProgress =
-      state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
-    if (soloInProgress || (leavesRoom && storedMpRoom() !== pendingInvite)) setConfirmInvite(pendingInvite);
+    if (soloInProgress || leavesOtherRoom(pendingInvite)) setConfirmInvite(pendingInvite);
     else applyInvite(pendingInvite);
     // React only when a new invitation arrives, not on every state change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingInvite]);
 
+  const leavingRoom = confirmInvite !== null && leavesOtherRoom(confirmInvite);
   const inviteDialog = (
     <ConfirmDialog
       isOpen={confirmInvite !== null}
       title={t.game.inviteJoinTitle}
-      message={
-        leavesRoom
-          ? t.game.switchGameMessageMultiplayer
-          // (Neither: the server has said meanwhile that the room is gone)
-          : state.status !== 'idle' ? t.game.inviteJoinMessage(GAME_NAMES.briscola) : ''
-      }
+      // (Both: a match against the computer, and a seat kept in the other game.
+      // Neither: the server has said meanwhile that the room is gone)
+      message={[
+        leavingRoom && t.game.switchGameMessageMultiplayer,
+        (soloInProgress || (!leavingRoom && state.status !== 'idle')) && t.game.inviteJoinMessage(GAME_NAMES.briscola),
+      ].filter(Boolean).join(' ')}
       confirmLabel={t.game.inviteJoinConfirm}
       onConfirm={() => {
         if (confirmInvite) applyInvite(confirmInvite);
