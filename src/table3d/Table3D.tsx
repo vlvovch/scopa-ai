@@ -6,7 +6,7 @@ import { Component, useEffect, useLayoutEffect, useState, type ReactNode } from 
 import type { GameSettings } from '../hooks/useSettings';
 import { clothIn, HOME_VENUE, type PersonaId, type TableActions, type TableSnapshot } from './contract';
 import type { TableHud } from './ui/hud';
-import { canShowTable3D, loadedTableView, loadTableView, type TableViewComponent } from './ui/load';
+import { canShowTable3D, dropOthers, loadedTableView, loadTableView, type TableViewComponent } from './ui/load';
 import { LoadingTable } from './ui/LoadingTable';
 import { matchOf } from './ui/useMatchKey';
 import type { Table3DControl } from './ui/useTable3D';
@@ -64,9 +64,12 @@ export function Table3D(props: Table3DProps) {
       fail('unavailable');
       return;
     }
-    if (loaded) return;
+    if (loaded) {
+      dropOthers({ opponent });
+      return;
+    }
     let gone = false;
-    loadTableView().then(
+    loadTableView({ opponent }).then(
       (View) => {
         if (!gone) setLoaded({ View });
       },
@@ -78,7 +81,7 @@ export function Table3D(props: Table3DProps) {
     return () => {
       gone = true;
     };
-  }, [fail, loaded]);
+  }, [fail, loaded, opponent]);
 
   // Lets the games' summaries make room for the opponent (Table3D.module.css)
   useLayoutEffect(() => {

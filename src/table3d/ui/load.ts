@@ -23,27 +23,66 @@ const loadChunk = (): Promise<Chunk> => (loading ??= import('./TableView').then(
  * failed (App.tsx, retryLoad), and Vite asks for a style sheet only once, so
  * the view could come up without its own.
  */
-export async function loadTableView(): Promise<TableViewComponent> {
+export async function loadTableView(guest: Guest): Promise<TableViewComponent> {
   needed = true;
+  letGo(partsFor(guest));
   // Safari would download what is on its way a second time. Whatever fails there gets its real try now
-  await Promise.allSettled(coming.values());
+  await Promise.allSettled(Array.from(coming.values(), ({ there }) => there));
   return (await loadChunk()).TableView;
 }
 
+/** Who sits at the table, and where: beside the view, what a match needs. */
+type Guest = Pick<EngineOptions, 'opponent' | 'venue'>;
+const partsFor = ({ opponent, venue }: Guest): string[] => [opponent, venue ?? HOME_VENUE[opponent]];
+
+/** A match has begun with this one. What is still on its way for another is of no use now. */
+export function dropOthers(guest: Guest): void {
+  letGo(partsFor(guest));
+}
+
 /** Files that have been fetched ahead, or are on their way. */
-const coming = new Map<string, Promise<void>>();
+const coming = new Map<string, { there: Promise<void>; arrived: boolean; stop: () => void }>();
 
 function fetchFile(file: string): Promise<void> {
-  let there = coming.get(file);
-  if (!there) {
-    there = fetch(import.meta.env.BASE_URL + file).then(async (response) => {
+  const known = coming.get(file);
+  if (known) return known.there;
+  const over = new AbortController();
+  const download = {
+    arrived: false,
+    stop: () => over.abort(),
+    there: fetch(import.meta.env.BASE_URL + file, { signal: over.signal }).then(async (response) => {
       if (!response.ok) throw new Error(`${file}: ${response.status}`);
       await response.arrayBuffer();
-    });
-    coming.set(file, there);
-    there.catch(() => coming.delete(file));
+      download.arrived = true;
+    }),
+  };
+  coming.set(file, download);
+  download.there.catch(() => {
+    if (coming.get(file) === download) coming.delete(file);
+  });
+  return download.there;
+}
+
+/** The files of each part, as the build has written them into the page; null in development and in the packaged app. */
+function filesOfParts(): Record<string, string[] | undefined> | null {
+  const list = document.getElementById('table3d-files')?.textContent;
+  return list ? JSON.parse(list) : null;
+}
+
+/**
+ * Stops the downloads for an opponent or a place that is no longer the choice.
+ * No match shall wait for them, nor share the line with them. The view itself
+ * is always of use.
+ */
+function letGo(wanted: string[]): void {
+  const files = coming.size ? filesOfParts() : null;
+  if (!files) return;
+  const keep = new Set(['TableView', ...wanted].flatMap((part) => files[part] ?? []));
+  for (const [file, download] of coming) {
+    if (download.arrived || keep.has(file)) continue;
+    coming.delete(file);
+    download.stop();
   }
-  return there;
 }
 
 /**
@@ -56,9 +95,8 @@ function fetchFile(file: string): Promise<void> {
  * and in the packaged app it does not, and they are simply imported.
  */
 async function fetchAhead(...parts: string[]): Promise<void> {
-  const list = document.getElementById('table3d-files')?.textContent;
-  if (!list) return;
-  const files = JSON.parse(list) as Record<string, string[] | undefined>;
+  const files = filesOfParts();
+  if (!files) return;
   await Promise.all(parts.flatMap((part) => files[part] ?? []).map(fetchFile));
 }
 
@@ -85,7 +123,7 @@ export const loadedTableView = (): TableViewComponent | null => loaded && loaded
  * Whether to fetch anything before it is needed. Not while offline: that would
  * use up the only attempt this page has. Nor if the visitor saves data.
  */
-function mayLoadAhead(): boolean {
+export function mayLoadAhead(): boolean {
   const { connection } = navigator as { connection?: { saveData?: boolean } };
   return navigator.onLine && !connection?.saveData;
 }
@@ -121,7 +159,9 @@ export async function prepareTable3D(options: EngineOptions, signal: AbortSignal
     if (signal.aborted) return;
   }
   try {
-    const others = fetchAhead(options.opponent, options.venue ?? HOME_VENUE[options.opponent]);
+    const parts = partsFor(options);
+    letGo(parts);
+    const others = fetchAhead(...parts);
     const [{ prepareTable }] = await Promise.all([loadChunkAhead(), others]);
     if (!signal.aborted) await prepareTable(options);
     // After everything else, the portraits that a language model is shown by
@@ -133,6 +173,7 @@ export async function prepareTable3D(options: EngineOptions, signal: AbortSignal
 
 /** The classic table has been chosen, before the match or in it: nothing of the 3D one goes on being made. */
 export function dismissTable3D(inMatch: boolean): void {
+  letGo([]);
   loaded?.dismissTable(inMatch);
 }
 

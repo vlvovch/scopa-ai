@@ -340,15 +340,16 @@ function italianHomePage(game: string | undefined, siteUrl: string | undefined, 
 /**
  * Vite plugin: write into the page which files each part of the 3D table
  * consists of (scripts/build/table3dFiles.ts), for src/table3d/ui/load.ts.
- * The packaged app has its files at hand and needs no list.
+ * The packaged app has its files at hand and needs no list, a build without the
+ * 3D table has none.
  */
-function listTable3dFiles(native: boolean) {
+function listTable3dFiles(wanted: boolean) {
   return {
     name: 'briscola-scopa:list-table3d-files',
     transformIndexHtml: {
       order: 'post' as const,
       handler(_html: string, { bundle }: IndexHtmlTransformContext): HtmlTagDescriptor[] {
-        if (native || !bundle) return []
+        if (!wanted || !bundle) return []
         const children = JSON.stringify(table3dFiles(bundle))
         return [{ tag: 'script', attrs: { type: 'application/json', id: 'table3d-files' }, children, injectTo: 'body' }]
       },
@@ -377,15 +378,20 @@ function askForPortraits(native: boolean, opensWith: string | undefined) {
   }
 }
 
-/** A build without the 3D table (VITE_TABLE_3D=false): what load.ts would load never enters the module graph, nor do the voices and the music. */
+/** A build without the 3D table (VITE_TABLE_3D=false): what load.ts would load never enters the module graph, nor do the voices and the music, nor the picture of the notice about it (Table3DAnnouncement.tsx). */
 function withoutTable3d(off: boolean) {
   const stub = '\0no-table3d'
+  const noPicture = '\0no-table3d-picture'
   let left = false
   return {
     name: 'briscola-scopa:without-table3d',
     enforce: 'pre' as const,
-    resolveId: (id: string, importer?: string) => (off && id === './TableView' && importer?.endsWith('/src/table3d/ui/load.ts') ? stub : null),
+    resolveId(id: string, importer?: string) {
+      if (off && id === './TableView' && importer?.endsWith('/src/table3d/ui/load.ts')) return stub
+      return off && id.endsWith('/table3d-announcement.webp') ? noPicture : null
+    },
     load(id: string) {
+      if (id === noPicture) return "export default ''"
       if (id !== stub) return null
       left = true
       return 'export const TableView = null, prepareTable = async () => {}, dismissTable = () => {}'
@@ -431,7 +437,7 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), nativeVoices(native && env.VITE_TABLE_3D !== 'false', env.VITE_NATIVE_VOICE_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', italianPages, folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, !italianPages), testVersion(folder)],
+  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(!native && env.VITE_TABLE_3D !== 'false'), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), nativeVoices(native && env.VITE_TABLE_3D !== 'false', env.VITE_NATIVE_VOICE_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', italianPages, folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, !italianPages), testVersion(folder)],
   base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {

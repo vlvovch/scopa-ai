@@ -8,6 +8,7 @@ let coming: Promise<void> | null = null;
 const askForPortraits = vi.fn();
 vi.mock('./portraits', () => ({ MODEL_SITTERS: ['gemini'], askForPortraits, portraitsComing: () => coming }));
 
+const FURBO = { opponent: 'furbo' } as const;
 const TableView = () => null;
 const prepareTable = vi.fn<(options: EngineOptions) => Promise<void>>(() => Promise.resolve());
 const dismissTable = vi.fn();
@@ -51,17 +52,17 @@ describe('loadTableView', () => {
     chunk(true);
     const { loadTableView, preloadTable3D } = await import('./load');
     preloadTable3D();
-    expect(await loadTableView()).toBe(TableView);
-    expect(await loadTableView()).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
     expect(fetches).toBe(1);
   });
 
   it('reports a failed download every time, without another try', async () => {
     const { loadTableView } = await import('./load');
     chunk(false);
-    await expect(loadTableView()).rejects.toThrow();
+    await expect(loadTableView(FURBO)).rejects.toThrow();
     chunk(true);
-    await expect(loadTableView()).rejects.toThrow();
+    await expect(loadTableView(FURBO)).rejects.toThrow();
     expect(fetches).toBe(1);
   });
 });
@@ -71,7 +72,7 @@ describe('loadedTableView', () => {
     chunk(true);
     const { loadTableView, loadedTableView } = await import('./load');
     expect(loadedTableView()).toBeNull();
-    await loadTableView();
+    await loadTableView(FURBO);
     expect(loadedTableView()).toBe(TableView);
   });
 });
@@ -86,7 +87,7 @@ describe('preloadTable3D', () => {
     expect(fetches).toBe(0);
     vi.stubGlobal('navigator', { onLine: true });
     chunk(true);
-    expect(await loadTableView()).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
   });
 
   it('keeps a failure to itself', async () => {
@@ -150,7 +151,7 @@ describe('prepareTable3D', () => {
     const { prepareTable3D, loadTableView } = await import('./load');
     prepareTable.mockRejectedValueOnce(new Error('no memory'));
     await expect(prepareTable3D(options, going())).resolves.toBeUndefined();
-    expect(await loadTableView()).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
 
     vi.resetModules();
     chunk(false);
@@ -191,7 +192,7 @@ describe('the portraits of the start screen', () => {
   it('do not hold up a match that has begun', async () => {
     const { preloadTable3D, loadTableView } = await import('./load');
     preloadTable3D();
-    expect(await loadTableView()).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
     arrive();
     await quiet();
     expect(fetches).toBe(1);
@@ -229,13 +230,13 @@ describe('a download that fails before anyone needs it', () => {
 
   it('does not cost the player the match in 3D', async () => {
     const { loadTableView } = await ahead();
-    expect(await loadTableView()).toBe(TableView);
+    expect(await loadTableView(FURBO)).toBe(TableView);
     expect(fetches).toBe(2);
   });
 
   it('stays if it was the style sheet: the view would come up without it', async () => {
     const { loadTableView } = await ahead(Error);
-    await expect(loadTableView()).rejects.toThrow();
+    await expect(loadTableView(FURBO)).rejects.toThrow();
   });
 
   it('stays if a view is waiting for it as well', async () => {
@@ -243,9 +244,9 @@ describe('a download that fails before anyone needs it', () => {
     chunk(false);
     const { loadTableView, preloadTable3D } = await import('./load');
     preloadTable3D();
-    await expect(loadTableView()).rejects.toThrow();
+    await expect(loadTableView(FURBO)).rejects.toThrow();
     chunk(true);
-    await expect(loadTableView()).rejects.toThrow();
+    await expect(loadTableView(FURBO)).rejects.toThrow();
     expect(fetches).toBe(1);
   });
 });
@@ -255,7 +256,7 @@ describe('the files of the table, before anyone needs it', () => {
   const options = { opponent: 'furbo' } as EngineOptions;
   const files = { TableView: ['assets/view.js', 'assets/view.css'], furbo: ['assets/furbo.js', 'assets/bones.js'], osteria: ['assets/osteria.js'], esperto: ['assets/esperto.js', 'assets/bones.js'] };
   const all = ['/assets/bones.js', '/assets/furbo.js', '/assets/osteria.js', '/assets/view.css', '/assets/view.js'];
-  let fetch: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
+  let fetch: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
   const asked = () => fetch.mock.calls.map(([url]) => url).sort();
   const ahead = async (who: Partial<EngineOptions> = options) =>
     (await import('./load')).prepareTable3D(who as EngineOptions, new AbortController().signal);
@@ -309,7 +310,7 @@ describe('the files of the table, before anyone needs it', () => {
     }));
     void ahead();
     const { loadTableView } = await import('./load');
-    const view = loadTableView();
+    const view = loadTableView(FURBO);
     await vi.waitFor(() => expect(answers).toHaveLength(all.length));
     await new Promise((resolve) => setTimeout(resolve, 20));
     // Not a second download of the same
@@ -318,6 +319,36 @@ describe('the files of the table, before anyone needs it', () => {
     expect(await view).toBe(TableView);
     expect(fetches).toBe(1);
   });
+
+  it('hold up nobody once another opponent is chosen', async () => {
+    const stopped: string[] = [];
+    // Furbo's own file never arrives; it can only be stopped
+    fetch.mockImplementation((url, { signal }) => (url === '/assets/furbo.js'
+      ? new Promise((_, reject) => signal!.addEventListener('abort', () => {
+        stopped.push(url);
+        reject(new DOMException('stopped', 'AbortError'));
+      }))
+      : Promise.resolve(new Response('…'))));
+    const forFurbo = ahead();
+    await vi.waitFor(() => expect(asked()).toEqual(all));
+    expect(stopped).toEqual([]);
+    // The match begins with Esperto before anything was made ready for that
+    const { loadTableView } = await import('./load');
+    expect(await loadTableView({ opponent: 'esperto' })).toBe(TableView);
+    expect(stopped).toEqual(['/assets/furbo.js']);
+    await forFurbo;
+    // Chosen again it is asked for again; what had arrived is not
+    void ahead();
+    await vi.waitFor(() => expect(asked()).toEqual([...all, '/assets/furbo.js'].sort()));
+    // Another match begins, and the view is there already
+    (await import('./load')).dropOthers({ opponent: 'esperto' });
+    expect(stopped).toHaveLength(2);
+    void ahead();
+    await vi.waitFor(() => expect(asked()).toHaveLength(all.length + 2));
+    // The classic table wants none of it
+    (await import('./load')).dismissTable3D(false);
+    expect(stopped).toHaveLength(3);
+  });
 });
 
 describe('dismissTable3D', () => {
@@ -325,7 +356,7 @@ describe('dismissTable3D', () => {
     chunk(true);
     const { dismissTable3D, loadTableView } = await import('./load');
     dismissTable3D(false);
-    await loadTableView();
+    await loadTableView(FURBO);
     expect(dismissTable).not.toHaveBeenCalled();
     dismissTable3D(true);
     expect(dismissTable).toHaveBeenCalledExactlyOnceWith(true);

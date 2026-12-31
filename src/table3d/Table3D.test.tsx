@@ -8,6 +8,7 @@ vi.mock('./ui/load', () => ({
   canShowTable3D: () => world.possible,
   loadedTableView: () => (world.loaded ? () => <p>the view</p> : null),
   loadTableView: () => new Promise(() => {}),
+  dropOthers: () => {},
 }));
 
 const first = () => renderToStaticMarkup(
