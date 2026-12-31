@@ -16,13 +16,14 @@
  * docs/deployment.md); without that rule the path keeps getting index.html,
  * as before.
  *
- * The same build writes the Italian home page, <outDir>/it/index.html
- * (https://playscopa.net/it/): the Scopa page with an Italian title and
- * description, `<html lang="it">` and its own canonical address; the app
- * opens in Italian there (src/i18n/LanguageContext.tsx). The home page and
- * the Italian one name each other as translations (hreflang, below); the
- * Briscola page has no translation and names none. The same `try_files`
- * rule serves it.
+ * The same build writes the Italian pages: <outDir>/it/index.html
+ * (https://playscopa.net/it/), the Scopa page with an Italian title and
+ * description, `<html lang="it">` and its own canonical address, and
+ * <outDir>/it/briscola/index.html (https://playscopa.net/it/briscola), the
+ * same for Briscola; the app opens in Italian there
+ * (src/i18n/LanguageContext.tsx). Each page and its translation name each
+ * other (hreflang, below): the home page and /it/, /briscola and
+ * /it/briscola. The same `try_files` rule serves them.
  *
  * Used by vite.config.ts (otherGamePage, italianHomePage) and unit-tested.
  */
@@ -45,6 +46,14 @@ export interface GameHead {
 
 /** Site path of the Italian home page on the main site; its canonical form, with the slash. */
 export const ITALIAN_HOME = '/it/';
+/** Site path of the Italian Briscola page on the main site; like /briscola, without a slash. */
+export const ITALIAN_BRISCOLA = '/it/briscola';
+
+/** The addresses of a page in English and in Italian; the English one is also the page for other languages. */
+export interface Translations {
+  en: string;
+  it: string;
+}
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -99,11 +108,11 @@ const CANONICAL = '<link rel="canonical" href="';
 const ALTERNATE = /\n[ \t]*<link rel="alternate" hreflang="[^"]+" href="[^"]+" \/>/g;
 
 /**
- * The main page with the links that name the English home page and the
- * Italian one as translations of each other (hreflang), right after its
- * canonical link. Both pages carry the same three, so each names the other.
+ * The page with the links that name its English and Italian versions as
+ * translations of each other (hreflang), right after its canonical link.
+ * Both versions carry the same three, so each names the other.
  */
-export function withLanguageAlternates(html: string, siteUrl: string): string {
+export function withLanguageAlternates(html: string, pages: Translations): string {
   const start = html.indexOf(CANONICAL);
   if (start < 0 || html.indexOf(CANONICAL, start + 1) >= 0) {
     throw new Error('withLanguageAlternates: expected exactly one <link rel="canonical"> in index.html');
@@ -114,14 +123,14 @@ export function withLanguageAlternates(html: string, siteUrl: string): string {
   const lineEnd = html.indexOf('\n', start);
   if (lineEnd < 0) throw new Error('withLanguageAlternates: index.html ends on its canonical link');
   const links = [
-    ['en', `${siteUrl}/`],
-    ['it', `${siteUrl}${ITALIAN_HOME}`],
-    ['x-default', `${siteUrl}/`],
+    ['en', pages.en],
+    ['it', pages.it],
+    ['x-default', pages.en],
   ].map(([lang, href]) => `\n${indent}<link rel="alternate" hreflang="${lang}" href="${escapeHtml(href)}" />`);
   return html.slice(0, lineEnd) + links.join('') + html.slice(lineEnd);
 }
 
-/** The page without those links: for a page that is not one of the two, such as the Briscola page. */
+/** The page without those links: for a page built from another one, before it gets its own. */
 export function withoutLanguageAlternates(html: string): string {
   return html.replace(ALTERNATE, '');
 }

@@ -13,7 +13,7 @@
 //      existing link always opens the game it was created in — on either
 //      site — and a page refresh mid-game (URL stays /join/CODE) comes back
 //      up in the right game for its reconnect.
-//   2. An explicit game URL: /scopa, /briscola (or ?game=…).
+//   2. An explicit game URL: /scopa, /briscola, /it/briscola (or ?game=…).
 //   3. The remembered manual selection (localStorage on THIS origin only —
 //      the Scopa and Briscola domains never share storage, so each keeps
 //      its own preference).
@@ -199,7 +199,8 @@ export function resolveGameRoute(input: GameRouteInput): GameRoute {
     return { game: gameFromRoomCode(joinCode) ?? defaultGame, source: 'invite' };
   }
 
-  const pathMatch = pathname.match(/^\/(scopa|briscola)\/?$/i);
+  // With /it/ in front: the Italian page of the game (/it/briscola; LanguageContext.tsx).
+  const pathMatch = pathname.match(/^(?:\/it)?\/(scopa|briscola)\/?$/i);
   if (pathMatch) {
     return { game: pathMatch[1].toLowerCase() as GameId, source: 'url' };
   }

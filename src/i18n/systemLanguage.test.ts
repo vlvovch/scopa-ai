@@ -58,19 +58,24 @@ describe('detectLanguage', () => {
     expect(detectLanguage()).toBe('en');
   });
 
-  it('opens the Italian home page in Italian for a browser set to English, as a search engine is', () => {
+  it('opens the Italian pages in Italian for a browser set to English, as a search engine is', () => {
     environment(null, ['en-US'], '/it/');
     expect(detectLanguage()).toBe('it');
+    environment(null, ['en-US'], '/it/briscola');
+    expect(detectLanguage()).toBe('it');
     environment(null, ['en-US'], '/');
+    expect(detectLanguage()).toBe('en');
+    environment(null, ['en-US'], '/briscola');
     expect(detectLanguage()).toBe('en');
   });
 });
 
 describe('languageOfPage', () => {
-  it('knows only the Italian home page, with or without the slash', () => {
-    expect(languageOfPage('/it/')).toBe('it');
-    expect(languageOfPage('/it')).toBe('it');
-    for (const other of ['/', '/scopa', '/briscola', '/italia', '/it/x', '/join/SCOPA-AB12']) {
+  it('knows only the Italian pages, with or without the slash', () => {
+    for (const page of ['/it/', '/it', '/it/briscola', '/it/briscola/', '/it/scopa']) {
+      expect(languageOfPage(page), page).toBe('it');
+    }
+    for (const other of ['/', '/scopa', '/briscola', '/italia', '/it/x', '/it/briscolax', '/join/SCOPA-AB12']) {
       expect(languageOfPage(other), other).toBeNull();
     }
   });

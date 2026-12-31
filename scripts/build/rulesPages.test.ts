@@ -12,7 +12,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { APP_STORE_URL, GOOGLE_PLAY_URL, PUBLIC_ORIGINS, RULES_PAGES } from '../../src/platform/links';
-import type { GameId } from '../../src/games/gameSelection';
+import { otherGame, resolveGameRoute, type GameId } from '../../src/games/gameSelection';
+import { languageOfPage } from '../../src/i18n/LanguageContext';
 import { en } from '../../src/i18n/en';
 import { it as italian } from '../../src/i18n/it';
 
@@ -64,7 +65,7 @@ const SITEMAPS: Record<GameId, string> = {
 };
 
 /** Paths the app itself answers (src/games/gameSelection.ts; /it/ is the Italian home page, scripts/build/gamePageHead.ts). */
-const APP_ROUTES = ['/', '/it/', '/scopa', '/briscola'];
+const APP_ROUTES = ['/', '/it/', '/scopa', '/briscola', '/it/briscola'];
 
 const read = (rel: string) => readFileSync(path.join(PUBLIC, rel), 'utf8');
 const urlOf = (file: string) => `${HOME}/${file}`;
@@ -73,9 +74,20 @@ const attrValues = (html: string, name: string) =>
   [...html.matchAll(new RegExp(`\\s${name}="([^"]*)"`, 'g'))].map((m) => m[1]);
 const sitemapLocs = (game: GameId) =>
   [...read(SITEMAPS[game]).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-/** A site path is fine when the app answers it or a file in public/ does. */
-const resolves = (sitePath: string) =>
-  APP_ROUTES.includes(sitePath) || existsSync(path.join(PUBLIC, decodeURIComponent(sitePath)));
+/** A site path is fine when the app answers it or a file in public/ does; a query is the app's to read. */
+const resolves = (sitePath: string) => {
+  const bare = sitePath.split('?')[0];
+  return APP_ROUTES.includes(bare) || existsSync(path.join(PUBLIC, decodeURIComponent(bare)));
+};
+/**
+ * Where a page's play buttons go: the app page of its game in its language.
+ * /it/ alone names no game (a first visitor gets the chooser there), so the
+ * Italian Scopa pages ask for the game in the query.
+ */
+const PLAY: Record<Lang, Record<GameId, string>> = {
+  en: { scopa: '/scopa', briscola: '/briscola' },
+  it: { scopa: '/it/?game=scopa', briscola: '/it/briscola' },
+};
 
 describe.each(PAGES)('rules page $file', (page) => {
   const html = read(page.file);
@@ -152,11 +164,18 @@ describe.each(PAGES)('rules page $file', (page) => {
     }
   });
 
-  it("sends the play buttons to this page's game by its explicit path", () => {
+  it("sends the play buttons to this page's game, in its language", () => {
     const buttons = [...html.matchAll(/<a class="btn" href="([^"]+)">/g)].map((m) => m[1]);
     expect(buttons.length).toBeGreaterThanOrEqual(2);
-    // /scopa and /briscola open that game on either site and skip the first-visit chooser; "/" would not.
-    expect(new Set(buttons)).toEqual(new Set([`/${page.game}`]));
+    expect(new Set(buttons)).toEqual(new Set([PLAY[page.lang][page.game]]));
+    // The game comes from the address, on either site, whatever the visitor chose before: no first-visit chooser.
+    const target = new URL(PLAY[page.lang][page.game], HOME);
+    for (const defaultGame of [page.game, otherGame(page.game)]) {
+      const route = resolveGameRoute({ pathname: target.pathname, search: target.search, stored: otherGame(page.game), defaultGame });
+      expect(route).toEqual({ game: page.game, source: 'url' });
+    }
+    // The Italian pages open the app in Italian; the English ones leave it to the visitor's browser.
+    expect(languageOfPage(target.pathname)).toBe(page.lang === 'it' ? 'it' : null);
   });
 
   it('shows both store badges in its language, linked and worded as in the app', () => {

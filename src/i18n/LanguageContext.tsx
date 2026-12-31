@@ -1,11 +1,11 @@
 // Language Context — UI language (English / Italian) for both games.
 //
 // Resolution order: explicit user choice (localStorage) > the page's language
-// (the Italian home page, /it/, scripts/build/gamePageHead.ts) > the system's
+// (the Italian pages, /it/ and /it/briscola, scripts/build/gamePageHead.ts) > the system's
 // choice for the app (iOS app only, src/i18n/systemLanguage.ts) > browser
 // locale (any Italian variant in navigator.languages) > English. The page
-// comes after a saved choice so that the toggle keeps working on /it/; search
-// engines keep nothing between visits, so they always read /it/ in Italian.
+// comes after a saved choice so that the toggle keeps working there; search
+// engines keep nothing between visits, so they always read them in Italian.
 // The language in use is saved from the first visit on. The choice is
 // stored outside GameSettings on purpose: it's a device-level preference
 // like Text Size's pre-paint value, and "Reset to Defaults" in Settings
@@ -24,9 +24,9 @@ const STORAGE_KEY = 'scopa-language';
 
 const DICTIONARIES: Record<Language, Translation> = { en, it };
 
-/** The language a page of the site is written in, when it has one: /it/ is the Italian home page. */
+/** The language a page of the site is written in, when it has one: /it/ and /it/<game> are Italian. */
 export function languageOfPage(pathname: string): Language | null {
-  return /^\/it\/?$/i.test(pathname) ? 'it' : null;
+  return /^\/it(?:\/(?:scopa|briscola))?\/?$/i.test(pathname) ? 'it' : null;
 }
 
 export function detectLanguage(): Language {

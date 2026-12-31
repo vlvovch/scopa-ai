@@ -255,7 +255,7 @@ example.com {
     root * /var/www/scopa
     file_server
     # {path}/index.html serves the Briscola and Italian pages the Scopa build
-    # writes (briscola/index.html, it/index.html, see docs/deployment.md)
+    # writes (briscola/, it/, it/briscola/index.html, see docs/deployment.md)
     try_files {path} {path}/index.html /index.html
 
     # PWA manifest MIME type
@@ -317,7 +317,11 @@ files written by hand; no build step touches them (added 2026-11-11).
   `public/cards/napoletane/`; that artwork is transparent, the page draws the white
   card face.
 - **Play button.** `/scopa` or `/briscola`, never `/`: the explicit game path
-  opens that game on either site and skips the first-visit chooser.
+  opens that game on either site and skips the first-visit chooser. The Italian
+  pages send it to the Italian app pages instead, which open in Italian:
+  `/it/briscola`, and `/it/?game=scopa` for Scopa, since `/it/` alone names no
+  game (the chooser again); the query keeps the link on `/it/`, whose canonical
+  address the page carries.
 - **Store badges.** The artwork of the page's language at 40px with both credit lines. A few
   inline lines mirror `showsAppStoreBadge` / `showsGooglePlayBadge`
   (`src/platform/links.ts`); without JavaScript both badges show.

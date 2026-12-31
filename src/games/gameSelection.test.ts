@@ -62,6 +62,20 @@ describe('gameSelection', () => {
         game: 'scopa',
         source: 'url',
       });
+      // The Italian page of a game (/it/briscola) opens that game too.
+      expect(resolveGameRoute({ ...base, pathname: '/it/briscola', stored: 'scopa' })).toEqual({
+        game: 'briscola',
+        source: 'url',
+      });
+      expect(resolveGameRoute({ ...base, pathname: '/it/briscola/' })).toEqual({
+        game: 'briscola',
+        source: 'url',
+      });
+      // /it/ itself names no game.
+      expect(resolveGameRoute({ ...base, pathname: '/it/', stored: 'briscola' })).toEqual({
+        game: 'briscola',
+        source: 'preference',
+      });
       expect(resolveGameRoute({ ...base, search: '?game=briscola' })).toEqual({
         game: 'briscola',
         source: 'url',

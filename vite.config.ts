@@ -10,7 +10,7 @@ import { stripWebOnlyBlocks } from './scripts/build/webOnlyHtml'
 import { testVersionHtml } from './scripts/build/testVersionHtml'
 import { table3dFiles } from './scripts/build/table3dFiles'
 import { withPortraitsAhead } from './scripts/build/portraitsAhead'
-import { ITALIAN_HOME, withGameHead, withLanguageAlternates, withoutLanguageAlternates } from './scripts/build/gamePageHead'
+import { ITALIAN_BRISCOLA, ITALIAN_HOME, withGameHead, withLanguageAlternates, withoutLanguageAlternates } from './scripts/build/gamePageHead'
 import { precachedAssets } from './scripts/build/precache'
 import { isKeptByWorker } from './scripts/build/staticCache'
 import { voicesToOpus } from './scripts/build/nativeVoices'
@@ -240,10 +240,12 @@ function injectSwPrecache(game: string | undefined, iconPath: string | undefined
  * <outDir>/briscola/index.html, the app page with Briscola's title,
  * description, share card and canonical address. playscopa.net is meant to
  * be the home of both games, so only its build has one; the Briscola site,
- * the itch.io uploads and the packaged app do not. See
- * scripts/build/gamePageHead.ts.
+ * the itch.io uploads and the packaged app do not. With `italian` (the build
+ * at the site's root, as for italianHomePage) also its Italian twin,
+ * <outDir>/it/briscola/index.html, and the hreflang links by which the two
+ * name each other. See scripts/build/gamePageHead.ts.
  */
-function otherGamePage(game: string | undefined, siteUrl: string | undefined, skip: boolean, folder = '') {
+function otherGamePage(game: string | undefined, siteUrl: string | undefined, skip: boolean, italian: boolean, folder = '') {
   const other = 'briscola'
   let outDir = 'dist'
   return {
@@ -259,23 +261,29 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
       if (!name || !title || !description || !themeColor || !iconPath) {
         throw new Error(`otherGamePage: .env.${other} must set VITE_APP_NAME, VITE_PAGE_TITLE, VITE_APP_DESCRIPTION, VITE_THEME_COLOR and VITE_ICON_PATH`)
       }
+      if (italian && (!env.VITE_PAGE_TITLE_IT || !env.VITE_APP_DESCRIPTION_IT)) {
+        throw new Error(`otherGamePage: .env.${other} must set VITE_PAGE_TITLE_IT and VITE_APP_DESCRIPTION_IT`)
+      }
       // The other game's icons are served from public/variants/<game> on this site.
       const icons = `/variants/${other}`
       for (const file of ['pwa-192.png', 'pwa-512.png', path.basename(iconPath)]) {
         if (!existsSync(path.join(outDir, icons, file))) throw new Error(`otherGamePage: ${icons}/${file} is not in the build`)
       }
-      // The home page's hreflang links (italianHomePage) name it and /it/, not this page.
-      const page = withGameHead(withoutLanguageAlternates(readFileSync(path.join(outDir, 'index.html'), 'utf8')), {
-        name,
-        title,
-        description,
-        themeColor,
-        url: `${siteUrl}/${other}`,
-        icons: folder + icons,
-        svgIcon: `${folder}${icons}/${path.basename(iconPath)}`,
-      })
-      mkdirSync(path.join(outDir, other), { recursive: true })
-      writeFileSync(path.join(outDir, other, 'index.html'), page)
+      // The home page's hreflang links (italianHomePage) name it and /it/, not these pages.
+      const index = withoutLanguageAlternates(readFileSync(path.join(outDir, 'index.html'), 'utf8'))
+      const translations = { en: `${siteUrl}/${other}`, it: `${siteUrl}${ITALIAN_BRISCOLA}` }
+      const head = { name, title, description, themeColor, url: translations.en, icons: folder + icons, svgIcon: `${folder}${icons}/${path.basename(iconPath)}` }
+      const write = (dir: string, page: string) => {
+        mkdirSync(path.join(outDir, dir), { recursive: true })
+        writeFileSync(path.join(outDir, dir, 'index.html'), page)
+      }
+      if (!italian) {
+        write(other, withGameHead(index, head))
+        return
+      }
+      const italianHead = { ...head, title: env.VITE_PAGE_TITLE_IT, description: env.VITE_APP_DESCRIPTION_IT, url: translations.it, lang: 'it' }
+      write(other, withLanguageAlternates(withGameHead(index, head), translations))
+      write(ITALIAN_BRISCOLA, withLanguageAlternates(withGameHead(index, italianHead), translations))
     },
   }
 }
@@ -285,7 +293,8 @@ function otherGamePage(game: string | undefined, siteUrl: string | undefined, sk
  * (https://playscopa.net/it/), and the hreflang links by which it and the
  * home page name each other. Only the Scopa web build at the site's root
  * has it: not the Briscola site, the app, itch.io or a test version in a
- * folder. See scripts/build/gamePageHead.ts.
+ * folder. The Italian Briscola page is otherGamePage's. See
+ * scripts/build/gamePageHead.ts.
  */
 function italianHomePage(game: string | undefined, siteUrl: string | undefined, skip: boolean) {
   const active = !skip && game === 'scopa'
@@ -302,7 +311,7 @@ function italianHomePage(game: string | undefined, siteUrl: string | undefined, 
         // Only the app page: the dev server runs this for every page, lab3d.html too.
         if (!active || path.relative(process.cwd(), ctx.filename) !== 'index.html') return html
         if (!siteUrl) throw new Error('italianHomePage: VITE_SITE_URL is not set')
-        return withLanguageAlternates(html, siteUrl)
+        return withLanguageAlternates(html, { en: `${siteUrl}/`, it: `${siteUrl}${ITALIAN_HOME}` })
       },
     },
     closeBundle() {
@@ -404,6 +413,8 @@ export default defineConfig(({ mode }) => {
   const native = env.VITE_NATIVE === 'true'
   // `vite build --mode 3d` → the 3D test version in a folder of the live site (see .env.3d).
   const folder = env.VITE_SITE_FOLDER
+  // The Italian pages (/it/, /it/briscola) belong to the website at the site's root only.
+  const italianPages = !native && env.VITE_ITCH_MODE !== 'true' && !folder
   // Version shown in the start-screen footer so a device's running build
   // is verifiable at a glance: v1.<commit count> (date) — monotonic and
   // maintenance-free. The tooltip carries build time UTC + git commit.
@@ -420,7 +431,7 @@ export default defineConfig(({ mode }) => {
     __APP_VERSION__: JSON.stringify(`1.${commitCount} (${buildDate})`),
     __APP_BUILD_INFO__: JSON.stringify(`built ${buildDate} ${buildTime} UTC · ${gitVersion}`),
   },
-  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), nativeVoices(native && env.VITE_TABLE_3D !== 'false', env.VITE_NATIVE_VOICE_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true' || !!folder), testVersion(folder)],
+  plugins: [react(), withoutTable3d(env.VITE_TABLE_3D === 'false'), stripWebOnlyHtml(native), listTable3dFiles(native), askForPortraits(native, env.VITE_TABLE_VIEW), copyVariantAssets(env.VITE_GAME), nativeSounds(native, env.VITE_NATIVE_SOUND_FORMAT), nativeVoices(native && env.VITE_TABLE_3D !== 'false', env.VITE_NATIVE_VOICE_FORMAT), injectSwPrecache(env.VITE_GAME, env.VITE_ICON_PATH, env.VITE_STATIC_CACHE_VER, native || !!folder), otherGamePage(env.VITE_GAME, env.VITE_SITE_URL, native || env.VITE_ITCH_MODE === 'true', italianPages, folder), italianHomePage(env.VITE_GAME, env.VITE_SITE_URL, !italianPages), testVersion(folder)],
   base: folder ? `${folder}/` : '/',  // Use absolute paths for SPA routing with /join/CODE paths
   resolve: {
     alias: {

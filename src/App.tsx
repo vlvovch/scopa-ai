@@ -134,10 +134,10 @@ function App() {
 
   // The page the server sent is written for one game: index.html for the
   // build's game (it/index.html, the Italian home page, too), briscola/index.html
-  // for the other one on the main site (scripts/build/gamePageHead.ts). Its
-  // title is the one search engines show ("Scopa Online: … | Scopa AI"), and
-  // they read the title after the app has run, so it stays while that game
-  // is on screen. After a switch the tab names the game on screen instead.
+  // and it/briscola/index.html for the other one on the main site
+  // (scripts/build/gamePageHead.ts). Its title is the one search engines
+  // show ("Scopa Online: … | Scopa AI"), and they read the title after the
+  // app has run, so it stays while that game is on screen. After a switch the tab names the game on screen instead.
   const pageHead = useMemo(() => {
     const title = document.title;
     const ownTitles = [import.meta.env.VITE_PAGE_TITLE, import.meta.env.VITE_PAGE_TITLE_IT];
