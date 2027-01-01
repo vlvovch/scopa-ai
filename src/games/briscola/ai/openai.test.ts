@@ -152,6 +152,14 @@ describe('OpenAIBriscolaAI', () => {
     expect(ai!.tokenStats.thoughtTokens).toBe(10);
     expect(ai!.tokenStats.cachedTokens).toBe(5);
     expect(ai!.tokenStats.requestCount).toBe(1);
+    expect(ai!.tokenStats.estimatedCostUsd).toBeCloseTo((295 * 0.15 + 5 * 0.075 + 50 * 0.6) / 1e6, 10);
+    // Rounds carry the game total. The next match drops the old instance.
+    ai!.startRound();
+    expect(ai!.tokenStats.requestCount).toBe(1);
+    clearOpenAICache();
+    const next = getOpenAIBriscolaAI('gpt-4o-mini', 'multiturn')!;
+    expect(next.tokenStats.requestCount).toBe(0);
+    expect(next.tokenStats.estimatedCostUsd).toBeUndefined();
   });
 
   it('single-card hand short-circuits (no API call)', async () => {

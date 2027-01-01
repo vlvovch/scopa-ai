@@ -121,6 +121,7 @@ class ClaudeBriscolaAI implements AsyncAIPlayer {
     if (hand.length === 0) throw new Error('Cannot select move with empty hand');
     if (validMoves.length === 0) throw new Error('No valid moves available');
     if (validMoves.length === 1) {
+      this.tracker.clearDelta();
       this.lastReasoning = 'Only one card in hand.';
       return validMoves[0];
     }
@@ -185,15 +186,7 @@ class ClaudeBriscolaAI implements AsyncAIPlayer {
       const thinkingTokens = response.content
         .filter((b): b is Anthropic.ThinkingBlock => b.type === 'thinking')
         .reduce((sum, b) => sum + Math.ceil(b.thinking.length / 4), 0); // rough estimate
-      this.tracker.recordTokens({
-        promptTokens: usage?.input_tokens,
-        responseTokens: usage?.output_tokens,
-        thoughtTokens: thinkingTokens,
-        totalTokens:
-          (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0),
-        cachedTokens: usage?.cache_read_input_tokens ?? undefined,
-        cacheCreationTokens: usage?.cache_creation_input_tokens ?? undefined,
-      });
+      this.tracker.recordClaude(usage, thinkingTokens);
       this.tracker.recordTiming(performance.now() - startTime);
 
       // Safety refusal (HTTP 200 + stop_reason 'refusal' on current

@@ -103,6 +103,7 @@ describe('GeminiBriscolaAI (multi-turn)', () => {
     expect(move.cardPlayed.id).toBe(c.validMoves[2].cardPlayed.id);
     expect(ai!.tokenStats.requestCount).toBe(1);
     expect(ai!.tokenStats.promptTokens).toBe(200);
+    expect(ai!.tokenStats.estimatedCostUsd).toBeCloseTo((200 * 0.3 + 40 * 2.5) / 1e6, 10);
   });
 
   it('falls back to first valid move on empty response text', async () => {

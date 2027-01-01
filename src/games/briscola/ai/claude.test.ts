@@ -92,6 +92,24 @@ describe('ClaudeBriscolaAI', () => {
     expect(roles[1]).toEqual(['user', 'assistant', 'user']);
   });
 
+  it('uses both Claude cache lifetimes and leaves a forced move uncharged', async () => {
+    mocks.messagesCreate.mockResolvedValueOnce(fakeClaudeResponse({ moveIndex: 0, reasoning: 'a' }, {
+      usage: {
+        input_tokens: 200, output_tokens: 100, cache_read_input_tokens: 1000,
+        cache_creation_input_tokens: 800, cache_creation: { ephemeral_5m_input_tokens: 500, ephemeral_1h_input_tokens: 300 },
+      },
+    }));
+    const { getClaudeBriscolaAI, clearClaudeCache } = await import('./claude');
+    clearClaudeCache();
+    const ai = getClaudeBriscolaAI('claude-sonnet-5-6', true, 'singleturn')!;
+    await ai.selectMove(ctx());
+    expect(ai.lastDelta.cacheCreationTokens).toBe(800);
+    await ai.selectMove(ctx({ hand: [card('cups', 1)] }));
+    expect(ai.lastDelta.totalTokens).toBe(0);
+    expect(ai.tokenStats.requestCount).toBe(1);
+    expect(ai.tokenStats.estimatedCostUsd).toBeCloseTo((400 + 1000 + 100 + 1250 + 1200) / 1e6, 10);
+  });
+
   it('single-turn: messages array is always length 1 (just the prompt)', async () => {
     mocks.messagesCreate
       .mockResolvedValueOnce(fakeClaudeResponse({ moveIndex: 0, reasoning: 'a' }))

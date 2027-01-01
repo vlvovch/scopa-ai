@@ -134,6 +134,7 @@ class GeminiBriscolaAI implements AsyncAIPlayer {
     // Single-card hands: skip the API roundtrip but keep chat history fresh
     // for context continuity in subsequent turns.
     if (validMoves.length === 1) {
+      this.tracker.clearDelta();
       this.lastReasoning = 'Only one card in hand.';
       return validMoves[0];
     }
@@ -178,13 +179,7 @@ class GeminiBriscolaAI implements AsyncAIPlayer {
               },
             });
 
-      this.tracker.recordTokens({
-        promptTokens: response.usageMetadata?.promptTokenCount,
-        responseTokens: response.usageMetadata?.candidatesTokenCount,
-        thoughtTokens: response.usageMetadata?.thoughtsTokenCount,
-        totalTokens: response.usageMetadata?.totalTokenCount,
-        cachedTokens: response.usageMetadata?.cachedContentTokenCount,
-      });
+      this.tracker.recordGemini(response.usageMetadata, response.modelVersion);
       this.tracker.recordTiming(performance.now() - startTime);
 
       const jsonText = response.text;

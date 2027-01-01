@@ -2,6 +2,7 @@
 // Unlike the multi-turn version, each request is independent and includes
 // the complete round history in the prompt.
 
+import { TokenTracker } from '../../../ai/tokenTracker';
 import { registerApiKeyCacheClearer } from '../../../ai/apiKeyCaches';
 import OpenAI from 'openai';
 import { getAiThinkingLevel } from '../../../ai/effort';
@@ -58,14 +59,15 @@ class OpenAISingleTurnAI implements AsyncAIPlayer {
   private initialTable: Card[] = [];
 
   public lastReasoning: string = '';
-  public tokenStats: OpenAITokenStats;
-  public lastDelta: OpenAITokenDelta = {
-    promptTokens: 0,
-    responseTokens: 0,
-    reasoningTokens: 0,
-    totalTokens: 0,
-    turnTimeMs: 0,
-  };
+  private tracker: TokenTracker;
+  get tokenStats(): OpenAITokenStats {
+    const stats = this.tracker.stats;
+    return { ...stats, reasoningTokens: stats.thoughtTokens, roundReasoningTokens: stats.roundThoughtTokens };
+  }
+  get lastDelta(): OpenAITokenDelta {
+    const delta = this.tracker.lastDelta;
+    return { ...delta, reasoningTokens: delta.thoughtTokens };
+  }
 
   constructor(apiKey: string, model: string = DEFAULT_MODEL) {
     this.client = new OpenAI({
@@ -76,130 +78,15 @@ class OpenAISingleTurnAI implements AsyncAIPlayer {
     this.modelDisplayName = formatModelName(model);
     this.name = `${this.modelDisplayName} (1-turn)`;
 
-    // Initialize token stats with model info
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundReasoningTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(model, this.modelDisplayName);
   }
 
-  /**
-   * Update token stats from Responses API usage metadata
-   */
-  private updateTokenStats(usage: OpenAI.Responses.ResponseUsage | undefined): void {
-    if (!usage) return;
-
-    const promptDelta = usage.input_tokens || 0;
-    const responseDelta = usage.output_tokens || 0;
-    const reasoningDelta = usage.output_tokens_details?.reasoning_tokens || 0;
-    const totalDelta = usage.total_tokens || 0;
-    const cachedDelta = usage.input_tokens_details?.cached_tokens || 0;
-
-    // Update cumulative stats
-    this.tokenStats.promptTokens += promptDelta;
-    this.tokenStats.responseTokens += responseDelta;
-    this.tokenStats.reasoningTokens += reasoningDelta;
-    this.tokenStats.totalTokens += totalDelta;
-    this.tokenStats.cachedTokens += cachedDelta;
-    this.tokenStats.requestCount += 1;
-
-    // Update round-specific stats
-    this.tokenStats.roundPromptTokens += promptDelta;
-    this.tokenStats.roundResponseTokens += responseDelta;
-    this.tokenStats.roundReasoningTokens += reasoningDelta;
-    this.tokenStats.roundTotalTokens += totalDelta;
-    this.tokenStats.roundRequestCount += 1;
-
-    // Track last delta (timing added by updateTimingStats)
-    this.lastDelta = {
-      promptTokens: promptDelta,
-      responseTokens: responseDelta,
-      reasoningTokens: reasoningDelta,
-      totalTokens: totalDelta,
-      cachedTokens: cachedDelta,
-      turnTimeMs: 0,
-    };
-  }
-
-  /**
-   * Update timing stats after a turn
-   */
-  private updateTimingStats(turnTimeMs: number): void {
-    this.tokenStats.lastTurnTimeMs = turnTimeMs;
-    this.tokenStats.totalTimeMs += turnTimeMs;
-    this.tokenStats.roundTotalTimeMs += turnTimeMs;
-
-    // Update min/max (initialize min on first turn)
-    if (this.tokenStats.minTurnTimeMs === 0 || turnTimeMs < this.tokenStats.minTurnTimeMs) {
-      this.tokenStats.minTurnTimeMs = turnTimeMs;
-    }
-    if (turnTimeMs > this.tokenStats.maxTurnTimeMs) {
-      this.tokenStats.maxTurnTimeMs = turnTimeMs;
-    }
-
-    // Include timing in delta
-    this.lastDelta.turnTimeMs = turnTimeMs;
-  }
-
-  /**
-   * Reset token stats (e.g., for new game)
-   */
   resetTokenStats(): void {
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundReasoningTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: this.model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
-    this.lastDelta = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      turnTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(this.model, this.modelDisplayName);
   }
 
-  /**
-   * Reset round-specific stats (called at start of each round)
-   */
   resetRoundStats(): void {
-    this.tokenStats.roundPromptTokens = 0;
-    this.tokenStats.roundResponseTokens = 0;
-    this.tokenStats.roundReasoningTokens = 0;
-    this.tokenStats.roundTotalTokens = 0;
-    this.tokenStats.roundRequestCount = 0;
-    this.tokenStats.roundTotalTimeMs = 0;
+    this.tracker.resetRound();
   }
 
   /**
@@ -275,19 +162,14 @@ class OpenAISingleTurnAI implements AsyncAIPlayer {
       this.roundMoveHistory.push(onlyMove);
       this.lastReasoning = 'Only one move available.';
       // Reset delta since no API call was made
-      this.lastDelta = {
-        promptTokens: 0,
-        responseTokens: 0,
-        reasoningTokens: 0,
-        totalTokens: 0,
-        turnTimeMs: 0,
-      };
+      this.tracker.clearDelta();
       return onlyMove;
     }
 
     try {
       const prompt = buildSingleTurnPrompt(context, this.roundMoveHistory, this.initialTable);
       console.log(`[${this.model}] Prompt:\n`, prompt);
+      const tracker = this.tracker; // Keep late replies with the game that sent them.
       const startTime = performance.now();
 
       // Single request with full context (no conversation state)
@@ -320,8 +202,8 @@ class OpenAISingleTurnAI implements AsyncAIPlayer {
       });
 
       const turnTime = performance.now() - startTime;
-      this.updateTokenStats(response.usage);
-      this.updateTimingStats(turnTime);
+      tracker.recordOpenAI(response.usage);
+      tracker.recordTiming(turnTime);
 
       const content = response.output_text;
       console.log(`[${this.model}] Response:`, content);

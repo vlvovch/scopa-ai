@@ -97,6 +97,7 @@ class OpenAIBriscolaAI implements AsyncAIPlayer {
     if (hand.length === 0) throw new Error('Cannot select move with empty hand');
     if (validMoves.length === 0) throw new Error('No valid moves available');
     if (validMoves.length === 1) {
+      this.tracker.clearDelta();
       this.lastReasoning = 'Only one card in hand.';
       return validMoves[0];
     }
@@ -140,22 +141,7 @@ class OpenAIBriscolaAI implements AsyncAIPlayer {
         this.conversationId = response.conversation.id;
       }
 
-      // OpenAI's usage shape: { input_tokens, output_tokens, total_tokens,
-      // input_tokens_details: { cached_tokens }, output_tokens_details: { reasoning_tokens } }
-      const usage = response.usage as {
-        input_tokens?: number;
-        output_tokens?: number;
-        total_tokens?: number;
-        input_tokens_details?: { cached_tokens?: number };
-        output_tokens_details?: { reasoning_tokens?: number };
-      } | undefined;
-      this.tracker.recordTokens({
-        promptTokens: usage?.input_tokens,
-        responseTokens: usage?.output_tokens,
-        thoughtTokens: usage?.output_tokens_details?.reasoning_tokens,
-        totalTokens: usage?.total_tokens,
-        cachedTokens: usage?.input_tokens_details?.cached_tokens,
-      });
+      this.tracker.recordOpenAI(response.usage);
       this.tracker.recordTiming(performance.now() - startTime);
 
       const content = response.output_text;

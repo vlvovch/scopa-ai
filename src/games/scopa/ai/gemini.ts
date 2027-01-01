@@ -87,27 +87,6 @@ class GeminiAI implements AsyncAIPlayer {
     this.tracker = new TokenTracker(model, this.modelDisplayName);
   }
 
-  private updateTokenStats(usageMetadata: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-    cachedContentTokenCount?: number;
-    thoughtsTokenCount?: number;
-  } | undefined): void {
-    if (!usageMetadata) return;
-    this.tracker.recordTokens({
-      promptTokens: usageMetadata.promptTokenCount,
-      responseTokens: usageMetadata.candidatesTokenCount,
-      thoughtTokens: usageMetadata.thoughtsTokenCount,
-      totalTokens: usageMetadata.totalTokenCount,
-      cachedTokens: usageMetadata.cachedContentTokenCount,
-    });
-  }
-
-  private updateTimingStats(turnTimeMs: number): void {
-    this.tracker.recordTiming(turnTimeMs);
-  }
-
   resetTokenStats(): void {
     this.tracker = new TokenTracker(this.model, this.modelDisplayName);
   }
@@ -164,6 +143,7 @@ class GeminiAI implements AsyncAIPlayer {
 
     try {
       const prompt = buildTurnPrompt(context);
+      const tracker = this.tracker; // Keep late replies with the game that sent them.
       const startTime = performance.now();
 
       const thinkingConfig = getMessageThinkingConfig(this.model, this.useThinking, validMoves.length > 1);
@@ -178,8 +158,8 @@ class GeminiAI implements AsyncAIPlayer {
       });
 
       const turnTime = performance.now() - startTime;
-      this.updateTokenStats(response.usageMetadata);
-      this.updateTimingStats(turnTime);
+      tracker.recordGemini(response.usageMetadata, response.modelVersion);
+      tracker.recordTiming(turnTime);
 
       const jsonText = response.text;
       if (!jsonText) {

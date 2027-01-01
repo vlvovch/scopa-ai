@@ -1,6 +1,8 @@
 // Claude Anthropic AI Player - Uses Messages API with local conversation state
 // Supports extended thinking for enhanced reasoning capabilities
 
+import type { GeminiTokenStats, GeminiTokenDelta } from '../../../ai/tokenStats';
+import { TokenTracker } from '../../../ai/tokenTracker';
 import { registerApiKeyCacheClearer } from '../../../ai/apiKeyCaches';
 import Anthropic from '@anthropic-ai/sdk';
 import type { MessageParam } from '@anthropic-ai/sdk/resources/messages';
@@ -33,40 +35,11 @@ export {
 } from '../../../ai/claudeProvider';
 export type { ClaudeModelInfo } from '../../../ai/claudeProvider';
 
-// Token usage statistics
-export interface ClaudeTokenStats {
-  promptTokens: number;
-  responseTokens: number;
-  totalTokens: number;
-  cachedTokens: number;
+export interface ClaudeTokenStats extends GeminiTokenStats {
   cacheCreationTokens: number;
-  requestCount: number;
-  // Round-specific stats (reset each round)
-  roundPromptTokens: number;
-  roundResponseTokens: number;
-  roundTotalTokens: number;
-  roundRequestCount: number;
-  // Model info
-  modelId: string;
-  modelDisplayName: string;
-  // Timing stats (in milliseconds)
-  totalTimeMs: number;
-  lastTurnTimeMs: number;
-  minTurnTimeMs: number;
-  maxTurnTimeMs: number;
-  // Round-specific timing
-  roundTotalTimeMs: number;
 }
 
-// Delta from last API call
-export interface ClaudeTokenDelta {
-  promptTokens: number;
-  responseTokens: number;
-  totalTokens: number;
-  cachedTokens?: number;
-  cacheCreationTokens?: number;
-  turnTimeMs: number;
-}
+export type ClaudeTokenDelta = GeminiTokenDelta;
 
 // Default model to use — current model IDs are dateless
 const DEFAULT_MODEL = 'claude-sonnet-5';
@@ -125,13 +98,9 @@ class ClaudeAI implements AsyncAIPlayer {
   private useExtendedThinking: boolean;
   public lastReasoning: string = '';
   public lastThinking: string = ''; // Exposed thinking summary
-  public tokenStats: ClaudeTokenStats;
-  public lastDelta: ClaudeTokenDelta = {
-    promptTokens: 0,
-    responseTokens: 0,
-    totalTokens: 0,
-    turnTimeMs: 0,
-  };
+  private tracker: TokenTracker;
+  get tokenStats(): ClaudeTokenStats { return this.tracker.stats; }
+  get lastDelta(): ClaudeTokenDelta { return this.tracker.lastDelta; }
 
   constructor(apiKey: string, model: string = DEFAULT_MODEL, useExtendedThinking: boolean = true) {
     this.client = new Anthropic({
@@ -143,126 +112,15 @@ class ClaudeAI implements AsyncAIPlayer {
     this.name = this.modelDisplayName;
     this.useExtendedThinking = useExtendedThinking;
 
-    // Initialize token stats with model info
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      cacheCreationTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(model, this.modelDisplayName);
   }
 
-  /**
-   * Update token stats from API usage metadata
-   */
-  private updateTokenStats(usage: Anthropic.Usage | undefined): void {
-    if (!usage) return;
-
-    const promptDelta = usage.input_tokens || 0;
-    const responseDelta = usage.output_tokens || 0;
-    const totalDelta = promptDelta + responseDelta;
-    // Cache tokens are in separate fields
-    const cachedDelta = (usage as { cache_read_input_tokens?: number }).cache_read_input_tokens || 0;
-    const cacheCreationDelta = (usage as { cache_creation_input_tokens?: number }).cache_creation_input_tokens || 0;
-
-    // Update cumulative stats
-    this.tokenStats.promptTokens += promptDelta;
-    this.tokenStats.responseTokens += responseDelta;
-    this.tokenStats.totalTokens += totalDelta;
-    this.tokenStats.cachedTokens += cachedDelta;
-    this.tokenStats.cacheCreationTokens += cacheCreationDelta;
-    this.tokenStats.requestCount += 1;
-
-    // Update round-specific stats
-    this.tokenStats.roundPromptTokens += promptDelta;
-    this.tokenStats.roundResponseTokens += responseDelta;
-    this.tokenStats.roundTotalTokens += totalDelta;
-    this.tokenStats.roundRequestCount += 1;
-
-    // Track last delta (timing added by updateTimingStats)
-    this.lastDelta = {
-      promptTokens: promptDelta,
-      responseTokens: responseDelta,
-      totalTokens: totalDelta,
-      cachedTokens: cachedDelta,
-      cacheCreationTokens: cacheCreationDelta,
-      turnTimeMs: 0,
-    };
-  }
-
-  /**
-   * Update timing stats after a turn
-   */
-  private updateTimingStats(turnTimeMs: number): void {
-    this.tokenStats.lastTurnTimeMs = turnTimeMs;
-    this.tokenStats.totalTimeMs += turnTimeMs;
-    this.tokenStats.roundTotalTimeMs += turnTimeMs;
-
-    // Update min/max (initialize min on first turn)
-    if (this.tokenStats.minTurnTimeMs === 0 || turnTimeMs < this.tokenStats.minTurnTimeMs) {
-      this.tokenStats.minTurnTimeMs = turnTimeMs;
-    }
-    if (turnTimeMs > this.tokenStats.maxTurnTimeMs) {
-      this.tokenStats.maxTurnTimeMs = turnTimeMs;
-    }
-
-    // Include timing in delta
-    this.lastDelta.turnTimeMs = turnTimeMs;
-  }
-
-  /**
-   * Reset token stats (e.g., for new game)
-   */
   resetTokenStats(): void {
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      cacheCreationTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: this.model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
-    this.lastDelta = {
-      promptTokens: 0,
-      responseTokens: 0,
-      totalTokens: 0,
-      turnTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(this.model, this.modelDisplayName);
   }
 
-  /**
-   * Reset round-specific stats (called at start of each round)
-   */
   resetRoundStats(): void {
-    this.tokenStats.roundPromptTokens = 0;
-    this.tokenStats.roundResponseTokens = 0;
-    this.tokenStats.roundTotalTokens = 0;
-    this.tokenStats.roundRequestCount = 0;
-    this.tokenStats.roundTotalTimeMs = 0;
+    this.tracker.resetRound();
   }
 
   /**
@@ -314,10 +172,11 @@ class ClaudeAI implements AsyncAIPlayer {
         });
         this.lastReasoning = 'Only one valid move.';
         this.lastThinking = '';
-        this.lastDelta = { promptTokens: 0, responseTokens: 0, totalTokens: 0, turnTimeMs: 0 };
+        this.tracker.clearDelta();
         return validMoves[0];
       }
 
+      const tracker = this.tracker; // Keep late replies with the game that sent them.
       const startTime = performance.now();
 
       // Add user message to conversation
@@ -370,8 +229,8 @@ class ClaudeAI implements AsyncAIPlayer {
       const response = await this.client.messages.create(requestParams);
 
       const turnTime = performance.now() - startTime;
-      this.updateTokenStats(response.usage);
-      this.updateTimingStats(turnTime);
+      tracker.recordClaude(response.usage);
+      tracker.recordTiming(turnTime);
 
       // Safety refusal (HTTP 200 + stop_reason 'refusal' on current
       // models): don't crash the game — play the heuristic move.

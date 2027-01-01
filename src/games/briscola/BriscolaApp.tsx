@@ -93,6 +93,7 @@ import {
 } from './ai/gemini-free';
 import {
   getGeminiBriscolaAI,
+  clearGeminiCache,
   startGeminiRound,
   endGeminiRound,
   getGeminiBriscolaTokenStats,
@@ -101,6 +102,7 @@ import {
 } from './ai/gemini';
 import {
   getOpenAIBriscolaAI,
+  clearOpenAICache,
   startOpenAIRound,
   endOpenAIRound,
   getOpenAIBriscolaTokenStats,
@@ -119,6 +121,7 @@ import {
 } from './ai/openrouter';
 import {
   getClaudeBriscolaAI,
+  clearClaudeCache,
   startClaudeRound,
   endClaudeRound,
   getClaudeBriscolaTokenStats,
@@ -1391,6 +1394,13 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     const key = `${roundNumber}-${state.game.round.dealer}-${state.game.targetScore}`;
     if (prevRoundRef.current === key) return;
     prevRoundRef.current = key;
+    // Direct-provider bots own their game totals. Start with fresh instances
+    // so a previous match (including any late reply) cannot add to this one.
+    if (roundNumber === 1) {
+      clearGeminiCache();
+      clearOpenAICache();
+      clearClaudeCache();
+    }
     lastMovesRef.current = { human: null, cpu: null };
     prevTrickMovesRef.current = { human: null, cpu: null };
     roundMovesRef.current = [];

@@ -43,8 +43,7 @@ import { getAppleAI, isAppleAvailable, isOnDeviceAIType, cancelOnDeviceRequests,
 import { useKeepAwake } from '../../hooks/useKeepAwake';
 import { useUpdateReload } from '../../hooks/useUpdateReload';
 import { AI_PLAYERS, getGeminiAI, getGeminiSingleTurnAI, isAsyncAI, isGeminiAIType, isGeminiFreeAIType, isOpenAIAIType, isClaudeAIType, getGeminiTokenStats, getGeminiTokenDelta, resetGeminiTokenStats, startGeminiRound, endGeminiRound, getGeminiSingleTurnTokenStats, getGeminiSingleTurnTokenDelta, resetGeminiSingleTurnTokenStats, startGeminiSingleTurnRound, endGeminiSingleTurnRound, getOpenAI, getOpenAITokenStats, getOpenAITokenDelta, resetOpenAITokenStats, startOpenAIRound, endOpenAIRound, getOpenAISingleTurnAI, getOpenAISingleTurnTokenStats, getOpenAISingleTurnTokenDelta, resetOpenAISingleTurnTokenStats, startOpenAISingleTurnRound, endOpenAISingleTurnRound, getClaudeAI, getClaudeTokenStats, getClaudeTokenDelta, resetClaudeTokenStats, startClaudeRound, endClaudeRound, getClaudeSingleTurnAI, getClaudeSingleTurnTokenStats, getClaudeSingleTurnTokenDelta, resetClaudeSingleTurnTokenStats, startClaudeSingleTurnRound, endClaudeSingleTurnRound, isOpenRouterAIType, getOpenRouterAI, getOpenRouterTokenStats, getOpenRouterTokenDelta, resetOpenRouterTokenStats, startOpenRouterRound, endOpenRouterRound, cancelOpenRouterRequests, getGeminiFreeAI, getGeminiFreeTokenStats, getGeminiFreeTokenDelta, resetGeminiFreeTokenStats, startGeminiFreeRound, endGeminiFreeRound, newGeminiFreeGame, RateLimitError } from './ai';
-import type { ExtendedAIType, LLMAIContext, AnyAIPlayer, GeminiTokenStats, GeminiTokenDelta, OpenAITokenStats, OpenAITokenDelta, ClaudeTokenStats, ClaudeTokenDelta } from './ai';
-import { openRouterModelDisplayName } from '../../ai/openrouterProvider';
+import type { ExtendedAIType, LLMAIContext, AnyAIPlayer, GeminiTokenStats, GeminiTokenDelta } from './ai';
 import { TokenStatsDisplay } from '../../components/UI/TokenStatsDisplay';
 import { ThinkingBubble } from '../../components/UI/ThinkingBubble';
 import { ReasoningModal, type LastMoveData } from '../../components/UI/ReasoningModal';
@@ -433,12 +432,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   usePreparedTable(matchIsOn ? null : nextOpponent(), settings);
   const { turnMs, whenLaid } = table3d;
 
-  // Gemini token stats (refreshed after each AI move)
-  // For single player mode: use tokenStats (direct from AI instance)
-  // For spectator mode: accumulate per-player stats from deltas
+  // Refresh totals and the last move from the bot's tracker after each turn.
   const [tokenStats, setTokenStats] = useState<GeminiTokenStats | null>(null);
   const [tokenDelta, setTokenDelta] = useState<GeminiTokenDelta | null>(null);
-  // Accumulated stats for spectator mode (built from deltas)
+  // Watch mode keeps a snapshot for each seat, including same-model matches.
   const [player1TokenStats, setPlayer1TokenStats] = useState<GeminiTokenStats | null>(null);
   const [player2TokenStats, setPlayer2TokenStats] = useState<GeminiTokenStats | null>(null);
   const [player1TokenDelta, setPlayer1TokenDelta] = useState<GeminiTokenDelta | null>(null);
@@ -490,7 +487,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
   // Helper to get delta for a specific AI type and model
   // Returns a unified delta type (Gemini, OpenAI, and Claude deltas are structurally compatible)
-  const getDeltaForAIType = useCallback((aiType: ExtendedAIType, model?: string, seat: 'cpu' | 'p1' | 'p2' = 'cpu'): GeminiTokenDelta | OpenAITokenDelta | ClaudeTokenDelta | null => {
+  const getDeltaForAIType = useCallback((aiType: ExtendedAIType, model?: string, seat: 'cpu' | 'p1' | 'p2' = 'cpu'): GeminiTokenDelta | null => {
     const useThinking = settings.useThinking;
     if (aiType === 'gemini-free') {
       return getGeminiFreeTokenDelta(seat);
@@ -517,7 +514,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Helper to get full stats for a specific AI type and model. seat is
   // 'p1' / 'p2' in spectator mode so we read the right instance's tracker;
   // play mode defaults to 'cpu'.
-  const getStatsForAIType = useCallback((aiType: ExtendedAIType, model?: string, seat: 'cpu' | 'p1' | 'p2' = 'cpu'): GeminiTokenStats | OpenAITokenStats | ClaudeTokenStats | null => {
+  const getStatsForAIType = useCallback((aiType: ExtendedAIType, model?: string, seat: 'cpu' | 'p1' | 'p2' = 'cpu'): GeminiTokenStats | null => {
     const useThinking = settings.useThinking;
     if (aiType === 'gemini-free') {
       return getGeminiFreeTokenStats(seat);
@@ -553,110 +550,10 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
             : settings.geminiModel;
       const stats = getStatsForAIType(settings.cpuAI, model);
       const delta = getDeltaForAIType(settings.cpuAI, model);
-      setTokenStats(stats as GeminiTokenStats);
-      setTokenDelta(delta as GeminiTokenDelta);
+      setTokenStats(stats);
+      setTokenDelta(delta);
     }
   }, [isSpectatorMode, settings.cpuAI, settings.openaiModel, settings.openrouterModel, settings.claudeModel, settings.geminiModel, getStatsForAIType, getDeltaForAIType, hasTokenAccounting, isOpenAIAI, isOpenRouterAI, isClaudeAI]);
-
-  // Helper to accumulate delta into existing stats
-  const accumulateStats = useCallback((
-    prevStats: GeminiTokenStats | null,
-    delta: GeminiTokenDelta | OpenAITokenDelta | ClaudeTokenDelta | null,
-    model: string,
-    aiType: ExtendedAIType
-  ): GeminiTokenStats | null => {
-    if (!delta) return prevStats;
-
-    // Create display name from model
-    let modelDisplayName: string;
-    if (isOpenAIAI(aiType)) {
-      const shortName = model.replace(/^gpt-/i, '').replace(/^o(\d)/, 'O$1');
-      modelDisplayName = `GPT ${shortName}`;
-    } else if (isOpenRouterAI(aiType)) {
-      modelDisplayName = openRouterModelDisplayName(model);
-    } else if (isClaudeAI(aiType)) {
-      const withoutDate = model.replace(/-\d{8}$/, '');
-      const shortName = withoutDate.replace('claude-', '').split('-').map(
-        part => part.charAt(0).toUpperCase() + part.slice(1)
-      ).join(' ').replace(/(\d) (\d)/g, '$1.$2');
-      modelDisplayName = `Claude ${shortName}`;
-    } else {
-      const shortName = model.replace('gemini-', '').split('-').map(
-        (part, i) => i === 0 ? part : part.charAt(0).toUpperCase() + part.slice(1)
-      ).join(' ');
-      modelDisplayName = `Gemini ${shortName}`;
-    }
-
-    // Get thought/reasoning tokens (Gemini uses thoughtTokens, OpenAI uses reasoningTokens)
-    const thoughtDelta = 'thoughtTokens' in delta ? delta.thoughtTokens : ('reasoningTokens' in delta ? delta.reasoningTokens : 0);
-    // Exact spend, only from providers that report it (OpenRouter)
-    const costDelta = 'costUsd' in delta ? delta.costUsd : undefined;
-    // The model a router actually used for this call (OpenRouter's free router)
-    const servedDelta = 'servedModel' in delta ? delta.servedModel : undefined;
-
-    if (!prevStats) {
-      // Initialize new stats from first delta
-      return {
-        promptTokens: delta.promptTokens,
-        responseTokens: delta.responseTokens,
-        thoughtTokens: thoughtDelta,
-        totalTokens: delta.totalTokens,
-        cachedTokens: delta.cachedTokens ?? 0,
-        cacheCreationTokens: delta.cacheCreationTokens ?? 0,
-        costUsd: costDelta,
-        servedModel: servedDelta,
-        requestCount: delta.totalTokens > 0 ? 1 : 0, // Only count if actual API call
-        roundPromptTokens: delta.promptTokens,
-        roundResponseTokens: delta.responseTokens,
-        roundThoughtTokens: thoughtDelta,
-        roundTotalTokens: delta.totalTokens,
-        roundRequestCount: delta.totalTokens > 0 ? 1 : 0,
-        modelId: model,
-        modelDisplayName,
-        totalTimeMs: delta.turnTimeMs,
-        lastTurnTimeMs: delta.turnTimeMs,
-        minTurnTimeMs: delta.turnTimeMs > 0 ? delta.turnTimeMs : 0,
-        maxTurnTimeMs: delta.turnTimeMs,
-        roundTotalTimeMs: delta.turnTimeMs,
-      };
-    }
-
-    // Calculate new min/max timing
-    let newMinTime = prevStats.minTurnTimeMs;
-    let newMaxTime = prevStats.maxTurnTimeMs;
-    if (delta.turnTimeMs > 0) {
-      if (newMinTime === 0 || delta.turnTimeMs < newMinTime) {
-        newMinTime = delta.turnTimeMs;
-      }
-      if (delta.turnTimeMs > newMaxTime) {
-        newMaxTime = delta.turnTimeMs;
-      }
-    }
-
-    // Accumulate into existing stats
-    return {
-      ...prevStats,
-      promptTokens: prevStats.promptTokens + delta.promptTokens,
-      responseTokens: prevStats.responseTokens + delta.responseTokens,
-      thoughtTokens: prevStats.thoughtTokens + thoughtDelta,
-      totalTokens: prevStats.totalTokens + delta.totalTokens,
-      cachedTokens: prevStats.cachedTokens + (delta.cachedTokens ?? 0),
-      cacheCreationTokens: (prevStats.cacheCreationTokens ?? 0) + (delta.cacheCreationTokens ?? 0),
-      costUsd: costDelta !== undefined ? (prevStats.costUsd ?? 0) + costDelta : prevStats.costUsd,
-      servedModel: delta.totalTokens > 0 ? servedDelta : prevStats.servedModel,
-      requestCount: prevStats.requestCount + (delta.totalTokens > 0 ? 1 : 0),
-      roundPromptTokens: prevStats.roundPromptTokens + delta.promptTokens,
-      roundResponseTokens: prevStats.roundResponseTokens + delta.responseTokens,
-      roundThoughtTokens: prevStats.roundThoughtTokens + thoughtDelta,
-      roundTotalTokens: prevStats.roundTotalTokens + delta.totalTokens,
-      roundRequestCount: prevStats.roundRequestCount + (delta.totalTokens > 0 ? 1 : 0),
-      totalTimeMs: prevStats.totalTimeMs + delta.turnTimeMs,
-      lastTurnTimeMs: delta.turnTimeMs,
-      minTurnTimeMs: newMinTime,
-      maxTurnTimeMs: newMaxTime,
-      roundTotalTimeMs: prevStats.roundTotalTimeMs + delta.turnTimeMs,
-    };
-  }, [isOpenAIAI, isClaudeAI, isOpenRouterAI]);
 
   // Helper to update token stats for a specific player in spectator mode
   const updatePlayerTokenStats = useCallback((player: 'player1' | 'player2') => {
@@ -664,18 +561,20 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     const model = player === 'player1' ? spectatorModels.player1 : spectatorModels.player2;
     if (!hasTokenAccounting(aiType)) return;
 
-    // Pass the matching seat key so we read the right per-seat instance.
+    // Each seat has its own tracker even in same-model matches. Read its
+    // per-request costs directly so skipped moves cannot replay a charge.
     const seat = player === 'player1' ? 'p1' : 'p2';
     const delta = getDeltaForAIType(aiType, model, seat);
+    const stats = getStatsForAIType(aiType, model, seat);
 
     if (player === 'player1') {
-      setPlayer1TokenDelta(delta as GeminiTokenDelta);
-      setPlayer1TokenStats(prev => accumulateStats(prev, delta, model, aiType));
+      setPlayer1TokenDelta(delta);
+      setPlayer1TokenStats(stats);
     } else {
-      setPlayer2TokenDelta(delta as GeminiTokenDelta);
-      setPlayer2TokenStats(prev => accumulateStats(prev, delta, model, aiType));
+      setPlayer2TokenDelta(delta);
+      setPlayer2TokenStats(stats);
     }
-  }, [spectatorAIs, spectatorModels, getDeltaForAIType, accumulateStats, hasTokenAccounting]);
+  }, [spectatorAIs, spectatorModels, getDeltaForAIType, getStatsForAIType, hasTokenAccounting]);
 
   // Animation speed multipliers based on settings
   const getAnimationDelay = useCallback((baseMs: number) => {

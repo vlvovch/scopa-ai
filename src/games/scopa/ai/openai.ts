@@ -1,5 +1,7 @@
 // OpenAI GPT AI Player - Uses OpenAI's Responses API with conversation state
 
+import type { GeminiTokenStats, GeminiTokenDelta } from '../../../ai/tokenStats';
+import { TokenTracker } from '../../../ai/tokenTracker';
 import { registerApiKeyCacheClearer } from '../../../ai/apiKeyCaches';
 import OpenAI from 'openai';
 import { getAiThinkingLevel } from '../../../ai/effort';
@@ -22,41 +24,14 @@ export {
 } from '../../../ai/openaiProvider';
 export type { OpenAIModelInfo } from '../../../ai/openaiProvider';
 
-// Token usage statistics
-export interface OpenAITokenStats {
-  promptTokens: number;
-  responseTokens: number;
-  reasoningTokens: number;  // For o-series reasoning models
-  totalTokens: number;
-  cachedTokens: number;
-  requestCount: number;
-  // Round-specific stats (reset each round)
-  roundPromptTokens: number;
-  roundResponseTokens: number;
+// Keep the original Scopa API's reasoning fields for existing callers.
+export interface OpenAITokenStats extends GeminiTokenStats {
+  reasoningTokens: number;
   roundReasoningTokens: number;
-  roundTotalTokens: number;
-  roundRequestCount: number;
-  // Model info
-  modelId: string;
-  modelDisplayName: string;
-  // Timing stats (in milliseconds)
-  totalTimeMs: number;
-  lastTurnTimeMs: number;
-  minTurnTimeMs: number;
-  maxTurnTimeMs: number;
-  // Round-specific timing
-  roundTotalTimeMs: number;
 }
 
-// Delta from last API call
-export interface OpenAITokenDelta {
-  promptTokens: number;
-  responseTokens: number;
+export interface OpenAITokenDelta extends GeminiTokenDelta {
   reasoningTokens: number;
-  totalTokens: number;
-  cachedTokens?: number;
-  cacheCreationTokens?: number;
-  turnTimeMs: number;
 }
 
 // Default model to use
@@ -98,14 +73,15 @@ class OpenAIAI implements AsyncAIPlayer {
   // Conversation ID for automatic state management (Responses API)
   private conversationId: string | null = null;
   public lastReasoning: string = '';
-  public tokenStats: OpenAITokenStats;
-  public lastDelta: OpenAITokenDelta = {
-    promptTokens: 0,
-    responseTokens: 0,
-    reasoningTokens: 0,
-    totalTokens: 0,
-    turnTimeMs: 0,
-  };
+  private tracker: TokenTracker;
+  get tokenStats(): OpenAITokenStats {
+    const stats = this.tracker.stats;
+    return { ...stats, reasoningTokens: stats.thoughtTokens, roundReasoningTokens: stats.roundThoughtTokens };
+  }
+  get lastDelta(): OpenAITokenDelta {
+    const delta = this.tracker.lastDelta;
+    return { ...delta, reasoningTokens: delta.thoughtTokens };
+  }
 
   constructor(apiKey: string, model: string = DEFAULT_MODEL) {
     this.client = new OpenAI({
@@ -116,130 +92,15 @@ class OpenAIAI implements AsyncAIPlayer {
     this.modelDisplayName = formatModelName(model);
     this.name = this.modelDisplayName;
 
-    // Initialize token stats with model info
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundReasoningTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(model, this.modelDisplayName);
   }
 
-  /**
-   * Update token stats from Responses API usage metadata
-   */
-  private updateTokenStats(usage: OpenAI.Responses.ResponseUsage | undefined): void {
-    if (!usage) return;
-
-    const promptDelta = usage.input_tokens || 0;
-    const responseDelta = usage.output_tokens || 0;
-    const reasoningDelta = usage.output_tokens_details?.reasoning_tokens || 0;
-    const totalDelta = usage.total_tokens || 0;
-    const cachedDelta = usage.input_tokens_details?.cached_tokens || 0;
-
-    // Update cumulative stats
-    this.tokenStats.promptTokens += promptDelta;
-    this.tokenStats.responseTokens += responseDelta;
-    this.tokenStats.reasoningTokens += reasoningDelta;
-    this.tokenStats.totalTokens += totalDelta;
-    this.tokenStats.cachedTokens += cachedDelta;
-    this.tokenStats.requestCount += 1;
-
-    // Update round-specific stats
-    this.tokenStats.roundPromptTokens += promptDelta;
-    this.tokenStats.roundResponseTokens += responseDelta;
-    this.tokenStats.roundReasoningTokens += reasoningDelta;
-    this.tokenStats.roundTotalTokens += totalDelta;
-    this.tokenStats.roundRequestCount += 1;
-
-    // Track last delta (timing added by updateTimingStats)
-    this.lastDelta = {
-      promptTokens: promptDelta,
-      responseTokens: responseDelta,
-      reasoningTokens: reasoningDelta,
-      totalTokens: totalDelta,
-      cachedTokens: cachedDelta,
-      turnTimeMs: 0,
-    };
-  }
-
-  /**
-   * Update timing stats after a turn
-   */
-  private updateTimingStats(turnTimeMs: number): void {
-    this.tokenStats.lastTurnTimeMs = turnTimeMs;
-    this.tokenStats.totalTimeMs += turnTimeMs;
-    this.tokenStats.roundTotalTimeMs += turnTimeMs;
-
-    // Update min/max (initialize min on first turn)
-    if (this.tokenStats.minTurnTimeMs === 0 || turnTimeMs < this.tokenStats.minTurnTimeMs) {
-      this.tokenStats.minTurnTimeMs = turnTimeMs;
-    }
-    if (turnTimeMs > this.tokenStats.maxTurnTimeMs) {
-      this.tokenStats.maxTurnTimeMs = turnTimeMs;
-    }
-
-    // Include timing in delta
-    this.lastDelta.turnTimeMs = turnTimeMs;
-  }
-
-  /**
-   * Reset token stats (e.g., for new game)
-   */
   resetTokenStats(): void {
-    this.tokenStats = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      cachedTokens: 0,
-      requestCount: 0,
-      roundPromptTokens: 0,
-      roundResponseTokens: 0,
-      roundReasoningTokens: 0,
-      roundTotalTokens: 0,
-      roundRequestCount: 0,
-      modelId: this.model,
-      modelDisplayName: this.modelDisplayName,
-      totalTimeMs: 0,
-      lastTurnTimeMs: 0,
-      minTurnTimeMs: 0,
-      maxTurnTimeMs: 0,
-      roundTotalTimeMs: 0,
-    };
-    this.lastDelta = {
-      promptTokens: 0,
-      responseTokens: 0,
-      reasoningTokens: 0,
-      totalTokens: 0,
-      turnTimeMs: 0,
-    };
+    this.tracker = new TokenTracker(this.model, this.modelDisplayName);
   }
 
-  /**
-   * Reset round-specific stats (called at start of each round)
-   */
   resetRoundStats(): void {
-    this.tokenStats.roundPromptTokens = 0;
-    this.tokenStats.roundResponseTokens = 0;
-    this.tokenStats.roundReasoningTokens = 0;
-    this.tokenStats.roundTotalTokens = 0;
-    this.tokenStats.roundRequestCount = 0;
-    this.tokenStats.roundTotalTimeMs = 0;
+    this.tracker.resetRound();
   }
 
   /**
@@ -275,6 +136,7 @@ class OpenAIAI implements AsyncAIPlayer {
 
     try {
       const prompt = buildTurnPrompt(context);
+      const tracker = this.tracker; // Keep late replies with the game that sent them.
       const startTime = performance.now();
 
       // Use Responses API with conversation state management
@@ -310,8 +172,8 @@ class OpenAIAI implements AsyncAIPlayer {
       });
 
       const turnTime = performance.now() - startTime;
-      this.updateTokenStats(response.usage);
-      this.updateTimingStats(turnTime);
+      tracker.recordOpenAI(response.usage);
+      tracker.recordTiming(turnTime);
 
       // Store conversation ID for next turn (server manages history)
       if (response.conversation?.id) {

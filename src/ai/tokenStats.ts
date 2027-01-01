@@ -12,8 +12,12 @@ export interface GeminiTokenStats {
   thoughtTokens: number;
   totalTokens: number;
   cachedTokens: number;
-  /** Anthropic cache writes (billed at 1.25x input); other providers 0 */
+  /** Total cache writes, including writes with extended retention. */
   cacheCreationTokens?: number;
+  /** Subset of cacheCreationTokens with 1h (Claude) or 12h (OpenAI) retention. */
+  longCacheCreationTokens?: number;
+  /** Sum of request-level list prices. Null if any request has no known price. */
+  estimatedCostUsd?: number | null;
   /** Exact spend in USD as reported by the provider (OpenRouter); undefined
    *  for providers that report tokens only — the UI then estimates from
    *  list prices (src/ai/pricing.ts). */
@@ -49,6 +53,7 @@ export interface GeminiTokenDelta {
   totalTokens: number;
   cachedTokens?: number;
   cacheCreationTokens?: number;
+  longCacheCreationTokens?: number;
   costUsd?: number;
   servedModel?: string;
   turnTimeMs: number;

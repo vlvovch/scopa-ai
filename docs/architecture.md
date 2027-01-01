@@ -823,9 +823,9 @@ const response = await client.beta.messages.create({
 | `response.output_text` | `response.content[0].text` (JSON) |
 | `usage.input_tokens` | `usage.input_tokens` |
 | `usage.output_tokens` | `usage.output_tokens` |
-| N/A | `usage.cache_creation_input_tokens` |
-| N/A | `usage.cache_read_input_tokens` |
-| N/A | Extended thinking (in output_tokens) |
+| `usage.input_tokens_details.cache_write_tokens` | `usage.cache_creation_input_tokens` |
+| `usage.input_tokens_details.cached_tokens` | `usage.cache_read_input_tokens` |
+| Reasoning included in `output_tokens` | Extended thinking included in `output_tokens` |
 
 **Token Stats Tracked:**
 
@@ -834,7 +834,7 @@ const response = await client.beta.messages.create({
 | `promptTokens` | Input tokens sent to API |
 | `responseTokens` | Output tokens received (includes thinking tokens) |
 | `cacheCreationTokens` | Tokens used to create cache |
-| `cachedTokens` | Tokens read from cache (free) |
+| `cachedTokens` | Tokens read from cache at the model's discounted rate |
 | `totalTokens` | Sum of all tokens |
 | `requestCount` | Number of API calls made |
 | `roundPromptTokens` | Round-specific input tokens |
@@ -889,7 +889,7 @@ const response = await client.beta.messages.create({
   - `fetchOpenRouterModels()` — the public catalogue (`GET /api/v1/models`, no key), parsed into vendor-grouped `OpenRouterModelInfo` (`:batch` ids and non-text models dropped, per-million prices, `supported_parameters` flags, the `reasoning` block with `mandatory` / `supported_efforts`).
   - `buildOpenRouterRequestBody()` — capability-gated: strict `response_format: json_schema` plus `provider.require_parameters` when the model supports structured outputs, `json_object` when it only supports JSON mode, nothing otherwise (the prompts ask for JSON; the bots parse defensively with `extractJsonObject`).
   - `resolveReasoning()` — maps the app's thinking knob onto the `reasoning` parameter: 'off' switches reasoning off explicitly (`{enabled: false}`, or effort `none` where listed); models the catalogue marks `mandatory` get their lowest effort instead and the pickers label that state "minimum thinking"; 'medium'/'high' = nearest supported effort (ties go up).
-  - `withAnthropicCacheBreakpoints()` — for `anthropic/*` models the system prompt and, in multi-turn conversations, the latest user message carry `cache_control: {type: 'ephemeral'}` content parts (Claude only caches at breakpoints; the system prompt is identical across turns and games, the latest-turn breakpoint makes each turn re-read the earlier exchange at 0.1x and write only the new tail at 1.25x; single-turn requests mark the system prompt only). Reads/writes show up as `cached_tokens` / `cache_write_tokens` and in the exact cost. Other vendors cache automatically.
+  - `withAnthropicCacheBreakpoints()` — for `anthropic/*` models the system prompt and, in multi-turn conversations, the latest user message carry `cache_control: {type: 'ephemeral'}` content parts (Claude only caches at breakpoints; the system prompt is identical across turns and games, the latest-turn breakpoint makes each turn re-read the earlier exchange at the model’s cache-read rate and write only the new tail at 1.25x; single-turn requests mark the system prompt only). Reads/writes show up as `cached_tokens` / `cache_write_tokens` and in the exact cost. Other vendors cache automatically.
   - `openRouterChat()` — bearer key + attribution headers (`HTTP-Referer`, `X-Title`), 5-minute timeout, two retries on 408/429/502/503 and network failures, every error surfaced as `OpenRouterError` (message + HTTP status) for the error badge; error payloads on a 200 are detected too.
   - `parseOpenRouterResponse()` — content (string or parts), visible reasoning (`message.reasoning` or `reasoning_details`), and usage incl. the **exact** `cost` (plus the vendor's charge for BYOK requests) → `costUsd` on the shared token stats; `TokenStatsDisplay` then shows "Cost" instead of "Est. cost".
 - Bots: `src/games/scopa/ai/openrouter.ts` (`OpenRouterScopaAI`, multi-turn keeps the round's messages locally and echoes `reasoning_details` back; single-turn rebuilds the round history like the other single-turn bots) and `src/games/briscola/ai/openrouter.ts`. Unusable answers (empty, unparseable, out-of-range index) play the heuristic move, marked with `lastMoveWasFallback` (amber bubble); API errors re-throw for the badge. Every request is bound to a round epoch: `startRound` / `endRound` / `resetTokenStats` (Scopa) / `startMatch` (Briscola, called at round 1 so game totals restart per match) / `cancel` abort the in-flight fetch and a reply that still arrives is dropped as `OpenRouterCancelledError` (the apps already ignore results after a reset); `cancelOpenRouterRequests()` is wired next to every `cancelOnDeviceRequests()` call (game reset, switch, unmount).
@@ -901,6 +901,18 @@ const response = await client.beta.messages.create({
 - Free models (`:free` variants and the `openrouter/free` router, `isFreeOpenRouterModel`) are listed under the **Free AI** category of both pickers next to the proxy's Free AI (GPT-6.2 Sol, `src/ai/freeAI.ts`), router first; the BYOK OpenRouter list holds only paid models. The category is derived from (type, model), so a free model keeps the mode and thinking toggles. Free endpoints share a public quota (429 "Provider returned error" when busy) and an account without purchased credits gets 50 free requests a day; the error badge and a note under the picker say so. The response's `model` field is kept as `servedModel` on the token stats / delta (`TokenTracker.noteServedModel`, only when it differs from the configured id, variant suffixes ignored) and as the bot's `lastServedModel`; the token popup shows an "Answered by" row and the reasoning modal header says "answered by …", so a router pick (`openrouter/free`) is visible per move.
 
 ### TokenStatsDisplay Component
+
+Both games use [TokenTracker](../src/ai/tokenTracker.ts) to price each request at the
+[standard text rates](../src/ai/pricing.ts) before adding it to the seat's game total.
+Long-context prices depend on the size of one prompt. A new round preserves the total
+and a new match resets it. The popup shows `estimatedCostUsd` for direct providers,
+the reported `costUsd` for OpenRouter, and no cost for Free AI or unknown rates.
+
+| Provider | Input accounting | Output accounting |
+|----------|------------------|-------------------|
+| OpenAI | Prompt includes cache reads and writes. GPT-5.6 and newer price 30-minute and 12-hour writes separately. | Includes reasoning |
+| Claude | Prompt excludes reads and writes. Add both, splitting 5-minute and 1-hour writes. | Includes thinking |
+| Gemini | Prompt includes reads. Use the returned model version to resolve floating aliases. | Add thoughts to candidate tokens |
 
 | File | Purpose |
 |------|---------|

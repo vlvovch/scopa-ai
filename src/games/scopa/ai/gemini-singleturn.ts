@@ -83,27 +83,6 @@ class GeminiSingleTurnAI implements AsyncAIPlayer {
     this.tracker = new TokenTracker(model, this.modelDisplayName);
   }
 
-  private updateTokenStats(usageMetadata: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-    cachedContentTokenCount?: number;
-    thoughtsTokenCount?: number;
-  } | undefined): void {
-    if (!usageMetadata) return;
-    this.tracker.recordTokens({
-      promptTokens: usageMetadata.promptTokenCount,
-      responseTokens: usageMetadata.candidatesTokenCount,
-      thoughtTokens: usageMetadata.thoughtsTokenCount,
-      totalTokens: usageMetadata.totalTokenCount,
-      cachedTokens: usageMetadata.cachedContentTokenCount,
-    });
-  }
-
-  private updateTimingStats(turnTimeMs: number): void {
-    this.tracker.recordTiming(turnTimeMs);
-  }
-
   resetTokenStats(): void {
     this.tracker = new TokenTracker(this.model, this.modelDisplayName);
   }
@@ -189,19 +168,14 @@ class GeminiSingleTurnAI implements AsyncAIPlayer {
       this.roundMoveHistory.push(onlyMove);
       this.lastReasoning = 'Only one move available.';
       // Reset delta since no API call was made
-      this.tracker.lastDelta = {
-        promptTokens: 0,
-        responseTokens: 0,
-        thoughtTokens: 0,
-        totalTokens: 0,
-        turnTimeMs: 0,
-      };
+      this.tracker.clearDelta();
       return onlyMove;
     }
 
     try {
       const prompt = buildSingleTurnPrompt(context, this.roundMoveHistory, this.initialTable);
       console.log(`[${this.model}] Prompt:\n`, prompt);
+      const tracker = this.tracker; // Keep late replies with the game that sent them.
       const startTime = performance.now();
 
       const generationConfig = getGenerationConfig(this.model, this.useThinking, validMoves.length > 1);
@@ -217,8 +191,8 @@ class GeminiSingleTurnAI implements AsyncAIPlayer {
       });
 
       const turnTime = performance.now() - startTime;
-      this.updateTokenStats(response.usageMetadata);
-      this.updateTimingStats(turnTime);
+      tracker.recordGemini(response.usageMetadata, response.modelVersion);
+      tracker.recordTiming(turnTime);
 
       const jsonText = response.text;
       console.log(`[${this.model}] Response:`, jsonText);
