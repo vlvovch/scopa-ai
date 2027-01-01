@@ -135,6 +135,19 @@
   box-shadow: 0 0 15px rgba(212, 175, 55, 0.4);
 }
 
+/* Not to be had now: the free AI plays to 11 only */
+.scoreOption:disabled,
+.customScoreInput:disabled {
+  cursor: not-allowed;
+}
+
+.scoreOption:disabled:not(.selected),
+.customScoreInput:disabled:not(.selected) {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.2);
+  opacity: 0.4;
+}
+
 .scoreOption.aiOption {
   width: auto;
   min-width: 70px;
