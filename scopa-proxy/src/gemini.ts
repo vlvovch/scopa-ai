@@ -1,6 +1,8 @@
 // The request the free-AI proxy sends to Gemini for one move.
 
 export const MODEL = 'gemini-3-flash-preview';
+/** Its list prices (USD per million tokens), for what a game may cost (limits.ts). */
+export const GEMINI_PRICES = { input: 0.5, output: 3 };
 export const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 export interface ContentPart {
@@ -18,6 +20,8 @@ export interface MoveRequest {
   responseJsonSchema: Record<string, unknown>;
   gameId: string;
   useThinking?: boolean;
+  /** The model the client's data notice names (chat.ts, FREE_AI_MODELS); absent: an older client, served by Gemini. */
+  model?: string;
 }
 
 /**

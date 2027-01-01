@@ -131,12 +131,28 @@ ExecStart=/usr/bin/node dist/index.js
 Restart=on-failure
 RestartSec=10
 Environment=PORT=3101
+# Older clients (iOS app up to 1.0.4) still get Gemini
 Environment=GEMINI_API_KEY=your-gemini-api-key-here
 Environment=ALLOWED_ORIGIN=https://your-domain.com
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+The Free AI's key (GPT-6.2 Sol since 2026-12-31) is kept out of the unit file,
+which every user of the server can read: it sits in `/etc/scopa-proxy.env`
+(owner root, mode 600, one line `OPENAI_API_KEY=...`; `OPENROUTER_API_KEY`
+instead if the proxy should go through OpenRouter), read through the drop-in
+`/etc/systemd/system/scopa-proxy.service.d/openai.conf`:
+
+```ini
+[Service]
+EnvironmentFile=/etc/scopa-proxy.env
+```
+
+The key itself is an OpenAI service-account key of the project "Scopa Free
+AI", with a hard monthly spend limit on the key (the project's own spend
+limit is only a warning).
 
 Enable and start both services:
 
@@ -360,7 +376,7 @@ Every web build contains it, so an ordinary deploy is the release. Around it:
 
 1. Visit `https://your-domain.com` - should load the game
 2. Create a multiplayer room - should connect via WebSocket
-3. Select "Free AI" opponent and start a game - should play against Gemini
+3. Select "Free AI" opponent and start a game - should play against GPT-6.2 Sol (the proxy's log says which upstream answers named models)
 4. Check server logs: `sudo journalctl -u scopa-server -f` / `sudo journalctl -u scopa-proxy -f`
 
 ## Updating the App
@@ -399,6 +415,15 @@ npm run build
 rsync -avz dist/ user@YOUR_SERVER_IP:/opt/scopa-proxy/dist/
 ssh user@YOUR_SERVER_IP "sudo systemctl restart scopa-proxy"
 ```
+
+A new Free AI model goes out in this order: first the proxy, with its key
+(`OPENAI_API_KEY` or `OPENROUTER_API_KEY` in the unit) and the model in
+`FREE_AI_MODELS` (`scopa-proxy/src/chat.ts`), then the sites. A site that
+names a model the proxy does not know gets a 400; with no key for it, a 502
+("The free AI is not available right now"), never Gemini in its place: each
+client reaches the recipient its data notice names. Requests without a model
+(iOS 1.0.4, pages still in a browser's cache) keep going to Gemini, so keep
+`GEMINI_API_KEY` until those are gone.
 
 ## Troubleshooting
 
@@ -461,5 +486,9 @@ sudo systemctl restart caddy
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `PORT` | AI proxy server port | `3101` |
-| `GEMINI_API_KEY` | Google Gemini API key | (required) |
+| `OPENAI_API_KEY` | OpenAI key for the Free AI's named model (GPT-6.2 Sol); used first | — |
+| `OPENROUTER_API_KEY` | The same through OpenRouter, when there is no OpenAI key (the data notice must then name OpenRouter too) | — |
+| `GEMINI_API_KEY` | Google Gemini API key, for requests that name no model (iOS app up to 1.0.4) | (needed while such clients exist) |
+| `GAME_SPEND_CAP_USD` | What one game may cost at list prices before the proxy refuses it for the day (a whole game costs about $0.25, a long one up to about $1); with at most 2 requests of a game at once and requests up to 128 KB (`scopa-proxy/src/limits.ts`) | `2` |
+| `GLOBAL_GAMES_PER_DAY` | Free AI games a day for all players together | `60` |
 | `ALLOWED_ORIGIN` | CORS allowed origin | `*` |
