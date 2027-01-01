@@ -145,16 +145,22 @@ const worn = (part: Shape): Shape => part.rotate(-11, 0, 8).at(0, 0.1, -0.02).sk
 /** The seams are furrows of this depth. Cut right through, a coarse mesh left holes in them, and one looked into the cap. */
 const SEAM = 0.045;
 
-/** The coppola: a flat crown pulled forward over a short peak. */
+/** An ear with some air around it, and all that lies outside of it: the cap curves in there. */
+function earRoom(): Shape {
+  const outline = [[-0.38, -0.5], [-0.34, 0.42], [-0.05, 1.12], [0.03, 1.5], [1.6, 1.5], [1.6, -0.9]] as const;
+  return inPlace(blend(0.1, slab(outline, 0.13, 0.12, 5), ellipsoid(0.38, 0.45, 0.24).at(0, 0, -0.05)).grow(0.07));
+}
+
+/** The coppola: a flat crown pulled forward over a short peak. It sits between the ears, and neither goes through the other. */
 function cap(): Shape {
   const crown = blend(0.18,
-    ellipsoid(1.12, 0.34, 1.08).rotate(9, 0, 0).at(0, 1.02, -0.14),
-    ellipsoid(0.98, 0.26, 0.9).at(0, 0.88, 0.02),
+    ellipsoid(0.963, 0.34, 1.08).rotate(9, 0, 0).at(0, 1.02, -0.14),
+    ellipsoid(0.843, 0.26, 0.9).at(0, 0.88, 0.02),
     ellipsoid(0.62, 0.22, 0.5).rotate(12, 0, 0).at(0, 0.96, 0.62),
   ).noise({ amount: 0.035, size: 0.42, seed: 4 });
   // Eight panels meet under the button
   const seams = join(...[0, 45, 90, 135].map((a) => box(0.008, 1, 2).rotate(0, a, 0))).at(0, 1.2, -0.16).cut(0, crown.grow(-SEAM));
-  return worn(blend(0.05, crown.cut(0.03, seams), ellipsoid(0.09, 0.05, 0.09).at(0, 1.37, -0.19)));
+  return worn(blend(0.05, crown.cut(0.03, seams), ellipsoid(0.09, 0.05, 0.09).at(0, 1.37, -0.19))).cut(0.12, earRoom());
 }
 
 /** In a finer mesh than the crown, and with a round rim: a thin edge would come out with teeth. */

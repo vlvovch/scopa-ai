@@ -50,6 +50,19 @@ describe('the cap at low quality', () => {
     expect(looks).toBeGreaterThan(500);
   });
 
+  it('leaves the ears free', () => {
+    const at = new Vector3();
+    for (const name of ['ears', 'earHair']) {
+      const points = made(name).geometry.getAttribute('position');
+      let nearest = Infinity;
+      for (let i = 0; i < points.count; i++) {
+        at.fromBufferAttribute(points, i);
+        nearest = Math.min(nearest, field.at(at.x, at.y, at.z));
+      }
+      expect(nearest, name).toBeGreaterThan(0);
+    }
+  });
+
   it('has a peak with a smooth rim', () => {
     // As wide as the fine one, all along its edge
     const spans = [made('peak'), made('peak', { detail: 1, trim: null } as never)].map((peak) => {
