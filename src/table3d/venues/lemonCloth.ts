@@ -87,9 +87,11 @@ function stamp(motif: Motif, x: number, z: number, turn = 0, size = 1, stretch =
 }
 
 const EDGE = { x: TABLE.halfW, z: TABLE.halfD };
-/** Middle line of the majolica frame, and the width of its tiles. */
-const FRAME = { x: EDGE.x - 1.44, z: EDGE.z - 1.1 };
-const TILE = 0.34;
+/** Width of the tiles of the majolica frame, and its middle lines. At the far side it runs right behind the last row of cards. */
+const TILE = 0.27;
+const FRAME = { x: EDGE.x - 1.44, far: -4.02, near: EDGE.z - 1.1 };
+/** No card of a row lies on this or behind it: from here to the edge are the frame and the lemons of the far side. */
+export const FAR_BORDER = TABLE.centerZ + FRAME.far + TILE / 2;
 
 /** Strips of four tiles in a row, a little longer or shorter so that they come out even. */
 function strips(from: number, to: number, width: number, at: (along: number) => readonly [x: number, z: number, turn: number]): Stamp[] {
@@ -100,28 +102,41 @@ function strips(from: number, to: number, width: number, at: (along: number) => 
 }
 
 function majolica(): Stamp[] {
-  const { x, z } = FRAME;
+  const { x, far, near } = FRAME;
   const cz = TABLE.centerZ;
-  const [endX, endZ] = [x - TILE / 2, z - TILE / 2];
-  return [-1, 1].flatMap((side) => [
-    ...strips(-endX, endX, TILE, (along) => [along, cz + side * z, 0]),
-    ...strips(-endZ, endZ, TILE, (along) => [side * x, cz + along, Math.PI / 2]),
-    ...[-1, 1].map((other) => stamp('corner', side * x, cz + other * z, 0, TILE / PRINT.corner.h)),
-  ]);
+  const endX = x - TILE / 2;
+  return [
+    ...[far, near].flatMap((z) => [
+      ...strips(-endX, endX, TILE, (along) => [along, cz + z, 0]),
+      ...[-1, 1].map((side) => stamp('corner', side * x, cz + z, 0, TILE / PRINT.corner.h)),
+    ]),
+    ...[-1, 1].flatMap((side) => strips(far + TILE / 2, near - TILE / 2, TILE, (along) => [side * x, cz + along, Math.PI / 2])),
+  ];
 }
 
 /** motif, x, z (from the middle of the table), turn, size (negative = mirrored) */
 type Place = readonly [Motif, number, number, number, number];
 
+/** Little room behind the cards: smaller than the others, and the lemons run over the edge. */
 const FAR: Place[] = [
-  ['branch', -5.05, -4.22, 0.05, 0.95],
-  ['flower', -3.72, -4.35, 0.2, 0.9],
-  ['cut', -2.75, -4.22, -0.12, 0.92],
-  ['sprig', -1.5, -4.25, 0.12, 0.85],
-  ['branch', 0.1, -4.2, -0.06, -0.95],
-  ['leaves', 1.6, -4.22, 0.3, 1],
-  ['trio', 2.95, -4.18, 0.06, -0.85],
-  ['sprig', 4.4, -4.3, -0.15, -0.85],
+  ['branch', -5.05, -4.5, 0.05, 0.78],
+  ['flower', -3.72, -4.36, 0.2, 0.74],
+  ['cut', -2.75, -4.55, -0.12, 0.75],
+  ['sprig', -1.5, -4.42, 0.12, 0.7],
+  ['branch', 0.1, -4.5, -0.06, -0.78],
+  ['leaves', 1.6, -4.42, 0.3, 0.82],
+  ['trio', 2.95, -4.55, 0.06, -0.7],
+  ['sprig', 4.4, -4.42, -0.15, -0.7],
+];
+const NEAR: Place[] = [
+  ['sprig', -4.4, 4.3, 0.15, 0.85],
+  ['trio', -2.95, 4.18, -0.06, 0.85],
+  ['leaves', -1.6, 4.22, -0.3, -1],
+  ['branch', -0.1, 4.2, 0.06, 0.95],
+  ['sprig', 1.5, 4.25, -0.12, -0.85],
+  ['cut', 2.75, 4.22, 0.12, -0.92],
+  ['flower', 3.72, 4.35, -0.2, -0.9],
+  ['branch', 5.05, 4.22, -0.05, -0.95],
 ];
 const SIDES: Place[] = [
   // left
@@ -153,9 +168,7 @@ const FRONT: Place[] = [
 ];
 
 function bunches(): Stamp[] {
-  // The near border is the far one turned round, the fruit still hanging towards the player.
-  const near = FAR.map(([motif, x, z, turn, size]): Place => [motif, -x, -z, -turn, -size]);
-  return [...FAR, ...near, ...SIDES, ...FRONT].map(([motif, x, z, turn, size]) => stamp(motif, x, TABLE.centerZ + z, turn, size));
+  return [...FAR, ...NEAR, ...SIDES, ...FRONT].map(([motif, x, z, turn, size]) => stamp(motif, x, TABLE.centerZ + z, turn, size));
 }
 
 const HEM = 0.44;
@@ -168,7 +181,8 @@ function hem(): Stamp[] {
 
 // ---------------------------------------------------------------------------
 // Printing: on the flat of the table a stamp is one polygon, where the cloth
-// hangs down in front it is cut to the triangles it falls on.
+// hangs down in front, or bends at the back, it is cut to the triangles it
+// falls on.
 // ---------------------------------------------------------------------------
 
 /** Per corner: position (3), normal (3), flat place in tiles (2), place in the drawing (2). */
@@ -198,14 +212,16 @@ class Printer {
   private readonly uv1: number[] = [];
   private readonly index: number[] = [];
   private readonly rim = roundedContour({ ...TABLE }, 8, TABLE.halfW);
-  /** The triangles of the drape on the player's side. */
+  /** The triangles of the drape on the player's side, and on the opponent's. */
   private readonly front: number[] = [];
+  private readonly back: number[] = [];
 
   constructor(private readonly drape: BufferGeometry) {
     const { position } = drape.attributes;
     const index = drape.index!;
     for (let t = 0; t < index.count; t += 3) {
-      if (position.getZ(index.getX(t)) > TABLE.centerZ + EDGE.z - TABLE.corner) this.front.push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
+      const z = position.getZ(index.getX(t)) - TABLE.centerZ;
+      if (Math.abs(z) > EDGE.z - TABLE.corner) (z > 0 ? this.front : this.back).push(index.getX(t), index.getX(t + 1), index.getX(t + 2));
     }
   }
 
@@ -216,23 +232,24 @@ class Printer {
     if ((bx - ax) * (cz - bz) > (bz - az) * (cx - bx)) sheet.reverse();
     for (const { x, z, nx, nz } of this.rim) sheet = cut(sheet, (c) => (x - c[0]) * nx + (z - c[2]) * nz - BEND);
     this.add(sheet, print);
-    if (Math.max(...corners.map(([, z]) => z)) > TABLE.centerZ + EDGE.z - BEND) this.hang(corners, print, local);
+    const along = corners.map(([, z]) => z - TABLE.centerZ);
+    if (Math.max(...along) > EDGE.z - BEND) this.hang(this.front, corners, print, local);
+    if (Math.min(...along) < BEND - EDGE.z) this.hang(this.back, corners, print, local);
   }
 
-  private hang(corners: readonly Flat[], print: Printed, local: Stamp['local']): void {
-    const { front } = this;
+  private hang(triangles: readonly number[], corners: readonly Flat[], print: Printed, local: Stamp['local']): void {
     const { position, normal, uv } = this.drape.attributes;
     const place = uv.array;
     const u = corners.map(([x]) => x / LINEN_TILE);
     const v = corners.map(([, z]) => -z / LINEN_TILE);
     const [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)];
-    for (let t = 0; t < front.length; t += 3) {
-      const [a, b, c] = [front[t] * 2, front[t + 1] * 2, front[t + 2] * 2];
+    for (let t = 0; t < triangles.length; t += 3) {
+      const [a, b, c] = [triangles[t] * 2, triangles[t + 1] * 2, triangles[t + 2] * 2];
       if (place[a] < u0 && place[b] < u0 && place[c] < u0) continue;
       if (place[a] > u1 && place[b] > u1 && place[c] > u1) continue;
       if (place[a + 1] < v0 && place[b + 1] < v0 && place[c + 1] < v0) continue;
       if (place[a + 1] > v1 && place[b + 1] > v1 && place[c + 1] > v1) continue;
-      let piece: Corner[] = [front[t], front[t + 1], front[t + 2]].map((i) => [
+      let piece: Corner[] = [triangles[t], triangles[t + 1], triangles[t + 2]].map((i) => [
         position.getX(i), position.getY(i), position.getZ(i),
         normal.getX(i), normal.getY(i), normal.getZ(i),
         uv.getX(i), uv.getY(i),
