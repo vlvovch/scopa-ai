@@ -206,7 +206,7 @@ export class Visor {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, max(glass, trim));')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(glass * 0.7, trim * 0.78);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += shine;')
-        .replace('vec3 totalDiffuse =', `reflectedLight.directSpecular *= 1.0 - 0.56 * glass;\n${HOLD_BACK}`);
+        .replace('vec3 totalDiffuse =', `reflectedLight.directSpecular *= 1.0 - 0.88 * glass;\nreflectedLight.indirectSpecular *= 1.0 - 0.4 * glass;\n${HOLD_BACK}`);
     };
     this.material.customProgramCacheKey = () => `table3d-${id}-visor`;
     figure.meshes.visor.material = this.material;

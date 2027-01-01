@@ -37,7 +37,7 @@ it.each(['gpt', 'claude', 'gemini', 'openrouter'] as const)('draws the face of %
   material.onBeforeCompile(shader as never, {} as WebGLRenderer);
   expect(shader.vertexShader).toContain('uniform vec3 centre;');
   expect(shader.vertexShader).toContain('vShell = position - centre;');
-  for (const drawn of [`#define ${id.toUpperCase()}\n`, 'glass = inside(edge);', 'roughnessFactor = mix(', 'metalnessFactor = max(', 'totalEmissiveRadiance += shine;', 'reflectedLight.directSpecular *= 1.0 - 0.56 * glass;']) {
+  for (const drawn of [`#define ${id.toUpperCase()}\n`, 'glass = inside(edge);', 'roughnessFactor = mix(', 'metalnessFactor = max(', 'totalEmissiveRadiance += shine;', 'reflectedLight.directSpecular *= 1.0 - 0.88 * glass;', 'reflectedLight.indirectSpecular *= 1.0 - 0.4 * glass;']) {
     expect(shader.fragmentShader).toContain(drawn);
   }
   dispose();

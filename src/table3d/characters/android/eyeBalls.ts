@@ -95,12 +95,19 @@ const GLINT = /* glsl */ `
   // the other side
   float height = clamp( sin( 2.0 * eyeShape.w ) - 0.2, 0.06, 0.5 );
   vec2 w = ( bounce.xy - vec2( - 0.34, height ) ) * mat2( 0.96, 0.28, - 0.28, 0.96 );
-  float window = ( 1.0 - smoothstep( 0.1, 0.17, abs( w.x ) ) ) * ( 1.0 - smoothstep( 0.15, 0.23, abs( w.y ) ) );
+  float window = ( 1.0 - smoothstep( 0.07, 0.15, abs( w.x ) ) ) * ( 1.0 - smoothstep( 0.11, 0.2, abs( w.y ) ) );
   float answer = 1.0 - smoothstep( 0.05, 0.2, length( bounce.xy - vec2( 0.42, - 0.5 ) ) );
   float front = step( 0.0, bounce.z + 0.2 );
   totalEmissiveRadiance += eyeLight * eyeShape.z;
-  totalEmissiveRadiance += vec3( 1.0, 0.97, 0.93 ) * ( window * 1.15 + answer * 0.18 ) * front;
+  totalEmissiveRadiance += vec3( 1.0, 0.97, 0.93 ) * ( window * 0.6 + answer * 0.07 ) * front;
 }
+`;
+
+/** After the lamps: one window is enough, what else they mirror only fogs the pupil (as in face/Eyes.ts). */
+const SPECULAR = /* glsl */ `
+#include <aomap_fragment>
+reflectedLight.directSpecular *= 0.12;
+reflectedLight.indirectSpecular *= 0.3;
 `;
 
 const toCamera = new Vector3();
@@ -138,7 +145,8 @@ export class Eyeballs {
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>\n${PARS}`)
           .replace('#include <color_fragment>', COLOR)
-          .replace('#include <emissivemap_fragment>', GLINT);
+          .replace('#include <emissivemap_fragment>', GLINT)
+          .replace('#include <aomap_fragment>', SPECULAR);
       };
       material.customProgramCacheKey = () => 'table3d-android-eye';
       this.materials.push(material);

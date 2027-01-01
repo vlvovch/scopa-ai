@@ -91,10 +91,10 @@ const GLINT = /* glsl */ `
   vec3 bounce = reflect( - normalize( vViewPosition ), normalize( normal ) );
   // A tall window up left, and a faint round answer low on the other side
   vec2 w = ( bounce.xy - vec2( - 0.36, 0.52 ) ) * mat2( 0.96, 0.28, - 0.28, 0.96 );
-  float window = ( 1.0 - smoothstep( 0.12, 0.2, abs( w.x ) ) ) * ( 1.0 - smoothstep( 0.17, 0.26, abs( w.y ) ) );
+  float window = ( 1.0 - smoothstep( 0.08, 0.17, abs( w.x ) ) ) * ( 1.0 - smoothstep( 0.12, 0.22, abs( w.y ) ) );
   float answer = 1.0 - smoothstep( 0.05, 0.2, length( bounce.xy - vec2( 0.42, - 0.5 ) ) );
   float front = step( 0.0, bounce.z + 0.2 );
-  totalEmissiveRadiance += vec3( 1.0, 0.96, 0.9 ) * ( window * 1.25 + answer * 0.22 ) * front;
+  totalEmissiveRadiance += vec3( 1.0, 0.96, 0.9 ) * ( window * 0.62 + answer * 0.07 ) * front;
   totalEmissiveRadiance += diffuseColor.rgb * eyeShape.w * mix( 0.25, 1.0, eyeIrisMask );
 }
 `;
@@ -171,22 +171,28 @@ const DEEP_GLINT = /* glsl */ `
 {
   vec3 bounce = reflect( - normalize( vViewPosition ), normalize( normal ) );
   // A window up left with rounded corners, soft enough not to flicker when it is three pixels wide
-  vec2 w = abs( ( bounce.xy - vec2( - 0.35, 0.5 ) ) * mat2( 0.97, 0.24, - 0.24, 0.97 ) ) - vec2( 0.09, 0.12 );
+  vec2 w = abs( ( bounce.xy - vec2( - 0.35, 0.5 ) ) * mat2( 0.97, 0.24, - 0.24, 0.97 ) ) - vec2( 0.065, 0.09 );
   float away = length( max( w, 0.0 ) ) + min( max( w.x, w.y ), 0.0 );
   float window = 1.0 - smoothstep( 0.04, 0.1 + fwidth( away ), away );
   // and what the table throws back, low on the other side
   float answer = 1.0 - smoothstep( 0.0, 0.3, length( ( bounce.xy - vec2( 0.4, - 0.52 ) ) * vec2( 1.0, 1.35 ) ) );
   float front = step( 0.0, bounce.z + 0.2 );
-  totalEmissiveRadiance += ( vec3( 1.0, 0.96, 0.9 ) * window * 1.3 + vec3( 1.0, 0.8, 0.6 ) * answer * answer * 0.2 ) * front;
+  totalEmissiveRadiance += ( vec3( 1.0, 0.96, 0.9 ) * window * 0.7 + vec3( 1.0, 0.8, 0.6 ) * answer * answer * 0.09 ) * front;
   totalEmissiveRadiance += diffuseColor.rgb * eyeShape.w * mix( 0.25, 1.0, eyeIrisMask );
 }
 `;
 
-/** After the lamps: what else they mirror would only fog the pupil. */
+/** After the lamps: one window is enough. What else they mirror, points of light and the glow of the place, only fogs the pupil. */
+const SPECULAR = /* glsl */ `
+#include <aomap_fragment>
+reflectedLight.directSpecular *= 0.12;
+reflectedLight.indirectSpecular *= 0.3;
+`;
+
 const DEEP_SPECULAR = /* glsl */ `
 #include <aomap_fragment>
-reflectedLight.directSpecular *= 0.12 * eyeShade;
-reflectedLight.indirectSpecular *= 0.5 * eyeShade;
+reflectedLight.directSpecular *= 0.08 * eyeShade;
+reflectedLight.indirectSpecular *= 0.3 * eyeShade;
 `;
 
 const back = new Quaternion();
@@ -232,11 +238,9 @@ export class Eyes {
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', `#include <common>\n${PARS}${deep ? DEEP_PARS : ''}`)
           .replace('#include <color_fragment>', deep ? DEEP_COLOR : COLOR)
-          .replace('#include <emissivemap_fragment>', deep ? DEEP_GLINT : GLINT);
-        if (!deep) return;
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <lights_physical_pars_fragment>', DEEP_LIGHT)
-          .replace('#include <aomap_fragment>', DEEP_SPECULAR);
+          .replace('#include <emissivemap_fragment>', deep ? DEEP_GLINT : GLINT)
+          .replace('#include <aomap_fragment>', deep ? DEEP_SPECULAR : SPECULAR);
+        if (deep) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', DEEP_LIGHT);
       };
       material.customProgramCacheKey = () => (deep ? 'table3d-eye-deep' : 'table3d-eye');
       this.materials.push(material);

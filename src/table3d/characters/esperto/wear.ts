@@ -70,7 +70,7 @@ export function lenses(): Mesh<BufferGeometry, MeshPhysicalMaterial> {
   const geometry = mergeGeometries(pair);
   [disc, ...pair].forEach((g) => g.dispose());
   const material = glassMaterial({ color: 0xfff3da, opacity: 0.035, roughness: 0.05 });
-  material.envMapIntensity = 0.35;
+  material.envMapIntensity = 0.2;
   // A broad soft streak, as a lamp behind the player would leave it
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
@@ -79,8 +79,8 @@ export function lenses(): Mesh<BufferGeometry, MeshPhysicalMaterial> {
         float across = dot( bounce.xy, vec2( 0.8, - 0.6 ) );
         float streak = ( 1.0 - smoothstep( 0.03, 0.09, abs( across + 0.16 ) ) ) + 0.6 * ( 1.0 - smoothstep( 0.01, 0.05, abs( across + 0.01 ) ) );
         float rim = pow( 1.0 - saturate( normal.z ), 3.0 );
-        totalEmissiveRadiance += vec3( 1.0, 0.95, 0.85 ) * streak * 0.16;
-        diffuseColor.a = saturate( diffuseColor.a + streak * 0.2 + rim * 0.08 );
+        totalEmissiveRadiance += vec3( 1.0, 0.95, 0.85 ) * streak * 0.07;
+        diffuseColor.a = saturate( diffuseColor.a + streak * 0.1 + rim * 0.08 );
       }
     `);
   };
