@@ -10,8 +10,7 @@ import type { AvailableOpponents } from './opponents';
 import { AppleIntelligenceIcon } from '../../components/UI/AppleIntelligenceIcon';
 import { useT } from '../../i18n/LanguageContext';
 import type { Translation } from '../../i18n/en';
-import { LanguageToggle } from '../../components/UI/LanguageToggle';
-import { StartFullscreenButton } from '../../components/UI/FullscreenButton';
+import { StartCorners } from '../../components/UI/StartCorners';
 import { GameSwitcher } from '../../components/UI/GameSwitcher';
 import { TableViewToggle } from '../../components/UI/TableViewToggle';
 import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
@@ -616,34 +615,10 @@ export function StartScreen({
 
   return (
     <div className={styles.container}>
-      <LanguageToggle />
-      <StartFullscreenButton />
       {onSwitchGame && <OtherGameAnnouncement game="briscola" onSwitchGame={onSwitchGame} />}
       <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
-      {onOpenSettings && (
-        <button
-          onClick={onOpenSettings}
-          title={t.settings.title}
-          aria-label={t.settings.title}
-          style={{
-            position: 'fixed',
-            top: 'calc(0.75rem + var(--safe-top, 0px))',
-            left: '0.75rem',
-            zIndex: 50,
-            padding: '6px 10px',
-            fontSize: '1.2rem',
-            lineHeight: 1,
-            background: 'rgba(0, 0, 0, 0.3)',
-            border: 'none',
-            borderRadius: '10px',
-            cursor: 'pointer',
-            backdropFilter: 'blur(2px)',
-          }}
-        >
-          ⚙️
-        </button>
-      )}
       <div ref={card} className={styles.content}>
+        <StartCorners onOpenSettings={onOpenSettings} />
         {onSwitchGame && (
           <div className={switcherStyles.startScreenRow}>
             <span className={styles.label} style={{ marginBottom: 0 }}>{t.common.chooseGame}</span>

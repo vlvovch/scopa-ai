@@ -18,6 +18,7 @@
 }
 
 .content {
+  position: relative; /* StartCorners */
   background: linear-gradient(180deg, #1e3a2f 0%, #0d1f17 100%);
   border: 2px solid var(--color-accent);
   border-radius: 12px;

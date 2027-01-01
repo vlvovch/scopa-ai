@@ -1,0 +1,60 @@
+/* The small buttons of the start screens: settings and fullscreen on the left,
+   the language on the right. */
+
+.left,
+.right {
+  position: fixed;
+  top: calc(0.75rem + var(--safe-top, 0px));
+  z-index: 50;
+  display: flex;
+}
+
+.left {
+  left: 0.75rem;
+  gap: 0.5rem;
+}
+
+.right {
+  right: 0.75rem;
+  gap: 4px;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 10px;
+  backdrop-filter: blur(2px);
+}
+
+/* In a wide window the corners are far from everything: there they stand on
+   both sides of the card, which they are in (its position is relative). From
+   900px on there is room beside the wider card of the game chooser too. Not in
+   the desktop-site rescue (index.css), a column as narrow as a phone. */
+@media (min-width: 900px) {
+  :global(html:not(.dmode)) .left,
+  :global(html:not(.dmode)) .right {
+    position: absolute;
+    top: 0;
+  }
+
+  :global(html:not(.dmode)) .left {
+    left: auto;
+    right: calc(100% + 1rem);
+  }
+
+  :global(html:not(.dmode)) .right {
+    right: auto;
+    left: calc(100% + 1rem);
+  }
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  font-size: 1.2rem;
+  line-height: 1;
+  color: var(--color-text-secondary);
+  background: rgba(0, 0, 0, 0.3);
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  backdrop-filter: blur(2px);
+}

@@ -1,9 +1,11 @@
 // Compact flag-based language switcher for the start screens. The full
 // Settings modal is only reachable in-game, so without this a user who
 // lands on the entry screen in the wrong language has no way to switch.
-// Fixed to the top-right corner; flags stay readable in any language.
+// At the top right, beside the card in a wide window (StartCorners.module.css);
+// flags stay readable in any language.
 
 import { useLanguage, type Language } from '../../i18n/LanguageContext';
+import styles from './StartCorners.module.css';
 
 const OPTIONS: { value: Language; flag: string; name: string }[] = [
   { value: 'en', flag: '🇬🇧', name: 'English' },
@@ -16,18 +18,7 @@ export function LanguageToggle() {
     <div
       role="group"
       aria-label="Language / Lingua"
-      style={{
-        position: 'fixed',
-        top: 'calc(0.75rem + var(--safe-top, 0px))',
-        right: '0.75rem',
-        zIndex: 50,
-        display: 'flex',
-        gap: '4px',
-        padding: '4px',
-        background: 'rgba(0, 0, 0, 0.3)',
-        borderRadius: '10px',
-        backdropFilter: 'blur(2px)',
-      }}
+      className={styles.right}
     >
       {OPTIONS.map((option) => {
         const active = language === option.value;

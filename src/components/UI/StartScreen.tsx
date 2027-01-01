@@ -11,8 +11,7 @@ import { ClaudeIcon } from './ClaudeIcon';
 import { OpenRouterIcon } from './OpenRouterIcon';
 import { OpenRouterModelOptions } from './OpenRouterModelOptions';
 import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_FREE_ROUTER, STRONGEST_SCOPA_OPENROUTER_MODEL, isFreeOpenRouterModel, freeOpenRouterModels, normalizeOpenRouterSelection, getCachedOpenRouterModel, isMandatoryReasoningModel, isOpenRouterCatalogueLoaded, openRouterModelDisplayName } from '../../ai/openrouterProvider';
-import { LanguageToggle } from './LanguageToggle';
-import { StartFullscreenButton } from './FullscreenButton';
+import { StartCorners } from './StartCorners';
 import { useT } from '../../i18n/LanguageContext';
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
@@ -699,34 +698,10 @@ export function StartScreen({
 
   return (
     <div className={styles.container}>
-      <LanguageToggle />
-      <StartFullscreenButton />
       {onSwitchGame && <OtherGameAnnouncement game="scopa" onSwitchGame={onSwitchGame} />}
       <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
-      {onOpenSettings && (
-        <button
-          onClick={onOpenSettings}
-          title={t.settings.title}
-          aria-label={t.settings.title}
-          style={{
-            position: 'fixed',
-            top: 'calc(0.75rem + var(--safe-top, 0px))',
-            left: '0.75rem',
-            zIndex: 50,
-            padding: '6px 10px',
-            fontSize: '1.2rem',
-            lineHeight: 1,
-            background: 'rgba(0, 0, 0, 0.3)',
-            border: 'none',
-            borderRadius: '10px',
-            cursor: 'pointer',
-            backdropFilter: 'blur(2px)',
-          }}
-        >
-          ⚙️
-        </button>
-      )}
       <div ref={card} className={styles.content}>
+        <StartCorners onOpenSettings={onOpenSettings} />
         {onSwitchGame && (
           <div className={switcherStyles.startScreenRow}>
             <span className={styles.label} style={{ marginBottom: 0 }}>{t.common.chooseGame}</span>

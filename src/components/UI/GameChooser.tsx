@@ -32,8 +32,8 @@ export function GameChooser({ defaultGame, onChoose }: GameChooserProps) {
   const order: GameId[] = [defaultGame, ...GAME_IDS.filter((g) => g !== defaultGame)];
   return (
     <div className={styles.screen} data-testid="game-chooser">
-      <LanguageToggle />
       <div className={styles.card}>
+        <LanguageToggle />
         <h1 className={styles.title}>{t.common.chooseGame}</h1>
         <div className={styles.options}>
           {order.map((id) => (

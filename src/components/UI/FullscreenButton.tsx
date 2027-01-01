@@ -3,7 +3,7 @@
 // controls of the 2D table and of the 3D table. It stays on from the start
 // screen into the game.
 
-import { useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { useT } from '../../i18n/LanguageContext';
 import { isFullscreen, offersFullscreen, onFullscreenChange, toggleFullscreen } from '../../platform/fullscreen';
 
@@ -31,35 +31,13 @@ export function useFullscreen(): Fullscreen | null {
   };
 }
 
-export function FullscreenButton({ className, style }: { className?: string; style?: CSSProperties }) {
+export function FullscreenButton({ className }: { className?: string }) {
   const fullscreen = useFullscreen();
   if (!fullscreen) return null;
   const { label, icon, toggle } = fullscreen;
   return (
-    <button type="button" className={className} style={style} onClick={toggle} title={label} aria-label={label} data-testid="fullscreen-button">
+    <button type="button" className={className} onClick={toggle} title={label} aria-label={label} data-testid="fullscreen-button">
       {icon}
     </button>
-  );
-}
-
-/** On the start screens, beside the gear in the top left corner. */
-export function StartFullscreenButton() {
-  return (
-    <FullscreenButton
-      style={{
-        position: 'fixed',
-        top: 'calc(0.75rem + var(--safe-top, 0px))',
-        left: '4rem',
-        zIndex: 50,
-        display: 'flex',
-        padding: '6px 10px',
-        color: 'var(--color-text-secondary)',
-        background: 'rgba(0, 0, 0, 0.3)',
-        border: 'none',
-        borderRadius: '10px',
-        cursor: 'pointer',
-        backdropFilter: 'blur(2px)',
-      }}
-    />
   );
 }
