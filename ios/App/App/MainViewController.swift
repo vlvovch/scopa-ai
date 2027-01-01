@@ -11,5 +11,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(AppleIntelligencePlugin())
         bridge?.registerPluginInstance(KeepAwakePlugin())
         bridge?.registerPluginInstance(ReviewPlugin())
+        bridge?.registerPluginInstance(VibrationPlugin())
+        bridge?.registerPluginInstance(InvitePlugin())
     }
 }

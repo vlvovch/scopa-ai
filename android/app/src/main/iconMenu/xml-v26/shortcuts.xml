@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The menu of the app's icon: links that the web layer knows (src/platform/openedLinks.ts).
+     They go through ShortcutActivity, or Android would start the app over. The build puts in
+     the app's id (app/build.gradle): a debug build has another one, and Android looks up no
+     text for it here. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/shortcut_scopa"
+        android:shortcutId="scopa"
+        android:shortcutShortLabel="@string/shortcut_scopa">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="playscopa://scopa"
+            android:targetClass="net.vovchenko.scopaai.ShortcutActivity"
+            android:targetPackage="${applicationId}" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_briscola"
+        android:shortcutId="briscola"
+        android:shortcutShortLabel="@string/shortcut_briscola">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="playscopa://briscola"
+            android:targetClass="net.vovchenko.scopaai.ShortcutActivity"
+            android:targetPackage="${applicationId}" />
+    </shortcut>
+    <shortcut
+        android:icon="@drawable/shortcut_friend"
+        android:shortcutId="friend"
+        android:shortcutShortLabel="@string/shortcut_friend">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="playscopa://friend"
+            android:targetClass="net.vovchenko.scopaai.ShortcutActivity"
+            android:targetPackage="${applicationId}" />
+    </shortcut>
+</shortcuts>

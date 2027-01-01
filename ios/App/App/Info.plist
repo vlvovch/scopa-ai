@@ -65,6 +65,34 @@
       </array>
     </dict>
 	</dict>
+	<!-- The menu of the app's icon: each type is a playscopa:// link (SceneDelegate) -->
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>scopa</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Scopa</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>7.circle</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>briscola</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Briscola</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>crown</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
+			<string>friend</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>PlayWithAFriend</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>person.2</string>
+		</dict>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

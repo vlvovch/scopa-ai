@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- None before Android 8, which has no icons of this kind (src/main/iconMenu) -->
+<shortcuts />

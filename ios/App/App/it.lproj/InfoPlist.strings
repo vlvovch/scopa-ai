@@ -4,3 +4,4 @@
    esistere la cartella (docs/ios.md, "Language"). L'interfaccia è
    localizzata nel bundle web (src/i18n). */
 "CFBundleDisplayName" = "Scopa AI";
+"PlayWithAFriend" = "Gioca con un amico";

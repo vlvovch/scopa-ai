@@ -11,6 +11,8 @@
 //   https://playscopa.net/?join=BRISCOLA-AB12     query form
 //   playscopa://join/BRISCOLA-AB12               custom scheme (simulator /
 //                                                pre-verification fallback)
+// The menu one gets by holding the app's icon speaks the same language:
+//   playscopa://scopa, playscopa://briscola, playscopa://friend
 import { DEFAULT_GAME, gameFromRoomCode, isGameId, parseJoinCode, type GameId } from '../games/gameSelection';
 import { IS_NATIVE_BUILD } from './native';
 import { invitePath } from './sitePath';
@@ -91,7 +93,12 @@ export interface IncomingLink {
   joinCode: string | null;
   /** Game named by a /scopa or /briscola path (or ?game=), if any. */
   game: GameId | null;
+  /** "Play with a friend" in the menu of the app's icon. */
+  friend?: true;
 }
+
+/** What the menu of the app's icon offers (Info.plist UIApplicationShortcutItems, android/app/src/main/iconMenu). */
+export type IconChoice = GameId | 'friend';
 
 const CUSTOM_SCHEME = new RegExp(`^${APP_URL_SCHEME}:/*(localhost(?=[/?#]|$)/*)?`, 'i');
 
@@ -110,6 +117,7 @@ export function parseIncomingLink(url: string | null | undefined): IncomingLink 
     return none;
   }
   const pathname = parsed.pathname;
+  if (parsed.hostname === 'localhost' && /^\/friend\/?$/i.test(pathname)) return { ...none, friend: true };
   const joinCode = parseJoinCode(pathname, parsed.search);
   const pathMatch = pathname.match(/^\/(scopa|briscola)\/?$/i);
   const queryGame = parsed.searchParams.get('game')?.toLowerCase();
@@ -124,9 +132,11 @@ export function parseIncomingLink(url: string | null | undefined): IncomingLink 
 /**
  * The in-app path that makes the existing router and lobbies pick an
  * incoming link up: /join/CODE for invitations, /<game> for a game link.
+ * /friend is no address of the game, only a name for that link (openedLinks.ts).
  */
 export function pathForIncomingLink(link: IncomingLink): string | null {
   if (link.joinCode) return `/join/${link.joinCode}`;
   if (link.game) return `/${link.game}`;
+  if (link.friend) return '/friend';
   return null;
 }

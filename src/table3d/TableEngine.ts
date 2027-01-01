@@ -10,6 +10,7 @@ import {
   type TableActions, type TableCloth, type TableSnapshot, type VenueId,
 } from './contract';
 import { SPEED_MULTIPLIER, type OpponentVoice } from '../hooks/useSettings';
+import { feel } from '../platform/vibration';
 import { CardTable } from './cards/CardTable';
 import type { Size2D } from './cards/layout';
 import { createCharacter } from './characters';
@@ -581,6 +582,7 @@ export class TableEngine {
     }
     const cards = this.cards = new CardTable({
       stage, deck: options!.deck, manner: (snapshot) => this.director.mannerFor(snapshot), sounds: this.sounds,
+      felt: () => feel('card'),
     });
     cards.setActions(this.actions);
     cards.setSpeed(SPEED_MULTIPLIER[options!.speed]);

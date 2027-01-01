@@ -85,6 +85,12 @@ describe('migrateStoredSettings', () => {
     expect(damaged.speechBubbles).toBe(false);
     expect(migrateStoredSettings({ tableCloth: null }).tableCloth).toBe('place');
   });
+
+  it('vibrates unless the player has turned it off', () => {
+    expect(migrateStoredSettings({}).vibration).toBe(true);
+    expect(migrateStoredSettings({ vibration: false }).vibration).toBe(false);
+    expect(migrateStoredSettings({ vibration: 'no' }).vibration).toBe(true);
+  });
 });
 
 describe('what depends on the device', () => {

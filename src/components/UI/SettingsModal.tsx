@@ -84,7 +84,8 @@ function fontSizeIndex(scale: number | undefined): number {
 
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
-import { HAS_TABLE_3D } from '../../platform/native';
+import { HAS_TABLE_3D, IS_NATIVE_BUILD } from '../../platform/native';
+import { hasMotor, tryFeeling } from '../../platform/vibration';
 import { useBackButton } from '../../platform/backButton';
 import type { GameId } from '../../games/gameSelection';
 
@@ -628,6 +629,27 @@ export function SettingsModal({
                   <span className={styles.toggleKnob} />
                 </button>
               </div>
+              {IS_NATIVE_BUILD && hasMotor() && (
+                <>
+                  <div className={styles.toggleRow}>
+                    <span className={styles.toggleLabel}>{t.settings.vibration}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={settings.vibration}
+                      aria-label={t.settings.vibration}
+                      className={`${styles.toggle} ${settings.vibration ? styles.on : ''}`}
+                      onClick={() => {
+                        if (!settings.vibration) tryFeeling('strong');
+                        onUpdateSetting('vibration', !settings.vibration);
+                      }}
+                    >
+                      <span className={styles.toggleKnob} />
+                    </button>
+                  </div>
+                  <p className={styles.settingHint}>{t.settings.vibrationHint}</p>
+                </>
+              )}
             </div>
 
             <div className={styles.setting}>

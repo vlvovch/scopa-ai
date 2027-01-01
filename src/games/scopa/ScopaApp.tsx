@@ -41,6 +41,8 @@ import type { GameAppProps } from '../gameLoaders';
 import { getValidMoves } from './rules';
 import { getAppleAI, isAppleAvailable, isOnDeviceAIType, cancelOnDeviceRequests, prewarmAppleAI } from './ai';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
+import { useFelt, useVibration } from '../../hooks/useVibration';
+import { feel } from '../../platform/vibration';
 import { useUpdateReload } from '../../hooks/useUpdateReload';
 import { AI_PLAYERS, getGeminiAI, getGeminiSingleTurnAI, isAsyncAI, isGeminiAIType, isGeminiFreeAIType, isOpenAIAIType, isClaudeAIType, getGeminiTokenStats, getGeminiTokenDelta, resetGeminiTokenStats, startGeminiRound, endGeminiRound, getGeminiSingleTurnTokenStats, getGeminiSingleTurnTokenDelta, resetGeminiSingleTurnTokenStats, startGeminiSingleTurnRound, endGeminiSingleTurnRound, getOpenAI, getOpenAITokenStats, getOpenAITokenDelta, resetOpenAITokenStats, startOpenAIRound, endOpenAIRound, getOpenAISingleTurnAI, getOpenAISingleTurnTokenStats, getOpenAISingleTurnTokenDelta, resetOpenAISingleTurnTokenStats, startOpenAISingleTurnRound, endOpenAISingleTurnRound, getClaudeAI, getClaudeTokenStats, getClaudeTokenDelta, resetClaudeTokenStats, startClaudeRound, endClaudeRound, getClaudeSingleTurnAI, getClaudeSingleTurnTokenStats, getClaudeSingleTurnTokenDelta, resetClaudeSingleTurnTokenStats, startClaudeSingleTurnRound, endClaudeSingleTurnRound, isOpenRouterAIType, getOpenRouterAI, getOpenRouterTokenStats, getOpenRouterTokenDelta, resetOpenRouterTokenStats, startOpenRouterRound, endOpenRouterRound, cancelOpenRouterRequests, getGeminiFreeAI, getGeminiFreeTokenStats, getGeminiFreeTokenDelta, resetGeminiFreeTokenStats, startGeminiFreeRound, endGeminiFreeRound, newGeminiFreeGame, RateLimitError } from './ai';
 import type { ExtendedAIType, LLMAIContext, AnyAIPlayer, GeminiTokenStats, GeminiTokenDelta } from './ai';
@@ -173,7 +175,7 @@ function dropPoint(info: { point: { x: number; y: number } }): { x: number; y: n
   return { x: info.point.x, y: info.point.y };
 }
 
-function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps) {
+function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice, onIconChoiceHandled }: GameAppProps) {
   const { state, startGame, playCard, endRound, nextRound, showGameEnd, resetGame } = useGame();
   const { settings, updateSetting, resetSettings } = useSettings();
   // The deck sits on the dealer's side of the table, except in windows
@@ -450,6 +452,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Watch mode has no touch input for minutes: keep the screen from locking
   // while the bots play (released at game end, reset or unmount).
   useKeepAwake(isSpectatorMode && activeState.status !== 'idle' && activeState.status !== 'gameEnd');
+  const cardFelt = useVibration(settings.vibration && (!isSpectatorMode || multiplayer.gameState !== null), table3d.active);
+  useFelt(scopaCelebration.show);
+  useFelt(setteBelloCelebration.show);
 
   // Helper to check if an AI type is a Gemini variant (use exported function)
   const isGeminiAI = isGeminiAIType;
@@ -980,12 +985,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
     if (placeMove) {
       playCard(placeMove);
+      cardFelt();
       // Record last move for LLM context
       lastMoves.current.human = placeMove;
       setSelectedCard(null);
       setSelectedTableCards([]);
     }
-  }, [state.round.currentPlayer, state.round.table, playCard, isAnimationBlocking]);
+  }, [state.round.currentPlayer, state.round.table, playCard, cardFelt, isAnimationBlocking]);
 
   // Handle card drag start
   const handleCardDragStart = useCallback((card: Card) => {
@@ -1010,6 +1016,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       setTimeout(() => {
         playCard(move);
         playSound('capture'); // Play capture sound
+        cardFelt();
         // Play coin sound if any denari added to pile (played card or captured cards)
         if (move.cardPlayed.suit === 'coins' || move.capturedCards.some(c => c.suit === 'coins')) {
           playSound('coin');
@@ -1028,12 +1035,13 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       // No capture, just place
       playCard(move);
       playSound('play'); // Play card place sound
+      cardFelt();
       // Record last move for LLM context
       lastMoves.current.human = move;
       setSelectedCard(null);
       setSelectedTableCards([]);
     }
-  }, [playCard, playSound, turnMs]);
+  }, [playCard, playSound, cardFelt, turnMs]);
 
   // Handle a dragged card being released - play it if that was over the table
   const handleCardDrop = useCallback((card: Card, isOverTable: boolean) => {
@@ -1116,10 +1124,11 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     const placeMove = validMoves[0];
     playCard(placeMove);
     playSound('play'); // Play card place sound
+    cardFelt();
     // Record last move for LLM context
     lastMoves.current.human = placeMove;
     setSelectedCard(null);
-  }, [selectedCard, canOnlyPlace, validMoves, playCard, playSound]);
+  }, [selectedCard, canOnlyPlace, validMoves, playCard, playSound, cardFelt]);
 
   // Handle capture selection from modal
   const handleCaptureChoice = useCallback((move: Move) => {
@@ -2162,6 +2171,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // For your own place moves: instant, no animation (matches single-player)
     if (isMyMove && move.capturedCards.length === 0) {
       playSound('play');
+      cardFelt();
       setMultiplayerAnimatingCard(null);
       multiplayer.applyPendingState();
       return;
@@ -2179,6 +2189,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       // Brief delay, then apply state and start capture exit animation
       setTimeout(() => {
         playSound('capture');
+        cardFelt();
         // Check for coins in captured cards OR if the played card is a coin (it goes to capture pile too)
         const hasCoins = move.capturedCards.some(c => c.suit === 'coins') || move.cardPlayed.suit === 'coins';
         if (hasCoins) {
@@ -2275,7 +2286,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
 
     // No cleanup - timeouts will run to completion
     // The ref prevents re-processing the same move
-  }, [multiplayer.lastMove, multiplayer.playerId, multiplayer.nickname, multiplayer.opponentNickname, playSound, multiplayer.applyPendingState, turnMs, isDealing3D, table3d.waiting, whenLaid, newestMultiplayerMove]);
+  }, [multiplayer.lastMove, multiplayer.playerId, multiplayer.nickname, multiplayer.opponentNickname, playSound, cardFelt, multiplayer.applyPendingState, turnMs, isDealing3D, table3d.waiting, whenLaid, newestMultiplayerMove]);
 
   // Safety: clear animation state when lastMove is cleared (e.g., after applyPendingState)
   // This ensures the game doesn't get stuck if timeouts fail to clear the animation
@@ -2471,6 +2482,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       const won = multiplayer.gameEndData.finalScores[myId] > multiplayer.gameEndData.finalScores[oppId];
       if (won) {
         playSound('victory');
+        feel('win');
       }
       noteGameFinished(won);
     }
@@ -2670,20 +2682,12 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // is abandoned only after the confirmation; cancelling keeps it and
   // drops the invitation. An invitation for the other game hands over to
   // it with the code, so it mounts straight into its join lobby.
-  const applyInvite = useCallback((code: string) => {
-    setConfirmInvite(null);
-    onInviteHandled?.();
-    const target = gameFromRoomCode(code) ?? DEFAULT_GAME;
+  /** The match on this device makes room for an online one. */
+  const leaveSoloGame = useCallback(() => {
     if (useWorkerMode) {
       stopSimulation();
       setUseWorkerMode(false);
       setWorkerFinalState(null);
-    }
-    // (Not where a seat in that very room is kept)
-    if ((inMultiplayerFlow || storedMpRoom() !== null) && storedMpRoom() !== code) {
-      multiplayer.leaveRoom();
-      setIsMultiplayerMode(false);
-      setInitialJoinCode(undefined);
     }
     if (activeState.status !== 'idle') {
       // The last round's summary: the match is over, only its result has not
@@ -2696,6 +2700,19 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     gameEpoch.current += 1;
     cancelOnDeviceRequests();
     cancelOpenRouterRequests();
+  }, [useWorkerMode, stopSimulation, activeState.status, activeState.isGameOver, activeState.gameMode, recordFinishedMatch, resetAllTokenStats, resetGame]);
+
+  const applyInvite = useCallback((code: string) => {
+    setConfirmInvite(null);
+    onInviteHandled?.();
+    const target = gameFromRoomCode(code) ?? DEFAULT_GAME;
+    // (Not where a seat in that very room is kept)
+    if ((inMultiplayerFlow || storedMpRoom() !== null) && storedMpRoom() !== code) {
+      multiplayer.leaveRoom();
+      setIsMultiplayerMode(false);
+      setInitialJoinCode(undefined);
+    }
+    leaveSoloGame();
     if (target !== 'scopa') {
       onSwitchGame?.(target, { joinCode: code });
       return;
@@ -2711,7 +2728,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     window.history.replaceState({}, '', invitePath(code));
     setInitialJoinCode(code);
     setIsMultiplayerMode(true);
-  }, [onInviteHandled, onSwitchGame, useWorkerMode, stopSimulation, inMultiplayerFlow, multiplayer, activeState.status, activeState.isGameOver, activeState.gameMode, recordFinishedMatch, resetAllTokenStats, resetGame]);
+  }, [onInviteHandled, onSwitchGame, inMultiplayerFlow, multiplayer, leaveSoloGame]);
 
   /**
    * Whether this invitation takes the player out of another room: the one on
@@ -2791,6 +2808,40 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
       }}
       onCancel={() => setConfirmSwitchGame(null)}
     />
+  );
+
+  // The menu of the app's icon (packaged apps): the other game, or a friend
+  const [confirmFriend, setConfirmFriend] = useState(false);
+  const playWithFriend = () => {
+    setConfirmFriend(false);
+    leaveSoloGame();
+    handleStartMultiplayer();
+  };
+  useEffect(() => {
+    if (!iconChoice) return;
+    onIconChoiceHandled?.();
+    if (iconChoice !== 'friend') requestSwitchGame(iconChoice);
+    else if (inMultiplayerFlow) return; // There already
+    else if (soloInProgress) setConfirmFriend(true);
+    else playWithFriend();
+    // Once for each choice, not on every state change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iconChoice]);
+
+  /** Every question that comes before something in progress is given up, for any screen. */
+  const leaveDialogs = (
+    <>
+      {switchGameDialog}
+      {inviteDialog}
+      <ConfirmDialog
+        isOpen={confirmFriend}
+        title={t.game.friendTitle}
+        message={t.game.inviteJoinMessage(GAME_NAMES.scopa)}
+        confirmLabel={t.multiplayer.leaveGame}
+        onConfirm={playWithFriend}
+        onCancel={() => setConfirmFriend(false)}
+      />
+    </>
   );
 
   // Handle play again from game end screen (also resets worker mode)
@@ -2878,7 +2929,9 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
     // Record when game reaches 'gameEnd' status (only once)
     if (activeState.status === 'gameEnd' && !gameRecorded.current) {
       recordFinishedMatch();
-      noteGameFinished(activeState.scores.human > activeState.scores.cpu);
+      const won = activeState.scores.human > activeState.scores.cpu;
+      noteGameFinished(won);
+      if (won) feel('win');
 
       // Play victory celebration sound
       playSound('victory');
@@ -3228,7 +3281,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onLeaveRoom={handleLeaveMultiplayer}
             />
           )}
-          {inviteDialog}
+          {leaveDialogs}
         </DeckProvider>
       );
     }
@@ -3260,7 +3313,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onLeaveRoom={handleLeaveMultiplayer}
             />
           )}
-          {inviteDialog}
+          {leaveDialogs}
         </DeckProvider>
       );
     }
@@ -3493,8 +3546,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
-        {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
         <RulesModal
           isOpen={showRules}
           onClose={() => setShowRules(false)}
@@ -3558,8 +3610,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
-        {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
         <StatsModal
           isOpen={showStats}
           onClose={() => setShowStats(false)}
@@ -3631,7 +3682,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
                 {t.multiplayer.leaveGame}
               </button>
             </div>
-            {inviteDialog}
+            {leaveDialogs}
           </DeckProvider>
         );
       }
@@ -3648,7 +3699,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               onUpdateNickname={multiplayer.updateNickname}
               onLeaveRoom={handleLeaveMultiplayer}
             />
-            {inviteDialog}
+            {leaveDialogs}
           </DeckProvider>
         );
       }
@@ -3698,7 +3749,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
               }
             }}
           />
-          {inviteDialog}
+          {leaveDialogs}
         </DeckProvider>
       );
     }
@@ -3758,8 +3809,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
-        {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
         <RulesModal
           isOpen={showRules}
           onClose={() => setShowRules(false)}
@@ -3957,7 +4007,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           }
           autoAdvance={isSpectatorMode && settings.autoAdvanceSpectator}
         />
-        {inviteDialog}
+        {leaveDialogs}
       </DeckProvider>
     );
   }
@@ -3985,7 +4035,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
           roundHistory={activeState.roundHistory}
           categoryTotals={activeState.categoryTotals}
         />
-        {inviteDialog}
+        {leaveDialogs}
       </DeckProvider>
     );
   }
@@ -4037,8 +4087,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         shows3D={table3d.active}
         openrouterLogin={openrouterLogin}
       />
-      {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
       <StatsModal
         isOpen={showStats}
         onClose={() => setShowStats(false)}

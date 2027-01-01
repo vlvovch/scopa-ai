@@ -50,6 +50,18 @@ android {
     }
 }
 
+// The menu of the app's icon has to name the app it belongs to
+android.applicationVariants.configureEach { variant ->
+    def made = layout.buildDirectory.dir("generated/iconMenu/${variant.name}")
+    def menu = tasks.register("iconMenu${variant.name.capitalize()}", Copy) {
+        inputs.property('applicationId', variant.applicationId)
+        from 'src/main/iconMenu'
+        into made
+        expand applicationId: variant.applicationId
+    }
+    variant.registerGeneratedResFolders(files(made).builtBy(menu))
+}
+
 repositories {
     flatDir{
         dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'

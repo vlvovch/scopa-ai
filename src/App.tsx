@@ -16,7 +16,8 @@ import {
 } from './games/gameSelection';
 import { invitePath } from './platform/sitePath';
 import { IS_NATIVE_BUILD } from './platform/native';
-import { APP_INVITE_EVENT, markLinkDone, type AppInviteDetail } from './platform/openedLinks';
+import { APP_ICON_EVENT, APP_INVITE_EVENT, markLinkDone, type AppIconDetail, type AppInviteDetail } from './platform/openedLinks';
+import type { IconChoice } from './platform/links';
 import {
   GameLoadBoundary,
   GameLoadErrorScreen,
@@ -139,6 +140,25 @@ function App() {
     setPendingInvite(null);
   }, [pendingInvite]);
 
+  // The same for the menu of the app's icon: the other game, or a friend
+  const [iconChoice, setIconChoice] = useState<IconChoice | null>(null);
+  useEffect(() => {
+    if (!IS_NATIVE_BUILD) return;
+    const onChoice = (event: Event) => {
+      event.preventDefault(); // Taken
+      setIconChoice((event as CustomEvent<AppIconDetail>).detail.choice);
+    };
+    window.addEventListener(APP_ICON_EVENT, onChoice);
+    return () => window.removeEventListener(APP_ICON_EVENT, onChoice);
+  }, []);
+  const onIconChoiceHandled = useCallback(() => setIconChoice(null), []);
+  // It answers the first visit's question too
+  useEffect(() => {
+    if (!showChooser || !iconChoice || iconChoice === 'friend') return;
+    setIconChoice(null);
+    chooseGame(iconChoice);
+  }, [showChooser, iconChoice, chooseGame]);
+
   // The page the server sent is written for one game: index.html for the
   // build's game (it/index.html, the Italian home page, too), briscola/index.html
   // and it/briscola/index.html for the other one on the main site
@@ -186,6 +206,8 @@ function App() {
               onSwitchGame={onSwitchGame}
               pendingInvite={pendingInvite}
               onInviteHandled={onInviteHandled}
+              iconChoice={iconChoice}
+              onIconChoiceHandled={onIconChoiceHandled}
             />
           </Suspense>
         </GameLoadBoundary>

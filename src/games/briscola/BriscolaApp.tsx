@@ -142,6 +142,8 @@ import { isAsyncAI, type AnyAIPlayer, type LLMAIContext } from './ai/types';
 import { availableOpponents, whoCanPlay } from './opponents';
 import { getAppleBriscolaAI, startAppleBriscolaRound, endAppleBriscolaRound, cancelOnDeviceRequests } from './ai/apple';
 import { useKeepAwake } from '../../hooks/useKeepAwake';
+import { useVibration } from '../../hooks/useVibration';
+import { feel } from '../../platform/vibration';
 import { useUpdateReload } from '../../hooks/useUpdateReload';
 import type { AIPlayer } from './ai/types';
 import { useRoundOdds } from './hooks/useRoundOdds';
@@ -681,7 +683,7 @@ function mpToBriscolaAppState(
   return { status: 'playing', game };
 }
 
-function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps) {
+function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice, onIconChoiceHandled }: GameAppProps) {
   const t = useT();
   const [state, dispatch] = useReducer(reducer, { status: 'idle' } as AppState);
   const { settings, updateSetting, resetSettings } = useSettings();
@@ -1080,6 +1082,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
   );
   /** For the analytics events: a ref, so that switching tables sends nothing. */
   const viewShown = useLatest<TableView>(table3d.active ? '3d' : '2d');
+  const cardFelt = useVibration(settings.vibration && (gameMode !== 'watch' || multiplayer.gameState !== null), table3d.active);
   // Until then the 3D table is made for whoever would sit there
   const [startMode, setStartMode] = useState<BriscolaGameMode>('play');
   const nextOpponent = () => {
@@ -1252,6 +1255,40 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       onCancel={() => setConfirmSwitchGame(null)}
     />
   );
+
+  // The menu of the app's icon (packaged apps): the other game, or a friend
+  const [confirmFriend, setConfirmFriend] = useState(false);
+  const playWithFriend = () => {
+    setConfirmFriend(false);
+    confirmRestart();
+    setIsMultiplayerMode(true);
+  };
+  useEffect(() => {
+    if (!iconChoice) return;
+    onIconChoiceHandled?.();
+    if (iconChoice !== 'friend') requestSwitchGame(iconChoice);
+    else if (inMultiplayer) return; // There already
+    else if (soloInProgress) setConfirmFriend(true);
+    else playWithFriend();
+    // Once for each choice, not on every state change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [iconChoice]);
+
+  /** Every question that comes before something in progress is given up, for any screen. */
+  const leaveDialogs = (
+    <>
+      {switchGameDialog}
+      {inviteDialog}
+      <ConfirmDialog
+        isOpen={confirmFriend}
+        title={t.game.friendTitle}
+        message={t.game.inviteJoinMessage(GAME_NAMES.briscola)}
+        confirmLabel={t.multiplayer.leaveGame}
+        onConfirm={playWithFriend}
+        onCancel={() => setConfirmFriend(false)}
+      />
+    </>
+  );
   const stats = useBriscolaStats();
 
   // Resolve the chosen model id for an opponent name (undefined for non-LLMs).
@@ -1340,7 +1377,9 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       state.game.roundHistory
     );
     trackGameCompleted({ game: 'briscola', mode: 'solo', opponent: opponentName === 'apple' || modelFor(opponentName) ? 'ai' : 'cpu', view: viewShown.current });
-    noteGameFinished(state.game.scores.human > state.game.scores.cpu);
+    const won = state.game.scores.human > state.game.scores.cpu;
+    noteGameFinished(won);
+    if (won) feel('win');
   }, [state, opponentName, bestOf, stats, gameMode, modelFor, viewShown]);
 
   // Clear the dedup id whenever a new match starts.
@@ -1372,7 +1411,9 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     if (multiplayer.gameEndData && !multiplayer.gameEndData.seenBefore && !multiplayerCompletedTracked.current) {
       multiplayerCompletedTracked.current = true;
       trackGameCompleted({ game: 'briscola', mode: 'multiplayer', opponent: 'human', view: viewShown.current });
-      noteGameFinished(multiplayer.gameEndData.winner === multiplayer.playerId);
+      const won = multiplayer.gameEndData.winner === multiplayer.playerId;
+      noteGameFinished(won);
+      if (won) feel('win');
     }
     if (!multiplayer.gameEndData) {
       multiplayerCompletedTracked.current = false;
@@ -1680,6 +1721,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       // Lead play: the card just appears in the trick area. Play the
       // light "card down" sound immediately and commit.
       play('play');
+      if (onlineMove.byPlayer === multiplayer.playerId) cardFelt();
       applyPendingState();
       return;
     }
@@ -1714,6 +1756,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
     if (table3d.waiting) setMpTrickAnim({ followCard, follower, winner, held: true });
     whenSeen(() => {
       play('play');
+      if (follower === 'human') cardFelt();
       setMpTrickAnim({ followCard, follower, winner });
       t = setTimeout(() => whenSeen(() => {
         play('capture');
@@ -1842,9 +1885,10 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       lastMovesRef.current.human = move;
       roundMovesRef.current.push(move);
       play('play');
+      cardFelt();
       dispatch({ type: 'HUMAN_PLAY', move });
     },
-    [play, gameMode, stateNow]
+    [play, cardFelt, gameMode, stateNow]
   );
 
   // Build a display label that includes the model when available — so every
@@ -2115,8 +2159,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
-        {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
         <StatsModal
           isOpen={isStatsOpen}
           onClose={() => setIsStatsOpen(false)}
@@ -2159,7 +2202,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
             </button>
           </div>
         </div>
-        {inviteDialog}
+        {leaveDialogs}
       </>
     );
   }
@@ -2179,7 +2222,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           onUpdateNickname={multiplayer.updateNickname}
           onLeaveRoom={exitMultiplayer}
         />
-        {inviteDialog}
+        {leaveDialogs}
       </>
     );
   }
@@ -2223,7 +2266,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           onJoinRoom={multiplayer.joinRoom}
           onBack={exitMultiplayer}
         />
-        {inviteDialog}
+        {leaveDialogs}
       </>
     );
   }
@@ -2291,8 +2334,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
           shows3D={table3d.active}
           openrouterLogin={openrouterLogin}
         />
-        {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
         <StatsModal
           isOpen={isStatsOpen}
           onClose={() => setIsStatsOpen(false)}
@@ -2394,8 +2436,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
         shows3D={table3d.active}
         openrouterLogin={openrouterLogin}
       />
-      {switchGameDialog}
-        {inviteDialog}
+        {leaveDialogs}
       <StatsModal
         isOpen={isStatsOpen}
         onClose={() => setIsStatsOpen(false)}

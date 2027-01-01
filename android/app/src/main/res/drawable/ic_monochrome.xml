@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon's three cards for themed icons (Android 13+), which the system draws
+     in one colour: only the shape counts. In front the seven of coins. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group>
+        <!-- All but the card in front and a gap around it -->
+        <clip-path android:pathData="M0,0h108v108h-108zM45,31.8a4.2,4.2 0 0,0 -4.2,4.2v34a4.2,4.2 0 0,0 4.2,4.2h18a4.2,4.2 0 0,0 4.2,-4.2v-34a4.2,4.2 0 0,0 -4.2,-4.2z" />
+        <group
+            android:pivotX="39.5"
+            android:pivotY="56"
+            android:rotation="-20">
+            <path
+                android:fillAlpha="0.65"
+                android:fillColor="#fff"
+                android:pathData="M31.85,38.75h15.3a2.6,2.6 0 0,1 2.6,2.6v29.3a2.6,2.6 0 0,1 -2.6,2.6h-15.3a2.6,2.6 0 0,1 -2.6,-2.6v-29.3a2.6,2.6 0 0,1 2.6,-2.6z" />
+        </group>
+        <group
+            android:pivotX="68.5"
+            android:pivotY="56"
+            android:rotation="20">
+            <path
+                android:fillAlpha="0.65"
+                android:fillColor="#fff"
+                android:pathData="M60.85,38.75h15.3a2.6,2.6 0 0,1 2.6,2.6v29.3a2.6,2.6 0 0,1 -2.6,2.6h-15.3a2.6,2.6 0 0,1 -2.6,-2.6v-29.3a2.6,2.6 0 0,1 2.6,-2.6z" />
+        </group>
+    </group>
+    <path
+        android:fillColor="#fff"
+        android:pathData="M45.3,33.5h17.4a2.8,2.8 0 0,1 2.8,2.8v33.4a2.8,2.8 0 0,1 -2.8,2.8h-17.4a2.8,2.8 0 0,1 -2.8,-2.8v-33.4a2.8,2.8 0 0,1 2.8,-2.8zM45.90,40.40a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM56.70,40.40a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM51.30,48.20a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM45.90,54.60a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM56.70,54.60a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM45.90,65.60a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0zM56.70,65.60a2.7,2.7 0 1,0 5.4,0a2.7,2.7 0 1,0 -5.4,0z" />
+</vector>

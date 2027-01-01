@@ -39,6 +39,8 @@ describe('parseIncomingLink', () => {
     expect(parseIncomingLink('https://playscopa.net/?game=briscola')).toEqual({ joinCode: null, game: 'briscola' });
     expect(parseIncomingLink('https://playscopa.net/privacy.html')).toEqual({ joinCode: null, game: null });
     expect(parseIncomingLink('not a url')).toEqual({ joinCode: null, game: null });
+    expect(parseIncomingLink('playscopa://friend')).toEqual({ joinCode: null, game: null, friend: true });
+    expect(parseIncomingLink('https://playscopa.net/friend')).toEqual({ joinCode: null, game: null }); // The icon's menu only
     expect(parseIncomingLink(undefined)).toEqual({ joinCode: null, game: null });
   });
 

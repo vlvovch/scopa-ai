@@ -64,6 +64,8 @@ describe('the cards', () => {
   let table: CardTable;
   let time: number;
   let heard: Heard[];
+  /** When the phone in the hand answers. */
+  let felt: number[];
   /** Speed of the friction, frame by frame. */
   let rubbed: Array<{ at: number; speed: number }>;
   let manner: PlayManner;
@@ -104,11 +106,13 @@ describe('the cards', () => {
         },
         rub: (_, speed) => void rubbed.push({ at: time, speed }),
       },
+      felt: () => void felt.push(time),
     });
     table.update(first);
     run(settled);
     heard = [];
     rubbed = [];
+    felt = [];
   };
 
   beforeEach(() => {
@@ -232,6 +236,8 @@ describe('the cards', () => {
       expect(only('land')).toHaveLength(1);
       expect(Math.abs(only('land')[0].at - flat)).toBeLessThan(1.1 * FRAME);
       expect(names()).toEqual(['join', 'land']);
+      expect(felt).toHaveLength(1);
+      expect(Math.abs(felt[0] - flat)).toBeLessThan(1.1 * FRAME);
     });
 
     it('are heard as they come out of the hand, and land where they are let go', () => {
@@ -256,6 +262,7 @@ describe('the cards', () => {
       table.dragEnd(ray, true);
       run(1);
       expect(names()).toEqual(['join', 'join']);
+      expect(felt).toEqual([]);
     });
 
     it.each([['at once', true], ['when the game has not taken them', false]])('are heard as they get back there, however far that is (%s)', (_, cancelled) => {
@@ -350,8 +357,22 @@ describe('the cards', () => {
       rubbed = [];
       table.update(capture(taken, scopa));
       run(3);
+      expect(felt).toHaveLength(1); // The card that takes, not those it takes along
     };
     const { pile } = layoutFor(WIDTH / HEIGHT, 'scopa');
+
+    it.each([['before the card is down', 0.05], ['before it has set off', 0]])('are felt once also where the game is ahead of a slow phone (%s)', (_, sec) => {
+      make(midGame);
+      const taken = TABLE.slice(0, 1);
+      if (sec > 0) {
+        table.update({ ...midGame, canAct: false, play: { seat: 'human', card: HUMAN[0], captured: taken, phase: 'moving' } });
+        run(sec);
+        expect(felt).toEqual([]);
+      }
+      table.update(capture(taken));
+      run(3);
+      expect(felt).toHaveLength(1);
+    });
 
     it('are drawn over the cloth as fast as one sees it, and drop on the pile', () => {
       take(TABLE.slice(0, 2));

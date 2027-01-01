@@ -114,6 +114,24 @@
   text-align: left;
 }
 
+/* The packaged apps: the phone's share sheet */
+.inviteButton {
+  width: 100%;
+  margin-bottom: var(--space-5);
+  padding: 0.8rem 1rem;
+  background: var(--color-accent);
+  border: none;
+  border-radius: 8px;
+  color: #1a1a1a;
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.inviteButton:active {
+  filter: brightness(0.9);
+}
+
 /* Waiting Indicator */
 .waitingIndicator {
   display: flex;

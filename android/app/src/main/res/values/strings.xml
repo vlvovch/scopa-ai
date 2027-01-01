@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Scopa AI</string>
-    <string name="title_activity_main">Scopa AI</string>
+    <string name="app_name" translatable="false">Scopa AI</string>
+    <string name="title_activity_main" translatable="false">Scopa AI</string>
+    <string name="shortcut_scopa" translatable="false">Scopa</string>
+    <string name="shortcut_briscola" translatable="false">Briscola</string>
+    <string name="shortcut_friend">Play with a friend</string>
 </resources>

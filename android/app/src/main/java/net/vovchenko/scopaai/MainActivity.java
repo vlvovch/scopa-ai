@@ -22,6 +22,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BuildInfoPlugin.class);
         registerPlugin(KeepAwakePlugin.class);
         registerPlugin(ReviewPlugin.class);
+        registerPlugin(VibrationPlugin.class);
+        registerPlugin(InvitePlugin.class);
         registerPlugin(PreviousAppPlugin.class);
         super.onCreate(savedInstanceState);
     }

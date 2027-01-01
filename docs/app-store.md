@@ -1125,6 +1125,9 @@ Tried in the iPhone Simulator (a match taken over from the older app, the switch
 middle of it, a move by dragging, going on after a restart), not yet as an app on a real
 iPhone. Before submitting:
 
+- New in the same version, for "What's New": vibration, "Invite a friend" with the share
+  sheet, the menu of the app's icon, the dark and tinted icon. The vibration has to be
+  felt on a real iPhone first (docs/ios.md, Vibration).
 - The pictures that show it are for this version only. Look whether "AI models" and
   "Live odds" have the ceramic figures.
 - **Age rating:** a glass of wine and a glass of spirits stand on the table. Answer the

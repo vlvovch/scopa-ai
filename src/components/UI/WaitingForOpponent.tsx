@@ -3,7 +3,9 @@
 import { useState, useCallback } from 'react';
 import { useT } from '../../i18n/LanguageContext';
 import styles from './WaitingForOpponent.module.css';
+import { DEFAULT_GAME, GAME_NAMES, gameFromRoomCode } from '../../games/gameSelection';
 import { inviteUrl } from '../../platform/links';
+import { IS_NATIVE_BUILD } from '../../platform/native';
 
 interface WaitingForOpponentProps {
   roomCode: string;
@@ -30,6 +32,13 @@ export function WaitingForOpponent({
   // Generate the share URL (the page origin on the website; the game's
   // public domain inside the packaged app — see src/platform/links.ts)
   const shareUrl = inviteUrl(roomCode);
+
+  /** The phone's own share sheet (the packaged apps). */
+  const handleInvite = async (button: HTMLElement) => {
+    const text = t.multiplayer.inviteText(GAME_NAMES[gameFromRoomCode(roomCode) ?? DEFAULT_GAME], roomCode);
+    const { shareInvite } = await import('../../platform/invitePlugin');
+    await shareInvite(text, shareUrl, button.getBoundingClientRect());
+  };
 
   const handleCopyCode = useCallback(async () => {
     try {
@@ -118,6 +127,12 @@ export function WaitingForOpponent({
             </button>
           </div>
         </div>
+
+        {IS_NATIVE_BUILD && (
+          <button type="button" className={styles.inviteButton} onClick={(e) => void handleInvite(e.currentTarget)}>
+            {t.multiplayer.inviteFriend}
+          </button>
+        )}
 
         {/* Waiting indicator */}
         <div className={styles.waitingIndicator}>

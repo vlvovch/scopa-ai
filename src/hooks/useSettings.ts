@@ -86,6 +86,8 @@ export interface GameSettings {
   autoAdvanceSpectator: boolean;
   /** Enable sound effects */
   soundEnabled: boolean;
+  /** Cards, scopas and a match won are felt in the hand (the packaged apps, on phones that can: src/platform/vibration.ts) */
+  vibration: boolean;
   /** User-provided Gemini API key (BYOK) */
   geminiApiKey: string;
   /** User-provided OpenAI API key (BYOK) */
@@ -170,6 +172,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   thinkingLevel: 'medium',
   autoAdvanceSpectator: true,
   soundEnabled: true,
+  vibration: true,
   geminiApiKey: '',
   openaiApiKey: '',
   claudeApiKey: '',
@@ -231,6 +234,7 @@ export function migrateStoredSettings(parsed: Record<string, unknown>): GameSett
   }
   if (merged.briscolaConversationMode !== 'singleturn') merged.briscolaConversationMode = 'multiturn';
   if (typeof merged.tableMusic !== 'boolean') merged.tableMusic = DEFAULT_SETTINGS.tableMusic;
+  if (typeof merged.vibration !== 'boolean') merged.vibration = DEFAULT_SETTINGS.vibration;
   if (typeof merged.speechBubbles !== 'boolean') merged.speechBubbles = DEFAULT_SETTINGS.speechBubbles;
   merged.settingsVersion = SETTINGS_VERSION;
   return merged;

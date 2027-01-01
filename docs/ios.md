@@ -52,7 +52,7 @@ Inspector to the running web view.
 | Start-up | `src/main.tsx` → `src/platform/bootstrap.ts` (hydrate storage, cold-launch link, listeners, status bar, splash) |
 | Storage | `src/platform/storage.ts` (facade) + `src/platform/nativeStores.ts` (Preferences, Filesystem, Keychain) |
 | Keychain plugin | `ios/App/App/SecureStoragePlugin.swift`, registered by `ios/App/App/MainViewController.swift` (created in `SceneDelegate.swift`) |
-| Other local plugins | `BuildInfoPlugin.swift` (build facts for the analytics gate, the app's language), `AppleIntelligencePlugin.swift`, `KeepAwakePlugin.swift`, `ReviewPlugin.swift` (rating prompt), all registered in `MainViewController.swift` and listed in `project.pbxproj` |
+| Other local plugins | `BuildInfoPlugin.swift` (build facts for the analytics gate, the app's language), `AppleIntelligencePlugin.swift`, `KeepAwakePlugin.swift`, `ReviewPlugin.swift` (rating prompt), `VibrationPlugin.swift`, `InvitePlugin.swift` (share sheet), all registered in `MainViewController.swift` and listed in `project.pbxproj` |
 | Invitation links | `src/platform/links.ts` (public game domains, incoming URL parsing) |
 | Website-only HTML | `<!-- @web-only:start/end -->` blocks in `index.html`, stripped by `vite.config.ts` for the native build |
 | Safe areas | `--safe-top` / `--safe-bottom` on `html.native` (`src/index.css`) |
@@ -179,6 +179,17 @@ VITE_PROXY_URL=https://playscopa.net
   asked again, and a seat kept in another room is not given up without asking,
   whichever game is on screen. (Only a cold launch with a link goes straight to
   its lobby.)
+- **Invite a friend**, in the waiting room of an online game, opens the system's
+  share sheet with a sentence, the code and the link (`src/platform/invitePlugin.ts`,
+  `InvitePlugin.swift`). The website has the code and the link to copy, as before.
+- **The menu of the app's icon** (hold it on the home screen) offers Scopa, Briscola
+  and "Play with a friend": `UIApplicationShortcutItems` in `Info.plist`, titles in
+  `*.lproj/InfoPlist.strings`. `SceneDelegate` makes a link of each (`playscopa://scopa`,
+  `playscopa://briscola`, `playscopa://friend`), and `openedLinks.ts` does the rest. On a
+  cold launch a game's entry opens that game, and the app opens with it from then on.
+  While the app runs, the game on screen asks first if something in progress would
+  be lost. "Play with a friend" is the online lobby of the game on screen. An
+  invitation still to be answered comes before all of it.
 - The app registers the custom scheme **`playscopa://`** so links work
   before Universal Links are verified. Simulator test:
 
@@ -306,6 +317,27 @@ for nothing. Not played through: a real game ending in the app (the four
 call sites in `ScopaApp.tsx` and `BriscolaApp.tsx`). To see it on a
 device, run a Debug build from Xcode and win the third finished game; a
 TestFlight build never shows the prompt.
+
+## Vibration
+
+`src/platform/vibration.ts` decides when, `VibrationPlugin.swift` how:
+
+| | felt | iPhone | Android |
+|---|---|---|---|
+| `card` | the player's own card touches the table (the opponent's do not) | light impact | `CONTEXT_CLICK` |
+| `strong` | a scopa or the sette bello, whoever takes it | heavy impact | `LONG_PRESS` |
+| `win` | the match is won | success | two ticks and a `LONG_PRESS` |
+
+The 2D table gives the tap with its sound, the 3D table when the card really
+comes down (`felt` of `CardTable`), also with the sound off. Nothing in a watched game.
+The switch is in Settings under Sound (`vibration`, on by default), only where
+there is a motor: not on an iPad, in the Simulator or on the website. The
+phone's own setting (System Haptics, Touch feedback) counts as well. Of two in the
+same moment the stronger one is kept (on a slow phone a card can land after its scopa).
+
+Not felt yet on a real iPhone. In the Simulator (2027-01-01, iPhone 17 Pro, iOS 26.5):
+the switch is not shown, the icon menu works from a closed app and during a match, the
+share sheet opens, and the dark and the tinted icon appear on the home screen.
 
 ## Sounds
 
@@ -502,6 +534,8 @@ category is simply absent and a remembered choice falls back to the CPU.
   enlarged 1.35× on 2026-09-19 (it covered 63% of the width and read as a
   blob at list sizes); the felt and the three cards are unchanged, and the
   file has no alpha channel (App Store Connect rejects transparent icons).
+  Its dark and tinted versions (iOS 18 and later) are made from it by
+  `scripts/icons/ios_variants.py`: run that again when the icon changes.
 - **Version:** `MARKETING_VERSION` / `CURRENT_PROJECT_VERSION` in
   `ios/Signing.xcconfig`; the in-app footer shows the git-derived build
   version like the website.

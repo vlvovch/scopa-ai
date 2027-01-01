@@ -9,6 +9,7 @@
 // the main chunk resolves in place (no extra request).
 import type { ComponentType } from 'react';
 import type { GameId } from './gameSelection';
+import type { IconChoice } from '../platform/links';
 
 export interface GameAppProps {
   /**
@@ -28,6 +29,13 @@ export interface GameAppProps {
    */
   pendingInvite?: string | null;
   onInviteHandled?: () => void;
+  /**
+   * Chosen in the menu of the app's icon while the app is running: the other
+   * game, or an online game with a friend in this one. Same rules for
+   * whatever is in progress; taken at once (onIconChoiceHandled).
+   */
+  iconChoice?: IconChoice | null;
+  onIconChoiceHandled?: () => void;
 }
 
 type GameAppModule = { default: ComponentType<GameAppProps> };

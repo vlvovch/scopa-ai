@@ -2,13 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const A = 'https://playscopa.net/join/SCOPA-AAAA', B = 'playscopa://join/BRISCOLA-BBBB';
 
+interface Detail {
+  joinCode?: string;
+  choice?: string;
+}
+
 /** The app as Capacitor 8 runs it, and the page in it, which can be loaded again. */
 function app(system: 'ios' | 'android') {
   let named: string | undefined; // iOS: the last link, Android: the one the app started with
   const kept: string[] = [];
   let listener: ((opened: { url: string }) => void) | null = null;
   const session = new Map<string, string>(), saved = new Map<string, string>();
-  const page = { asked: [] as string[], path: '/', listens: true };
+  const page = { asked: [] as string[], chosen: [] as string[], path: '/', listens: true };
   const queue: Array<() => void> = []; // The shell answers in order
 
   const shell = {
@@ -39,18 +44,19 @@ function app(system: 'ios' | 'android') {
       listener = null;
       page.listens = false;
       vi.resetModules();
-      vi.stubGlobal('CustomEvent', class { constructor(public type: string, public init: { detail: { joinCode: string } }) {} });
+      vi.stubGlobal('CustomEvent', class { constructor(public type: string, public init: { detail: Detail }) {} });
       vi.stubGlobal('window', {
         sessionStorage: { getItem: (k: string) => session.get(k) ?? null, setItem: (k: string, v: string) => void session.set(k, v) },
         location: { get pathname() { return page.path; } },
         history: { replaceState: (_: unknown, __: string, path: string) => { page.path = path; } },
         // As dispatchEvent: false once a listener has cancelled the event
-        dispatchEvent: (event: { init: { detail: { joinCode: string } } }) => {
-          if (page.listens) page.asked.push(event.init.detail.joinCode);
+        dispatchEvent: ({ init: { detail } }: { init: { detail: Detail } }) => {
+          if (page.listens && detail.joinCode) page.asked.push(detail.joinCode);
+          if (page.listens && detail.choice) page.chosen.push(detail.choice);
           return !page.listens;
         },
       });
-      vi.doMock('./storage', () => ({ storage: { get: (k: string) => saved.get(k) ?? null } }));
+      vi.doMock('./storage', () => ({ storage: { get: (k: string) => saved.get(k) ?? null, set: (k: string, v: string) => void saved.set(k, v) } }));
       const links = await import('./openedLinks');
       const start = links.takeOpenedLinks(shell);
       await vi.advanceTimersByTimeAsync(1);
@@ -123,12 +129,54 @@ describe.each(['ios', 'android'] as const)('a link the %s app is opened with', (
     expect(page.path).toBe('/join/SCOPA-AAAA');
   });
 
-  it('that names only a game does nothing while the app runs, nor later', async () => {
-    const { tap, load, page } = app(system);
+  it("from the icon's menu goes to the game while the app runs, once for every choice", async () => {
+    const { tap, load, page, saved } = app(system);
     await load();
     tap('playscopa://briscola');
+    tap('playscopa://friend');
+    expect(page).toMatchObject({ path: '/', asked: [], chosen: ['briscola', 'friend'] });
+    tap('playscopa://friend');
+    expect(page.chosen).toEqual(['briscola', 'friend', 'friend']);
     await load();
-    expect(page).toMatchObject({ path: '/', asked: [] });
+    expect(page).toMatchObject({ path: '/', asked: [], chosen: ['briscola', 'friend', 'friend'] });
+    expect(saved.size).toBe(0); // The game asks first, if there is anything to lose
+  });
+
+  it("from the icon's menu starts the app with that game, which it opens with from then on", async () => {
+    const { tap, load, page, saved } = app(system);
+    tap('playscopa://briscola', 'start');
+    await load();
+    expect(page).toMatchObject({ path: '/briscola', asked: [], chosen: [] });
+    expect(saved.get('selected-game')).toBe('briscola');
+  });
+
+  it("from the icon's menu starts the app for a game with a friend: the game on screen sees to it", async () => {
+    const { tap, load, page, saved } = app(system);
+    tap('playscopa://friend', 'start');
+    await load();
+    expect(page).toMatchObject({ path: '/', asked: [], chosen: ['friend'] });
+    await load();
+    expect(page.chosen).toEqual(['friend']);
+    expect(saved.size).toBe(0);
+  });
+
+  it("from the icon's menu never takes the seat in a room either", async () => {
+    const { tap, load, stop, page, saved } = app(system);
+    saved.set('scopa-mp-session', JSON.stringify({ roomCode: 'SCOPA-CCCC' }));
+    await load();
+    stop();
+    tap('playscopa://briscola');
+    await load();
+    expect(page).toMatchObject({ path: '/', chosen: ['briscola'] });
+    expect(saved.has('selected-game')).toBe(false);
+  });
+
+  it("from the icon's menu does nothing against an invitation that is still open", async () => {
+    const { tap, load, page } = app(system);
+    await load();
+    tap(A);
+    tap('playscopa://briscola');
+    expect(page).toMatchObject({ asked: ['SCOPA-AAAA'], chosen: [] });
   });
 
   it('is asked about again while its question is open', async () => {

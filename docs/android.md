@@ -48,6 +48,10 @@ android`): `capacitor.config.ts` picks the id and the bundle by it.
 | Sounds | the website's MP3s as they are (`VITE_NATIVE_SOUND_FORMAT=mp3`), so the bundle can be built without a Mac |
 | Language | the first of the player's languages that is English or Italian, or the one picked under App languages (Android 13+, `res/xml/locales_config.xml`) |
 | Rating prompt | `ReviewPlugin.java`, Google Play's in-app review; same rules as on iOS (`src/platform/review.ts`). Google decides whether it appears, and it never does in a copy that is not from the store |
+| Vibration | `VibrationPlugin.java`, the system's own touches: no permission, and none where the player has turned touch feedback off ([ios.md](ios.md#vibration) has the list) |
+| Invite a friend | `InvitePlugin.java`: Android's share sheet |
+| Menu of the icon | `src/main/iconMenu` (Android 8 and later; the build puts in the app's id), the same three entries and links as on iOS. They go through `ShortcutActivity`: Android clears the task such an entry opens in, and with `MainActivity` there the game on screen would start over |
+| Themed icon | `drawable/ic_monochrome.xml`, the three cards as a shape (Android 13 and later, if the player has chosen themed icons) |
 | On-device AI | none |
 | Analytics | `platform: android`, as the first app. Only a release build on a real phone sends anything (`BuildInfoPlugin.java`, [analytics.md](analytics.md)) |
 | Permissions | internet, and the state of the network: without that one the page believes to be online in airplane mode. Neither is asked for |
@@ -207,6 +211,20 @@ On the emulator with Android 15 and web view 159, a debug build:
   takes its place), the old one and half a new one (the old one counts), only half
   a new one (no match, no error, and the half is gone).
 
-Not tried: the ceramic figures on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
+### Vibration, invitation, icon menu (2027-01-01)
+
+On the same emulator, which lists every vibration (`dumpsys vibrator_manager`)
+but cannot say how one feels:
+
+- A card of one's own gives a tap in Scopa (2D and 3D) and in Briscola (2D), the
+  opponent's none; a scopa the strong one, a match won the small pattern.
+  Turning the switch on gives a sample (that it stops them: `vibration.test.ts`).
+- The icon menu opens each game and the lobby, from a closed app and a running
+  one, without loading the page again; it asks first during a match and in a
+  waiting room. The app id must be written into the menu (`src/main/iconMenu`):
+  as a reference to a text Android took the number for the name.
+- "Invite a friend" opens the share sheet; the themed icon on the home screen.
+
+Not tried: how the vibration feels, the ceramic figures on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
 against a cloud AI, invitation links verified by the store's signature, the
 rating prompt.

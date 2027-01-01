@@ -39,6 +39,8 @@ export interface CardTableOptions {
   seed?: () => number;
   /** Whoever makes the sounds; left out, the cards move in silence. */
   sounds?: TableSounds;
+  /** A card of the player's own has touched the table: what the phone in the hand answers. */
+  felt?: () => void;
 }
 
 export interface LabelPoints {
@@ -188,6 +190,9 @@ export class CardTable implements InputTarget {
   private readonly meshes: CardMeshes;
   private readonly manner: CardTableOptions['manner'];
   private readonly sounds: TableSounds | null;
+  private readonly felt: CardTableOptions['felt'];
+  /** The player's own card on its way to the table, until it is felt there. */
+  private coming: Body | null = null;
   private readonly seed: () => number;
   private readonly input: CardInput;
   private readonly drag: DragMotion;
@@ -232,6 +237,7 @@ export class CardTable implements InputTarget {
     this.stage = stage;
     this.manner = options.manner;
     this.sounds = options.sounds ?? null;
+    this.felt = options.felt;
     this.seed = options.seed ?? Math.random;
     this.layout = layoutFor(stage.size.aspect, 'scopa');
     this.slots = new TableSlots(this.layout.grids);
@@ -716,6 +722,8 @@ export class CardTable implements InputTarget {
   /** Animations off: what has jumped to its place gets one sound, however much it was. */
   private jump(moves: readonly Move[]): void {
     const { sounds } = this;
+    const own = moves.find(({ from }) => from.zone === 'hand' && from.seat === 'human');
+    if (own && own.place.zone !== 'hand') this.felt?.();
     const heard = (zones: readonly Where['zone'][]) => moves.find(({ from, place }) => zones.includes(place.zone) && from.zone !== place.zone);
     const won = heard(['pile', 'scopa']);
     const move = won ?? heard(['table', 'trick', 'play']) ?? heard(['hand']);
@@ -734,6 +742,7 @@ export class CardTable implements InputTarget {
       .sort((a, b) => Number(b.where.zone === 'deck') - Number(a.where.zone === 'deck') || a.motion.pose.position.y - b.motion.pose.position.y);
     const scattered = order.filter(({ where }) => where.zone !== 'deck');
     this.stoops = 0;
+    this.coming = null;
     order.forEach((body, i) => {
       const loose = body.where.zone !== 'deck';
       body.id = null;
@@ -912,7 +921,7 @@ export class CardTable implements InputTarget {
       return;
     }
     const sec = place.seat === 'human' && from.zone === 'hand' ? TURN_MS_3D.playerMove : TURN_MS_3D.move;
-    this.sendToTable(body, seconds(sec) * 0.94, seconds(waits));
+    this.sendToTable(body, seconds(sec) * 0.94, place.seat === 'human', seconds(waits));
     this.comesDown(this.backlog(body) * this.speed);
   }
 
@@ -1034,11 +1043,11 @@ export class CardTable implements InputTarget {
     this.settle(body);
     this.showFace(body);
     if (from.zone === 'play' && from.moving) body.motion.detach();
-    else this.sendToTable(body, seconds(TURN_MS_3D.playerMove));
+    else this.sendToTable(body, seconds(TURN_MS_3D.playerMove), from.zone === 'hand' && from.seat === 'human');
   }
 
-  /** From the hand to the table, with some weight, after so many seconds. */
-  private sendToTable(body: Body, sec: number, wait = 0): void {
+  /** From the hand to the table, with some weight, after so many seconds. `own`: the player's. */
+  private sendToTable(body: Body, sec: number, own: boolean, wait = 0): void {
     const released = this.dropped?.body === body || this.dragged === body;
     // A little higher or flatter each time, a little to one side
     const [height, side, pace] = [vary(), vary(), vary()];
@@ -1054,8 +1063,19 @@ export class CardTable implements InputTarget {
       tilt: released ? 0 : 0.3 + 0.12 * height,
       bend: 0.07 + 0.02 * side,
       ease: released ? carry : toss,
-      land: () => body.motion.nudge(0.6 + 0.3 * height, -0.4 * side),
+      land: () => {
+        body.motion.nudge(0.6 + 0.3 * height, -0.4 * side);
+        if (own) this.touchedBy(body);
+      },
     });
+    if (own) this.coming = body;
+  }
+
+  /** The player's own card is down; felt once, however it got there. */
+  private touchedBy(body: Body): void {
+    if (this.coming !== body) return;
+    this.coming = null;
+    this.felt?.();
   }
 
   /** Seconds until nothing on the table may be raised any more. */
@@ -1149,6 +1169,8 @@ export class CardTable implements InputTarget {
       this.settle(body);
       body.wantedShine = 0;
       body.motion.interrupt();
+      // On a slow phone the game takes the card before it is down
+      this.touchedBy(body);
     }
 
     // A card that was thrown lies away from the hand
@@ -1212,7 +1234,8 @@ export class CardTable implements InputTarget {
       let time = 0;
       if (from.zone === 'hand') {
         this.showFace(body);
-        this.fly(body, { ...this.touchdown('land', lay[i].position, { loud: 0.9 }), sec: reach, via: lay[i], lift: 0.5, tilt: 0.3 });
+        if (from.seat === 'human') this.coming = body;
+        this.fly(body, { ...this.touchdown('land', lay[i].position, { loud: 0.9 }), sec: reach, via: lay[i], lift: 0.5, tilt: 0.3, land: () => this.touchedBy(body) });
         time = reach;
       }
       body.motion.steps.push({

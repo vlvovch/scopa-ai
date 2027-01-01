@@ -4,3 +4,4 @@
    exist (docs/ios.md, "Language"). The interface itself is localized in
    the web bundle (src/i18n). */
 "CFBundleDisplayName" = "Scopa AI";
+"PlayWithAFriend" = "Play with a friend";

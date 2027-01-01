@@ -12,8 +12,8 @@
 // stopped the page, and the event went nowhere. A link whose question is still
 // open is noted, and asked about again.
 import { invitePath } from './sitePath';
-import { parseJoinCode } from '../games/gameSelection';
-import { parseIncomingLink, pathForIncomingLink } from './links';
+import { isGameId, parseJoinCode, saveGamePreference } from '../games/gameSelection';
+import { parseIncomingLink, pathForIncomingLink, type IconChoice, type IncomingLink } from './links';
 import { storedRoom } from '../multiplayer/storedSeat';
 
 /** Window event with an invitation for the React tree (src/App.tsx), which cancels it to say that it has it. */
@@ -21,6 +21,13 @@ export const APP_INVITE_EVENT = 'app-invite';
 
 export interface AppInviteDetail {
   joinCode: string;
+}
+
+/** The same for what was chosen in the menu of the app's icon while the game is on screen. */
+export const APP_ICON_EVENT = 'app-icon-choice';
+
+export interface AppIconDetail {
+  choice: IconChoice;
 }
 
 /** The part of @capacitor/app used here. */
@@ -71,21 +78,32 @@ export function markLinkDone(path: string): void {
 const hasOtherSeat = (joinCode: string | null) =>
   (['scopa', 'briscola'] as const).some((game) => ![null, joinCode].includes(storedRoom(game)));
 
-let waiting: string | null = null;
+/** For the React tree, as soon as it listens. */
+let waiting: { type: string; detail: AppInviteDetail | AppIconDetail } | null = null;
 
-/** To the React tree, as soon as it listens; the link opened last counts. */
+function deliver(): void {
+  if (!waiting) return;
+  const event = new CustomEvent(waiting.type, { detail: waiting.detail, cancelable: true });
+  if (window.dispatchEvent(event)) setTimeout(deliver, 100);
+  else waiting = null;
+}
+
+/** An invitation; the one opened last counts. */
 function handOver(joinCode: string): void {
   const path = invitePath(joinCode);
   // It replaces one still open, and is a new question if it was answered before
   note(({ done, open }) => ({ done: without(path, open ? [...done, open] : done), open: path }));
-  waiting = joinCode;
+  waiting = { type: APP_INVITE_EVENT, detail: { joinCode } };
   deliver();
 }
-function deliver(): void {
-  if (!waiting) return;
-  const event = new CustomEvent<AppInviteDetail>(APP_INVITE_EVENT, { detail: { joinCode: waiting }, cancelable: true });
-  if (window.dispatchEvent(event)) setTimeout(deliver, 100);
-  else waiting = null;
+
+/** A choice from the icon's menu. Nothing against an invitation that is still to be answered. */
+function choose({ game, friend }: Pick<IncomingLink, 'game' | 'friend'>, path: string): void {
+  markLinkDone(path);
+  const choice = friend ? 'friend' : game;
+  if (!choice || readNotes()?.open) return;
+  waiting = { type: APP_ICON_EVENT, detail: { choice } };
+  deliver();
 }
 
 /**
@@ -105,7 +123,7 @@ export async function takeOpenedLinks(shell: LinkShell): Promise<void> {
     const path = pathForIncomingLink(link);
     if (!started) opened = path;
     else if (link.joinCode) handOver(link.joinCode);
-    else if (path) markLinkDone(path); // Names only a game: nothing to do while one is on screen
+    else if (path) choose(link, path);
   }).catch(() => {});
 
   // The shell answers in order: once it has answered this, a link that was
@@ -117,17 +135,21 @@ export async function takeOpenedLinks(shell: LinkShell): Promise<void> {
   let path = opened ?? (named && !before?.done.includes(named) ? named : null);
   const open = before?.open ?? null;
   if (open && !(path && parseJoinCode(path, ''))) {
-    if (path) markLinkDone(path); // Names only a game: nothing against an open question
+    if (path) markLinkDone(path); // From the icon's menu: nothing against an open question
     path = open;
   }
   if (!path) return;
   const joinCode = parseJoinCode(path, '');
-  if (before && hasOtherSeat(joinCode)) {
+  const link = parseIncomingLink(`https://localhost${path}`);
+  // The lobby has no address of its own, and a saved match may be in the way: the game sees to it
+  if (link.friend || (before && hasOtherSeat(joinCode))) {
     if (joinCode) handOver(joinCode);
-    else markLinkDone(path);
+    else choose(link, path);
     return;
   }
   if (open) markLinkDone(open); // This one, or one it replaces
   markLinkDone(path);
+  // Chosen by the player, as with the switch on the start screen: the app opens with it from now on
+  if (!joinCode && isGameId(link.game)) saveGamePreference(link.game);
   window.history.replaceState({}, '', path);
 }

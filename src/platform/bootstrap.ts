@@ -13,6 +13,8 @@ import { initNativeStorage, storage } from './storage';
 import { takeOpenedLinks } from './openedLinks';
 import { readAppLanguage, readNativeBuildInfo } from './buildInfo';
 import { probeAppleIntelligence } from './appleIntelligence';
+import { findMotor } from './vibrationPlugin';
+import { setMotor } from './vibration';
 import { pressBack } from './backButton';
 import { NATIVE_PLATFORM } from './native';
 import { setOnDeviceModel } from '../ai/onDeviceModel';
@@ -99,12 +101,13 @@ export interface NativeBootstrap {
 export async function bootstrapNative(): Promise<NativeBootstrap> {
   document.documentElement.classList.add('native');
   installViewportVars();
-  const [nativeStorage, nativeBuild, onDevice, appLanguage] = await Promise.all([
+  const [nativeStorage, nativeBuild, onDevice, appLanguage, motor] = await Promise.all([
     initNativeStorage(),
     readNativeBuildInfo(),
     // The plugin exists in the iOS app only
     NATIVE_PLATFORM === 'ios' ? probeAppleIntelligence() : { model: null, reason: 'none on Android' },
     readAppLanguage(),
+    findMotor(),
   ]);
   // The language the system chose for the app; the first render reads it when the
   // player has not picked one (src/i18n/LanguageContext.tsx).
@@ -118,6 +121,7 @@ export async function bootstrapNative(): Promise<NativeBootstrap> {
   // shell says the system model is usable; the start screens read this.
   setOnDeviceModel(onDevice.model, onDevice.reason);
   console.info(`[native] on-device model: ${onDevice.model ? 'available' : `unavailable (${onDevice.reason})`}`);
+  setMotor(motor);
   applyFontScaleSafe();
 
   // Opened through a universal link / custom scheme: the target path goes into
