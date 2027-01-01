@@ -544,7 +544,7 @@ export const en = {
     switchTo2d: 'Switch to the classic table',
     /** The notice for returning players (Table3DAnnouncement.tsx) */
     announceTitle: 'New: the 3D table',
-    announceBody: 'Sit down face to face with your opponent, with voices and music. You can go back to the classic table whenever you like.',
+    announceBody: 'Sit down face to face with your opponent, with voices and music. You can switch anytime.',
     announceTry: 'Try 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Easy', heuristic: 'Medium', expert: 'Hard' },

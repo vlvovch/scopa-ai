@@ -538,7 +538,7 @@ export const it: Translation = {
     switchTo3d: 'Passa al tavolo 3D',
     switchTo2d: 'Passa al tavolo classico',
     announceTitle: 'Novità: il tavolo 3D',
-    announceBody: 'Siediti faccia a faccia con l’avversario, con voci e musica. Puoi tornare al tavolo classico quando vuoi.',
+    announceBody: 'Siediti faccia a faccia con l’avversario, con voci e musica. Puoi cambiare quando vuoi.',
     announceTry: 'Prova il 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Facile', heuristic: 'Medio', expert: 'Difficile' },
