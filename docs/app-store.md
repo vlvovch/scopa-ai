@@ -1117,3 +1117,5 @@ Gemini from the proxy, so their notice stays true. Before submitting:
   (`public/privacy.html`, dated December 31, 2026).
 - Players who accepted the notice before see it once more before their
   next Free AI game (`ai-data-consent-free`, `src/ai/consent.ts`).
+- Check the [opponent emblems](opponent-rights.md) before
+  showing the new figures in the app or the store listing.

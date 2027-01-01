@@ -123,9 +123,9 @@ export function trunkParts(plan: BodyPlan, look: AndroidLook): SculptPart[] {
   const middle = seam(form.skin(look.shell), halfSpace([-1, 0, 0]));
   const seamed = plates.reduce((shape, plate) => seam(seam(shape, plate, 0), plate.flipped()), middle);
   const marked = look.trunk?.flank ? seamed.paint(box(3, 3, 3), { glow: CHEST_MARK }, 0.01) : seamed;
-  const chest = cutShoulders(marked, plan, look)
-    .cut(0.07, opening, beyond([0, 1, 0.42], [0, neckY, neckZ + neck]), arch)
-    .cut(0.02, set(slab(coreOutline(core, 0.028), 0.12, 0.01)))
+  const shell = cutShoulders(marked, plan, look)
+    .cut(0.07, opening, beyond([0, 1, 0.42], [0, neckY, neckZ + neck]), arch);
+  const chest = (core.inlaid ? shell : shell.cut(0.02, set(slab(coreOutline(core, 0.028), 0.12, 0.01))))
     // Dark in the depth of the collar
     .paint(limb([0, neckY - 0.68, neckZ], [0, neckY - 0.48, neckZ], neck + 0.1), look.joint, 0.045);
 
@@ -145,12 +145,14 @@ export function trunkParts(plan: BodyPlan, look: AndroidLook): SculptPart[] {
     .cut(0.03, ellipsoid(0.58 * k, 0.55, 0.34).at(0, -0.26, -0.24))
     .cut(0.02, halfSpace([0, 1, 0], [0, PELVIS_END, 0]));
 
-  const bezel = set(slab(coreOutline(core, 0.03), 0.03, 0.012).cut(0.008, slab(coreOutline(core, -0.002), 0.2, 0.002)));
-
-  return [
+  const parts: SculptPart[] = [
     { name: 'chest', shape: finish(look, 'chest', chest, (x) => x), cell: 0.049, bones: 'chest', boneMasks: followShoulders(plan, look) },
     { name: 'under', shape: under.skin(look.joint), cell: 0.051, ...WAIST_BONES, shadedBy: ['chest'], occlusionReach: 0.25 },
     { name: 'hips', shape: finish(look, 'hips', hips, (x) => x), cell: 0.05, bones: PELVIS },
-    { name: 'bezel', shape: bezel.skin(look.trim), cell: 0.0185, bones: 'chest' },
   ];
+  if (!core.inlaid) {
+    const bezel = set(slab(coreOutline(core, 0.03), 0.03, 0.012).cut(0.008, slab(coreOutline(core, -0.002), 0.2, 0.002)));
+    parts.push({ name: 'bezel', shape: bezel.skin(look.trim), cell: 0.0185, bones: 'chest' });
+  }
+  return parts;
 }

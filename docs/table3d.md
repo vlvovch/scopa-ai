@@ -810,10 +810,10 @@ and on a phone held upright, not from a close-up.
 | `scimmietta` | Scimmietta (random) | An organ-grinder's little monkey: red felt fez, gold-trimmed red waistcoat. Playful, distracted, delighted by everything, no idea what it is doing | warm red | piazza |
 | `furbo` | Furbo (heuristic) | A sly fox: tweed flat cap (coppola), waistcoat, neckerchief. Smirks, raises one eyebrow, thinks he is smarter than he is | burnt orange | osteria |
 | `esperto` | Esperto (expert) | An old snake: gold-rimmed round glasses, burgundy bow tie, dark borsalino. Unhurried, courteous, slightly menacing. Its cards stand in a wooden holder; it plays them with the tip of its tail | emerald | studio |
-| `claude` | Claude | The kind one. Warm ivory shell, copper seams, a soft rounded face, amber eyes, an ember-coloured light in the chest that breathes while it thinks. Curious, thoughtful, happy for you | terracotta | terrazza |
-| `gemini` | Gemini | The dreamer. A pearl face whose forehead fades into a skull of midnight-blue glass, in which a small night sky turns and has its weather: dawn, storm, a falling star. One blue eye, one violet. Quick | blue-violet | terrazza |
-| `gpt` | GPT, the Free AI too (GPT-6.2 Sol since 2026-12-31) | The perfectionist. Gloss white and black, square and broad, a row of black glass piano keys over the white skull that light up one by one while it thinks, mint light. Composed, polite, exact | mint | terrazza |
-| `openrouter` | any model | The one put together from many: panels of different colours over an open gunmetal frame, a brass-coloured face with a petrol panel round one eye, a mane of thick light-guiding cables, six status lamps. Busy, chatty | brass / violet | terrazza |
+| `claude` | Claude | The kind one. A broad ivory visor with amber eyes that curve in a smile, a terracotta wrap with copper trim and a rising sun with seven coral rays | terracotta | terrazza |
+| `gemini` | Gemini | The dreamer. A tapered midnight-blue visor with stars, one cyan eye and one violet. Twin faceted stars on a cobalt and pearl wrap match the eyes | blue-violet | terrazza |
+| `gpt` | GPT, the Free AI too (GPT-6.2 Sol since 2026-12-31) | Sol wears ivory porcelain and brass with a mint trefoil knot. Mint eyes follow the cards behind a curved visor. Three enamel cards at the temple light up in sequence while thinking. A fine ribbon follows the voice | mint | terrazza |
+| `openrouter` | any model | Relay, the switchboard operator. Violet and amber eyes behind an asymmetric smoked visor, six swept fibre-optic cables, an ivory and teal wrap with copper trim and a three-way switch | teal / copper | terrazza |
 | `apple` | on-device model | The small one. Smooth shells of satin pearl with light of all colours gliding under the surface, one lit spiral groove on the skull. Quiet, friendly, a little shy | pearl | terrazza |
 | `maschera` | a person online | A masked guest at the carnival: white bauta mask, black tricorn, cape. The face never moves; everything is in the tilt of the head and the hands | gold | piazza |
 
@@ -822,29 +822,47 @@ The places: `piazza`, a small town's square on the evening of a feast;
 `terrazza`, a terrace above the sea just after sunset. The place follows from the opponent (`HOME_VENUE` in `contract.ts`); there is
 no setting for it.
 
-The language models are played by **androids**, as films and book covers have
-taught everyone to imagine them, at home in the same handmade world:
+The language models are played by **androids**. Their shoulders, hands and
+fingers share a rig so that each can reach for the same cards. The dark
+mechanism shows through where the porcelain has to bend.
+
+- Claude, Gemini, Sol and Relay are the ceramic ones (`characters/ceramic/`).
+  The heads have distinct profiles. Glass, metal rims and expressive eyes
+  are drawn on the same surface in `Visor.ts`. The chest inlays in
+  `inlays.ts` are original designs drawn in the coordinates of the unposed
+  shell. They follow the existing heartbeat and brighten during reactions.
+  Before a store page or an app shows them: [opponent-rights.md](opponent-rights.md).
+- The kit's hands at the head are made for the narrower sculpted face. Whoever
+  touches the head in another place has it in `clips.ts`, and
+  `ceramic/hands.test.ts` fails if a finger reaches into the glass.
+- Relay cups a hand to one ear while thinking. A pulse travels over a
+  cable and down one branch of the switch to the amber hub. A glance
+  towards a new caller advances the pulse to the next cable. Both parts
+  of the effect share the route tracked in `openrouter/Voices.ts`.
+- Keep the eyes easy to read from across the table. Check motion with a
+  full hand of cards and at low quality before regenerating the portraits.
+
+Apple has a sculpted face (`android/AndroidHead.ts`). For it, and for whoever
+else gets one:
 
 - The build of a slim grown-up person (`characters/android/plan.ts`), not of a
   toy (`apple` is a tenth smaller): neck, shoulders, slender arms, long fingers.
-- A sculpted human face as a smooth faceplate: brow, nose, cheekbones, lips,
-  chin, real eyelids. Friendly and calm; stylised far enough that nobody
-  mistakes it for skin.
+- A human face as a smooth faceplate: brow, nose, cheekbones, lips, chin, real
+  eyelids. Friendly and calm; stylised far enough that nobody mistakes it for
+  skin.
 - Light shells over a dark mechanism. Fine even seams divide the shells; the
-  mechanism shows where a body has to bend (neck, behind the jaw, shoulders,
-  elbows, wrists, knuckles, waist).
-- The skull is part of the machine, not headgear: shells in the colour of the
-  face (or dark glass, or an open frame) divided by swept seams, with dark
-  mechanism between them at the sides and the back. A crown in one contrasting
+  mechanism shows where a body has to bend.
+- The skull is part of the machine, not headgear. A crown in one contrasting
   matte colour with an edge across the forehead reads as a bathing cap, one
   dark field or raised waves up there as hair. Judge the skull with the head
   bowed over the cards: that is how it is seen whenever a card is played.
 - Light as the sign of life: luminous irises, a ring at the temple, a core in
   the chest, thin lines. One colour each, used sparingly. The eyes come first.
-- No clothes, hats, logos or letters, and no likeness of a known robot,
-  a film character or a real person. Their shells are what they wear.
-- They move with precision and calm: quick starts, exact stops, small
-  asymmetries. The feelings are real.
+
+For all five: no clothes, hats or letters, no company's logo, and no likeness of
+a known robot, a film character or a real person.
+They move with precision and calm: quick starts, exact stops, small asymmetries.
+The feelings are real.
 
 ### What they feel
 
@@ -973,8 +991,8 @@ something lies there for the player to take (`nervous`, then `relieved` or
 ### Eyes and looks
 
 Furbo, Esperto, the masked guest and Scimmietta have the eyes of
-`characters/face/Eyes.ts`; the androids have their own (`android/eyeBalls.ts`),
-and all of them look around with `face/Gaze.ts`. The larger an eye, the sooner it
+`characters/face/Eyes.ts`. The androids use `android/eyeBalls.ts` or
+`ceramic/Visor.ts`. All of them look around with `face/Gaze.ts`. The larger an eye, the sooner it
 turns uncanny. What was done for Scimmietta's:
 
 - **Depth** (`EyeLook.socket`): the ball lies in the shade of its socket and of
@@ -995,7 +1013,16 @@ Whoever has neither `socket` nor a `manner` looks and moves as without them.
 
 Every line was recorded beforehand with a speech model on the developer's
 computer: one invented voice for each opponent, in English and in Italian.
-Players only load the recordings.
+Players only load the recordings. The visors read the rig's gaze and lids for
+the eyes and the jaw channel weighted by `speechBlend` for the speech ribbon. A
+silent gesture can open the jaw without lighting it.
+
+On the dev server, try `/scopa?table=3d&preview=claude`, changing `claude`
+to `gemini`, `gpt` or `openrouter`. Choose **Furbo (Medium)**. The CPU
+makes the moves and keeps its name and scores while the chosen portrait,
+animations and voice load. Production builds ignore the preview parameter.
+`/lab3d.html?lab=voices&who=claude&lang=en` plays individual lines with their
+gestures. Change `who` for each opponent or use `lang=it` for Italian.
 
 - **The voice packs** are `speech/packs/<persona>.<en|it>.voice`: a list of the
   lines and an MP3 for each, in one file (the format is at the top of
@@ -1402,8 +1429,9 @@ Where a pixel has two samples, below `high`, that is all, half or nothing: a qua
 made a pattern of dots on an M4.
 
 **An android** is a set of values for `characters/android/`; the heads of
-`android.ts` and `AndroidHead.ts` have the steps, `claude/` is the example. The
-kit's parts that are not plain from their names:
+`android.ts` and `AndroidHead.ts` have the steps. See `apple/` for a
+sculpted face, `ceramic/ceramic.ts` for a visor and `openrouter/Mane.ts`
+for the cables. The kit's parts that are not plain from their names:
 
 - `plan.ts` proportions; `bodyLook.ts` what may differ from body to body.
 - `shoulder.ts`: the arm ends in a ball that turns in a ring on the chest. The

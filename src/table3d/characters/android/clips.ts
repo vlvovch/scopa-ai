@@ -51,6 +51,11 @@ const JOY = { smileL: 0.85, smileR: 0.85, squint: 0.75, lidLow: 0.7, frown: 0, b
 const GLAD = { smileL: 0.56, smileR: 0.62, squint: 0.35, lidLow: 0.38 } as const;
 const WIDE = { lidL: 1.12, lidR: 1.12, browL: 0.95, browR: 0.95 } as const;
 
+/** A clip of the kit for a head of another shape: where the free hand touches the head, it goes to `hand` instead. */
+export const touching = (clip: Clip, hand: HandPose): Clip => ({
+  ...clip, keys: clip.keys.map((key) => (key.free?.frame === 'head' ? { ...key, free: hand } : key)),
+});
+
 export const ANDROID_THINKING = {
   /** Index finger along the cheek; the glance goes from the hand to the table and into the air. */
   muse: {

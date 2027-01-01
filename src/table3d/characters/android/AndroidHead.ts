@@ -1,7 +1,7 @@
 // The head of an android: a human face as a thin shell in front of a dark
 // mechanism, with lids, brows and lips that move, and whatever skull its
 // figure has behind it. androidHead(look) gives everything a figure's spec
-// needs (android.ts); claude/head.ts is the example.
+// needs (android.ts). See apple/head.ts for an example.
 //
 // To make another face:
 //
@@ -26,7 +26,7 @@
 // 6. plate and crown(face): what belongs to the faceplate, and the parts of
 //    the skull behind it. A faceplate that ends across the forehead makes the
 //    skull a bathing cap as soon as he bends over the cards; so let it run on
-//    over the skull somewhere (claude/head.ts: a band, blended with
+//    over the skull somewhere (for example a band, blended with
 //    plateRegion()), or give the skull another outline. Start the crown from
 //    headForm(face), which goes on behind the face, and cut the plate, grown
 //    by 0.026, out of it for the gap; what is open shows the mechanism.

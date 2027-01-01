@@ -2,13 +2,25 @@ import type { ExtendedAIType } from '../../games/scopa/ai';
 import type { PersonaId } from '../contract';
 import type { Company } from '../ui/turnText';
 
+// In development, let the local Medium CPU wear one of the AI players'
+// portraits, bodies and voices. Game logic and scorekeeping keep the CPU's ID.
+function previewPersona(): PersonaId {
+  if (import.meta.env?.DEV && typeof window !== 'undefined') {
+    const id = new URLSearchParams(window.location.search).get('preview');
+    if (id === 'gpt' || id === 'claude' || id === 'gemini' || id === 'openrouter') return id;
+  }
+  return 'furbo';
+}
+
+const medium = previewPersona();
+
 /** Who sits across the table for each kind of opponent (Briscola's names are a subset). */
 export function personaFor(opponent: ExtendedAIType): PersonaId {
   switch (opponent) {
     case 'random':
       return 'scimmietta';
     case 'heuristic':
-      return 'furbo';
+      return medium;
     case 'expert':
       return 'esperto';
     case 'gemini':

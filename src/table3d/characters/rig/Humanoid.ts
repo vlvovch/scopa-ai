@@ -467,6 +467,11 @@ export class Humanoid implements Character {
     this.spine.head.bone.add(object);
   }
 
+  /** Share of mouth movement due to speech, so a silent reaction need not light a display. */
+  get speechBlend(): number {
+    return this.talk.fade;
+  }
+
   /** Current value of a channel, for SPEC.frame(). */
   value(channel: Channel): number {
     return this.springs.value[channelIndex[channel]] + this.swung[channelIndex[channel]];

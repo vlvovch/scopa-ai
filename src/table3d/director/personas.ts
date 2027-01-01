@@ -104,7 +104,7 @@ export const PERSONAS: Record<PersonaId, Persona> = {
   },
   openrouter: {
     venue: HOME_VENUE.openrouter,
-    accent: '#b48a3c',
+    accent: '#42bdbe',
     patience: 10,
     talkative: 0.65,
     sensitivity: 0.6,

@@ -2,7 +2,7 @@
 // family of language models. createAndroid() puts a body, a head and the
 // works of a figure on the shared rig (rig/Humanoid.ts).
 //
-// To make another one (claude/ is the example):
+// To make another one (see apple/ or ceramic/):
 //
 // 1. Proportions: a plan made from ANDROID_PLAN (plan.ts). `shoulder` sets
 //    the width, `elbow` with it the length of the arm, `armRadius` their
@@ -78,7 +78,7 @@ export interface Android {
   figure: Humanoid;
   /** Whatever glows in the sculpture; set by the heartbeat before works() are updated. */
   light: InnerLight;
-  core: CoreLens;
+  core: CoreLens | null;
 }
 
 /** Something that moves or shines by itself. */
@@ -146,13 +146,13 @@ export function createAndroid(spec: AndroidSpec, options: CharacterOptions): Pro
       const android: Android = {
         figure,
         light: new InnerLight(spec.id, figure.material, spec.light, spec.seams, heart, look.trunk?.flank),
-        core: new CoreLens(figure, seat, spec.light.color),
+        core: look.core.inlaid ? null : new CoreLens(figure, seat, spec.light.color),
       };
       heartbeat = new Heartbeat(figure, android.light, android.core, spec.heart);
       running = [spec.face?.(android), spec.works?.(android)].filter((works) => works !== undefined);
       return () => {
         running.forEach((works) => works.dispose());
-        android.core.dispose();
+        android.core?.dispose();
         neck?.dispose();
       };
     },

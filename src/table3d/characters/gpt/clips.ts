@@ -1,10 +1,5 @@
-// How GPT behaves: composed, polite, exact. A movement begins, arrives and
-// stops; hands lie parallel, cards are squared, and most of what he feels is
-// said by one eyebrow. Beaten, he halts for a moment, the light in the chest
-// goes out, and with a correcting nod it is noted. Now and then plain
-// delight gets away from him; then he puts it back in order.
-// `wag` is the light in the chest, `prop` lights the keys on his skull. What
-// he does not have of his own he does as every android (android/clips.ts).
+// The light in the pendant follows wag. The three cards at the temple
+// follow prop. The lids and brows control the eyes on the curved display.
 
 import type { Act, Mood } from '../../contract';
 import { ANDROID_MOODS } from '../android/clips';
@@ -14,9 +9,9 @@ import type { Takes } from '../rig/Repertoire';
 
 const { heart: HEART, offer: OFFER, ring: RING } = GESTURES;
 
-/** Flat on the table, fingers together, square to its edge. */
-export const PLACED: HandPose = { at: [1.06, 0.16, 1.84], fingers: [-0.1, -0.03, 1], palm: [0, -1, 0], shape: 'flat' };
-export const PLACED_BOTH: HandPose = { at: [0.6, 0.16, 1.8], fingers: [-0.1, -0.03, 1], palm: [0, -1, 0], shape: 'flat' };
+/** Resting diagonally on the felt, elbows out. */
+export const PLACED: HandPose = { at: [1.18, 0.16, 1.8], fingers: [-0.52, -0.03, 1], palm: [0, -1, 0], shape: 'flat', elbow: 0.14 };
+export const PLACED_BOTH: HandPose = { at: [1.0, 0.16, 1.75], fingers: [-0.42, -0.03, 1], palm: [0, -1, 0], shape: 'flat', elbow: 0.14 };
 /** The edge of the hand beside the fan, and against it. */
 const ASIDE: HandPose = { at: [-0.26, 1.45, 1.95], fingers: [-0.08, 0.98, 0.1], palm: [-1, 0.05, 0.05], shape: 'flat', elbow: 0.2 };
 const SQUARED: HandPose = { ...ASIDE, at: [-0.46, 1.45, 1.95] };
@@ -38,7 +33,7 @@ const CONSIDER: HandPose = {
 const GOT_IT: HandPose = { at: [1.1, 2.3, 1.6], fingers: [-0.3, 0.94, 0.15], palm: [-0.5, -0.02, -0.86], shape: 'fist', elbow: 0.2 };
 const KNOCK: HandPose = { at: [1.05, 0.2, 1.88], fingers: [-0.12, 0.02, 1], palm: [0, -1, 0], shape: 'point' };
 
-const STILL = { lean: 0, sway: 0, twist: 0, tilt: 0, turn: 0 } as const;
+const STILL = { lean: 0, sway: 0, twist: -6, tilt: 0, turn: -11 } as const;
 /** The eyebrow. */
 const BROW = { browL: 1.05, browR: -0.1, browTilt: 0, lidL: 0.82, lidR: 0.7, smileL: 0.58, smileR: 0.26 } as const;
 const KIND = { smileL: 0.5, smileR: 0.46, squint: 0.25, lidLow: 0.35, browL: 0.35, browR: 0.3, browTilt: -0.15 } as const;
@@ -59,12 +54,12 @@ export const GPT_MOODS: Partial<Record<Mood, ChannelValues>> = {
   ...ANDROID_MOODS,
   happy: { ...KIND, smileL: 0.36, smileR: 0.3, tilt: 7, lean: 5, rise: 0.14, nod: -4, wag: 0.65 },
   // Looks at you from the side, past one very high eyebrow
-  smug: { smileL: 0.4, smileR: -0.1, lidL: 0.8, lidR: 0.5, browL: 1.15, browR: -0.5, browTilt: 0.1, lean: -12, nod: -5, tilt: -9, turn: -17, rise: 0.08, wag: 0.35 },
+  smug: { smileL: 0.4, smileR: -0.1, lidL: 0.8, lidR: 0.5, browL: 1.15, browR: -0.5, browTilt: 0.1, lean: -10, nod: -5, tilt: -5, turn: -7, rise: 0.08, wag: 0.35 },
   worried: { ...ANDROID_MOODS.worried, browL: 0.7, browR: 0.5, tilt: -7, turn: 7, lean: -6, shrugL: 0.24, shrugR: 0.24 },
   sad: { ...ANDROID_MOODS.sad, rise: -0.24, lean: 6, tilt: 6, browTilt: -0.8 },
   // Displeased: sits back, looks past his nose, the mouth is a line
   angry: { frown: 0.36, smileL: -0.24, smileR: -0.24, sneer: 0, browL: 0.35, browR: -0.35, browTilt: 0.3, lidTilt: 0.12, lidL: 0.66, lidR: 0.6, lean: -7, rise: 0.1, nod: 1, tilt: 0, turn: 7, wag: -0.4 },
-// Close over the table, brows down, every key alight
+  // Close over the table, brows down, all three cards lit
   focused: { smileL: -0.32, smileR: -0.3, browL: -0.45, browR: -0.4, browTilt: 0.3, lidTilt: 0.1, lidL: 0.72, lidR: 0.72, lidLow: 0.25, lean: 17, headOut: 0.2, nod: -4, wag: 0.5, prop: 1 },
 };
 
@@ -78,22 +73,22 @@ export const GPT_THINKING: readonly Clip[] = [
     keys: [
       { at: 0, haste: 1.9, ...STILL, free: PLACED, look: 'cards', nod: -9, tilt: 5, lean: 1, ...READING },
       { at: 1.5, haste: 2.2, look: 'table', free: at(0), tilt: 0, lean: 7, nod: -10 },
-      { at: 2.1, free: at(1), turn: -2 },
-      { at: 2.7, free: at(2), turn: -4 },
-      // Only the eyes go up: the head stays bowed, so that one sees the keys fill
-      { at: 3.4, haste: 1.8, look: 'up', free: CONSIDER, turn: 0, lean: -1, nod: 9, tilt: 7, browL: 0.6, browR: 0.2, pucker: 0.15 },
+      { at: 2.1, free: at(1), turn: -10 },
+      { at: 2.7, free: at(2), turn: -14 },
+      // Only the eyes go up: the head stays bowed, so that one sees the cards light up
+      { at: 3.4, haste: 1.8, look: 'up', free: CONSIDER, turn: -13, lean: -1, nod: 9, tilt: -9, browL: 0.6, browR: 0.2, pucker: 0.15 },
       { at: 5.6, haste: 2, look: 'cards', free: PLACED, nod: -9, tilt: 4, lean: 1, pucker: 0, browL: 0.2, browR: 0.1 },
       { at: 6.6, haste: 2.2, look: 'table', nod: -5, tilt: 0, lean: 4, browL: 1, smileL: 0.34, smileR: 0.14, wag: 0.95 },
       { at: 7.5, haste: 1.8, look: 'cards', nod: -9, lean: 1 },
     ],
   },
-  // Hands still; only the keys work
+  // Hands still; only the lights move
   {
     length: 7,
     keys: [
-      { at: 0, haste: 2, ...STILL, free: GESTURES.muse, look: 'cards', nod: -9, tilt: 7, lean: 1, ...READING },
-      { at: 1.6, haste: 2.3, turn: 4, tilt: 5 },
-      { at: 2.5, haste: 2.1, look: 'table', turn: 0, tilt: -4, lean: 6, nod: -10, browL: 0.3, browR: 0.3 },
+      { at: 0, haste: 2, ...STILL, free: { ...GESTURES.muse, at: [0.615, -0.2, 0.803] }, look: 'cards', nod: -9, tilt: 7, lean: 1, ...READING },
+      { at: 1.6, haste: 2.3, turn: -8, tilt: 5 },
+      { at: 2.5, haste: 2.1, look: 'table', turn: -13, tilt: -4, lean: 6, nod: -10, browL: 0.3, browR: 0.3 },
       { at: 4.6, haste: 2.1, look: 'cards', tilt: 6, lean: 0, nod: -9, browL: 0.95, browR: 0.1, smileL: 0.28, smileR: 0.08, wag: 0.9 },
     ],
   },
@@ -122,14 +117,15 @@ export const GPT_HABITS: readonly Clip[] = [
 ];
 
 export const GPT_CLIPS: Partial<Record<Act, Takes>> = {
-  // One bow, exactly as deep as it should be
+  // A short bow, then a wink on the invitation.
   greet: {
     length: 3.1,
     keys: [
       { at: 0, haste: 2.1, look: 'player', free: HEART, rise: 0.12, nod: -5, browL: 0.55, browR: 0.5, lidL: 0.95, lidR: 0.95, prop: 1, wag: 0.5 },
-      { at: 0.5, haste: 2, lean: 15, nod: 14, rise: 0, lidL: 0.4, lidR: 0.4, smileL: 0.45, smileR: 0.45, prop: 0, wag: 0.8 },
+      { at: 0.5, haste: 2, lean: 8, nod: 9, tilt: -4, rise: 0, lidL: 0.45, lidR: 0.45, smileL: 0.45, smileR: 0.45, prop: 0, wag: 0.8 },
       { at: 1.15, haste: 2.1, lean: 0, nod: -4, rise: 0.1, lidL: 0.8, lidR: 0.8, ...KIND },
-      { at: 1.65, browL: 1, tilt: 6 },
+      { at: 1.48, haste: 2.6, browL: 0.7, lidR: 0, tilt: -17 },
+      { at: 1.8, haste: 2.1, lidR: 0.76, tilt: -13 },
       { at: 2.3, haste: 1.6, free: null, rise: 0, browL: 0.4, nod: 0 },
     ],
   },

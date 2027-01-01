@@ -1,30 +1,19 @@
-// Round things that are too thin for the sculptor's grid: cables, bars, and
-// the turned pieces on them. All of them are ready for surfaceMaterial().
+// The cables and their copper collars are too thin for the sculptor's grid.
 
 import { BufferAttribute, BufferGeometry, LatheGeometry, Quaternion, Vector2, Vector3 } from 'three';
 import { dress } from '../sculpt/materials';
 import type { Surface } from '../sculpt/sdf';
 
-export interface TubeLook {
-  /** Radius at t = 0..1 of its way. */
-  radius: (t: number) => number;
+interface TubeLook {
+  line: number;
+  radius: number;
   rings: number;
   sides: number;
   surface: Partial<Surface>;
-  /** How much of the sky reaches it at t, 0..1. */
-  open?: (t: number) => number;
-}
-
-/** A tube, and for every vertex where on it that is: share of the way, and length. */
-export interface Tube {
-  geometry: BufferGeometry;
-  along: Float32Array;
-  /** Direction of the tube at each vertex. */
-  axis: Float32Array;
 }
 
 const UP = new Vector3(0, 1, 0);
-const across = new Vector3(), normal = new Vector3(), tangent = new Vector3(), point = new Vector3(), before = new Vector3();
+const across = new Vector3(), normal = new Vector3(), tangent = new Vector3(), point = new Vector3(), before = new Vector3(), onSkin = new Vector3();
 const turn = new Quaternion();
 
 /** Smooth line through the points (Catmull-Rom), t = 0..1. */
@@ -70,31 +59,25 @@ function spread(points: readonly Vector3[], rings: number): number[] {
 }
 
 /** Its ends are open: they belong inside of something. */
-export function tubeAlong(points: readonly Vector3[], { radius, rings, sides, surface, open = () => 1 }: TubeLook): Tube {
+export function tubeAlong(points: readonly Vector3[], { line, radius, rings, sides, surface }: TubeLook): BufferGeometry {
   const count = rings * sides;
   const positions = new Float32Array(count * 3), normals = new Float32Array(count * 3), axis = new Float32Array(count * 3), along = new Float32Array(count * 2);
   const index: number[] = [];
-  const last = new Vector3();
-  let length = 0;
-  onLine(points, 0, last);
   across.set(1, 0, 0);
   spread(points, rings).forEach((t, ring) => {
     onLine(points, t, point);
-    length += point.distanceTo(last);
-    last.copy(point);
     wayOf(points, t, tangent);
     normal.crossVectors(across, tangent).normalize();
     across.crossVectors(tangent, normal);
-    const r = radius(t);
     for (let k = 0; k < sides; k++) {
       const a = (k / sides) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       const v = ring * sides + k;
-      for (const [i, n] of [normal.x * c + across.x * s, normal.y * c + across.y * s, normal.z * c + across.z * s].entries()) {
-        normals[v * 3 + i] = n;
-        positions[v * 3 + i] = point.getComponent(i) + n * r;
-        axis[v * 3 + i] = tangent.getComponent(i);
-      }
-      along.set([t, length], v * 2);
+      // No loop over entries() here: Playwright's WebKit 26.5 crashes when it optimises one in this place (iPhone Safari does not)
+      onSkin.copy(normal).multiplyScalar(c).addScaledVector(across, s);
+      onSkin.toArray(normals, v * 3);
+      onSkin.multiplyScalar(radius).add(point).toArray(positions, v * 3);
+      tangent.toArray(axis, v * 3);
+      along.set([t, line], v * 2);
       if (ring === rings - 1) continue;
       const q = ring * sides + ((k + 1) % sides);
       index.push(v, q, v + sides, q, q + sides, v + sides);
@@ -103,11 +86,10 @@ export function tubeAlong(points: readonly Vector3[], { radius, rings, sides, su
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new BufferAttribute(normals, 3));
+  geometry.setAttribute('cable', new BufferAttribute(along, 2));
+  geometry.setAttribute('cableAxis', new BufferAttribute(axis, 3));
   geometry.setIndex(index);
-  dress(geometry, surface);
-  const colour = geometry.getAttribute('color');
-  for (let i = 0; i < count; i++) colour.setW(i, open(along[i * 2]));
-  return { geometry, along, axis };
+  return dress(geometry, surface);
 }
 
 /** A turned piece: radius and height pairs, from bottom to top, its height pointing along `way`. */

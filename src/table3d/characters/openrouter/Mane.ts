@@ -1,164 +1,93 @@
-// The mane: a loom of light guides, thick round cables of tinted glass. Each
-// is plugged into a socket on the hairline, arches back over the crown and
-// ends in the bridge at the nape (skull.ts). Every cable belongs to one of
-// the six voices and carries the light of its lamp (Voices.ts). They are
-// laid out once; from then on the shader bends them after the head and lets
-// the light run in them.
-
-import { BufferAttribute, Mesh, Quaternion, Vector3, type BufferGeometry, type Color, type MeshStandardMaterial } from 'three';
+// Six fibre-optic leads sweep across Relay's crown between copper sockets.
+// They share one draw call. The tips stay put while the arcs trail the head.
+import { BufferAttribute, Color, Mesh, Quaternion, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { FaceShape } from '../android/faceForm';
 import { HOLD_BACK } from '../android/light';
+import { relay } from '../ceramic/head';
 import type { Humanoid } from '../rig/Humanoid';
 import type { RigBone } from '../rig/skeleton';
 import { SpringVector } from '../rig/spring';
 import { surfaceMaterial } from '../sculpt/materials';
-import { seededRandom } from '../sculpt/noise';
-import type { Surface } from '../sculpt/sdf';
-import { VOICES } from './body';
-import { CORAL, GILT, GUNMETAL, PETROL, VIOLET } from './palette';
-import { frameOf, Skull, wayAcross } from './skull';
+import { SurfaceProbe } from '../sculpt/place';
 import { onLine, tubeAlong, turned, wayOf } from './tubes';
+import { FIBRES } from './Voices';
 
-interface Cable {
-  points: Vector3[];
-  radius: number;
-  surface: Partial<Surface>;
-  voice: number;
-  /** How much it swings in the middle of its way. */
-  loose: number;
-  phase: number;
-  /** Where a sleeve sits on it, 0 = none. */
-  sleeve: number;
-}
+const COPPER = { color: 0xd78354, metal: 0.78, roughness: 0.32 };
+const PETROL = { color: 0x10353e, metal: 0.37, roughness: 0.28 };
+const RADIUS = 0.055;
 
-/** Glass of the cables, mostly violet, and the voice that speaks in each: neighbours differ. */
-const DEEP: Partial<Surface> = { ...VIOLET, roughness: 0.24 };
-const LIGHT: Partial<Surface> = { color: 0x7d55b4, roughness: 0.24, scatter: 0.2 };
-const TEAL: Partial<Surface> = { ...PETROL, roughness: 0.24 };
-const RED: Partial<Surface> = { ...CORAL, roughness: 0.28 };
-const LOOM: readonly (readonly [glass: Partial<Surface>, voice: number])[] = [
-  [DEEP, 1], [LIGHT, 5], [DEEP, 3], [TEAL, 4], [DEEP, 0], [LIGHT, 2], [DEEP, 5], [LIGHT, 3], [RED, 0], [LIGHT, 2], [DEEP, 1], [LIGHT, 4],
-  [TEAL, 3], [LIGHT, 5], [DEEP, 0], [LIGHT, 2], [DEEP, 4],
-];
-
-const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const bell = (x: number, middle: number, width: number): number => Math.exp(-(((x - middle) / width) ** 2));
-const STEPS = 12;
-
-/** Every other cable lies in the upper layer and arches higher, so that one looks between them. */
-function layCable(skull: Skull, u: number, high: boolean): Vector3[] {
-  const { root, crown, end, front } = wayAcross(u);
-  const over = crown.multiplyScalar(2).addScaledVector(root, -0.5).addScaledVector(end, -0.5);
-  // The wave above the forehead is highest at the parting
-  const wave = front * mix(1.2, 0.15, u ** 0.8);
-  const points: Vector3[] = [skull.towards(root, 0.02)];
-  for (let i = 1; i <= STEPS; i++) {
-    const s = i / STEPS, r = 1 - s;
-    const way = root.clone().multiplyScalar(r * r).addScaledVector(over, 2 * r * s).addScaledVector(end, s * s);
-    const arch = Math.sin(Math.PI * s) ** 0.6;
-    points.push(skull.towards(way, 0.05 + (high ? 0.12 : 0.02) * arch + (high ? 0.3 : 0.2) * wave * bell(s, 0.24, 0.2)));
+// Run the front lead just over the visor. Each following arc sweeps a
+// little further back, with the highest point off centre like a quiff.
+function path(probe: SurfaceProbe, i: number): Vector3[] {
+  const u = i / (FIBRES.length - 1);
+  function guide(x: number, y: number, z: number, lift: number) {
+    const { at, normal } = probe.hit([x * 2, y * 2, z * 2], [-x, -y, -z]);
+    return new Vector3(...at).addScaledVector(new Vector3(...normal), lift);
   }
-  return points;
+  return [
+    guide(0.74 + 0.23 * u, 0.75 - 0.32 * u, 0.43 - 0.86 * u, -0.052),
+    guide(0.62 + 0.30 * u, 0.80 - 0.18 * u, 0.51 - 0.87 * u, 0.074),
+    guide(0.19 + 0.18 * u, 0.87, 0.69 - 0.95 * u, 0.075 + 0.095 * u),
+    guide(-0.32, 0.88, 0.78 - 0.93 * u, 0.094 + 0.24 * u),
+    guide(-0.78, 0.66, 0.69 - 0.89 * u, 0.126 + 0.192 * u),
+    guide(-0.99, 0.4, 0.47 - 0.87 * u, 0.097 + 0.081 * u),
+    guide(-1, 0.26, 0.375 - 0.875 * u, -0.048),
+  ];
 }
 
-function loom(skull: Skull): Cable[] {
-  const random = seededRandom(23);
-  return LOOM.map(([surface, voice], i) => {
-    const u = i / (LOOM.length - 1), high = i % 2 === 1;
-    return {
-      points: layCable(skull, u, high), radius: high ? 0.054 : 0.05, surface, voice,
-      loose: high ? 0.9 : 0.4, phase: random(), sleeve: i % 3 === 1 ? 0.3 + 0.2 * random() : 0,
-    };
-  });
-}
+function cable(probe: SurfaceProbe, i: number): BufferGeometry[] {
+  const points = path(probe, i);
+  const geometry = tubeAlong(points, { line: i, radius: RADIUS, rings: 28, sides: 10, surface: PETROL });
 
-/** What the shader has to know of each vertex, the same for a whole piece unless `along` is given. */
-function mark(geometry: BufferGeometry, o: { t?: number; loose?: number; phase?: number; voice?: number; along?: Float32Array; axis?: Float32Array }): BufferGeometry {
-  const { t = 0, loose = 0, phase = 0, voice = -1, along, axis } = o;
-  const count = geometry.getAttribute('position').count;
-  const data = new Float32Array(count * 4), voices = new Float32Array(count);
-  for (let i = 0; i < count; i++) data.set([along ? along[i * 2] : t, along ? along[i * 2 + 1] : 0, phase, loose], i * 4);
-  voices.fill(voice);
-  geometry.setAttribute('cable', new BufferAttribute(data, 4));
-  geometry.setAttribute('cableVoice', new BufferAttribute(voices, 1));
-  geometry.setAttribute('cableAxis', new BufferAttribute(axis ?? new Float32Array(count * 3), 3));
-  return geometry;
-}
-
-const at = new Vector3(), way = new Vector3();
-
-function cableParts(cable: Cable): BufferGeometry[] {
-  const { points, radius: r, surface, voice, loose, phase, sleeve } = cable;
-  const { geometry, along, axis } = tubeAlong(points, {
-    radius: () => r, rings: 22, sides: loose > 0.5 ? 10 : 8, surface,
-    // Less light reaches the roots
-    open: (t) => mix(0.6, 1, Math.min(1, t * 8)),
-  });
-  const socket = turned(
-    [[r * 1.24, -0.05], [r * 1.24, 0.025], [r * 1.16, 0.038], [r, 0.038]], 12,
-    onLine(points, 0, at), wayOf(points, 0.01, way), GUNMETAL,
-  );
-  const parts = [mark(geometry, { loose, phase, voice, along, axis }), mark(socket, {})];
-  if (sleeve > 0) {
-    const place = { t: sleeve, loose };
-    onLine(points, sleeve, at);
-    wayOf(points, sleeve, way);
-    parts.push(
-      mark(turned([[r, -0.11], [r * 1.22, -0.1], [r * 1.22, 0.1], [r, 0.11]], 12, at, way, GUNMETAL), place),
-      mark(turned([[r * 1.2, -0.022], [r * 1.36, -0.016], [r * 1.36, 0.016], [r * 1.2, 0.022]], 12, at, way, GILT), place),
+  function collar(t: number) {
+    const socket = turned(
+      [[0.079, -0.066], [0.083, -0.054], [0.083, 0.032], [0.075, 0.052], [0.059, 0.052]],
+      12, onLine(points, t, new Vector3()), wayOf(points, t, new Vector3()), COPPER,
     );
+    const count = socket.getAttribute('position').count;
+    socket.setAttribute('cable', new BufferAttribute(new Float32Array(count * 2).fill(-1), 2));
+    socket.setAttribute('cableAxis', new BufferAttribute(new Float32Array(count * 3), 3));
+    return socket;
   }
-  return parts;
+
+  return [geometry, collar(0.071), collar(0.933)];
 }
 
 const VERTEX_PARS = /* glsl */ `
 #include <common>
-/** Share of the way, length so far, phase, how loose; its voice (-1: metal); its direction. */
-attribute vec4 cable;
-attribute float cableVoice;
+attribute vec2 cable; // progress, line index (-1 for sockets)
 attribute vec3 cableAxis;
-varying vec2 vCable;
-varying vec3 vCableLight;
-varying vec3 vCableAxis;
-/** Where the middle of a cable is behind the head, in its own frame; and the time. */
 uniform vec3 maneLag;
-uniform float maneTime;
-uniform vec3 maneVoice[ ${VOICES.length} ];
+uniform vec3 fibres[ ${FIBRES.length} ];
+varying vec2 vCable;
+varying vec3 vTint, vAxis;
 `;
 const VERTEX = /* glsl */ `
 #include <begin_vertex>
 {
-  // Both ends are plugged in
-  float free = 4.0 * cable.x * ( 1.0 - cable.x ) * cable.w;
-  transformed += maneLag * free;
-  float stir = maneTime * 1.1 + cable.z * 40.0;
-  transformed += vec3( sin( stir ), 0.4 * sin( stir * 1.3 ), sin( stir * 0.7 ) ) * 0.006 * free;
-  vCable = cable.yz;
-  vCableLight = cableVoice < -0.5 ? vec3( 0.0 ) : maneVoice[ int( cableVoice + 0.5 ) ];
-  vCableAxis = normalMatrix * cableAxis;
+  float flex = max(0.0, 1.0 - pow(abs(cable.x - 0.5) / 0.4, 2.0));
+  transformed += maneLag * flex * flex;
+  vCable = cable;
+  vTint = fibres[int(max(0.0, cable.y))];
+  vAxis = normalMatrix * cableAxis;
 }
 `;
 const FRAGMENT_PARS = /* glsl */ `
 #include <common>
+uniform vec3 route;
 varying vec2 vCable;
-varying vec3 vCableLight;
-varying vec3 vCableAxis;
-/** How far the pulses have run (units), how bright they are, and the light of the fibres themselves. */
-uniform vec3 maneLight;
+varying vec3 vTint, vAxis;
 `;
 const GLOW = /* glsl */ `
 #include <emissivemap_fragment>
-if ( dot( vCableAxis, vCableAxis ) > 0.01 ) {
-  // Place across the cable as the eye sees it: 0 in the middle, 1 at the outline
-  float off = abs( dot( normal, normalize( cross( normalize( vViewPosition ), vCableAxis ) ) ) );
-  float fibre = exp( - off * off * 14.0 ), glass = 1.0 - off * off;
-  // Tinted glass is darkest where one looks through most of its wall
-  diffuseColor.rgb *= 0.5 + 0.6 * glass;
-  // One pulse every so often: it swells up and dies away over a hand's breadth
-  float place = fract( ( vCable.x - maneLight.x ) / 1.3 + vCable.y );
-  float pulse = pow( place, 9.0 ) * smoothstep( 1.0, 0.86, place );
-  totalEmissiveRadiance += vCableLight * ( fibre * ( maneLight.z + 1.5 * maneLight.y * pulse ) + ( 0.45 * maneLight.y * pulse + 0.06 ) * glass );
+if (vCable.y > -0.5) {
+  vec3 side = cross(normalize(vViewPosition), vAxis);
+  float off = dot(normal, side) * inversesqrt(max(dot(side, side), 0.0001));
+  float core = exp(-off * off * 21.0);
+  float delta = vCable.x - route.y * 1.65;
+  float pulse = (1.0 - step(0.5, abs(vCable.y - route.x))) * route.z * exp(-delta * delta * 48.0);
+  totalEmissiveRadiance += vTint * (0.016 + 0.55 * core + pulse * (1.56 + 2.2 * core));
+  totalEmissiveRadiance += vec3(0.86, 1.0, 0.97) * core * pulse;
 }
 `;
 
@@ -167,21 +96,18 @@ const inverse = new Quaternion();
 export class Mane {
   private readonly mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
   private readonly head: RigBone;
-  private readonly lag = { value: new Vector3() };
-  private readonly time = { value: 0 };
-  private readonly light = { value: new Vector3(0, 0.5, 0.03) };
-  /** A weight on the crown: it comes after the head. */
+  private readonly lag = new Vector3();
   private readonly weight = new SpringVector();
   private readonly weightRest: Vector3;
   private settled = false;
 
-  /** `voices`: the light of each of them, as it is now. */
-  constructor(figure: Humanoid, face: FaceShape, voices: readonly Color[]) {
+  constructor(figure: Humanoid, route: Vector3) {
     const material = surfaceMaterial('low');
     const base = material.onBeforeCompile;
+    const fibres = FIBRES.map((tint) => new Color(tint));
     material.onBeforeCompile = (shader, renderer) => {
       base.call(material, shader, renderer);
-      Object.assign(shader.uniforms, { maneLag: this.lag, maneTime: this.time, maneLight: this.light, maneVoice: { value: voices } });
+      Object.assign(shader.uniforms, { maneLag: { value: this.lag }, route: { value: route }, fibres: { value: fibres } });
       shader.vertexShader = shader.vertexShader.replace('#include <common>', VERTEX_PARS).replace('#include <begin_vertex>', VERTEX);
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', FRAGMENT_PARS)
@@ -189,31 +115,26 @@ export class Mane {
         .replace('vec3 totalDiffuse =', HOLD_BACK);
     };
     material.customProgramCacheKey = () => 'table3d-openrouter-mane';
-    const skull = new Skull(face);
-    const pieces = [...frameOf(skull).map((bar) => mark(bar, {})), ...loom(skull).flatMap(cableParts)];
+    const probe = new SurfaceProbe(relay);
+    const pieces = FIBRES.flatMap((_, i) => cable(probe, i));
     this.mesh = new Mesh(mergeGeometries(pieces), material);
+    this.mesh.name = 'openrouter-cables';
     pieces.forEach((piece) => piece.dispose());
     this.mesh.castShadow = this.mesh.receiveShadow = true;
     this.head = figure.skeleton.get('head');
     this.weightRest = new Vector3(-0.2, 1.1, -0.2).add(new Vector3(...figure.spec.plan.head));
     this.weight.frequency = 1.9;
-    this.weight.damping = 0.32;
+    this.weight.damping = 0.48;
     figure.addToHead(this.mesh);
   }
 
-  /** `busy`: 0 at rest .. 1 thinking: the pulses run, and stand still the moment it is over. */
-  update(dt: number, time: number, busy: number): void {
+  update(dt: number): void {
     const { head, weight, lag } = this;
-    head.carry(this.weightRest, lag.value);
-    if (this.settled) weight.step(lag.value, dt);
-    else weight.settle(lag.value);
+    head.carry(this.weightRest, lag);
+    if (this.settled) weight.step(lag, dt);
+    else weight.settle(lag);
     this.settled = true;
-    lag.value.subVectors(weight.value, lag.value).applyQuaternion(inverse.copy(head.rotation).invert()).multiplyScalar(0.5).clampLength(0, 0.16);
-    this.time.value = time;
-    const { value } = this.light;
-    value.x = (value.x + dt * (0.14 + 2.4 * busy)) % 1.3;
-    value.y = 1 + 0.3 * busy;
-    value.z = 0.8;
+    lag.subVectors(weight.value, lag).applyQuaternion(inverse.copy(head.rotation).invert()).multiplyScalar(0.33).clampLength(0, 0.055);
   }
 
   dispose(): void {

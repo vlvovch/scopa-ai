@@ -1,10 +1,9 @@
 // How Claude behaves: attentive, warm, a little shy about winning, and
 // honestly pleased when the other side plays well. What he does not have of
-// his own he does as every android (android/clips.ts, where the channels
-// `wag`, the ember, and `prop`, the ring at the temple, are explained).
+// his own comes from android/clips.ts. The ember follows the wag channel.
 
 import type { Mood, Reaction } from '../../contract';
-import { ANDROID_MOODS, ANDROID_THINKING } from '../android/clips';
+import { ANDROID_MOODS, ANDROID_THINKING, touching } from '../android/clips';
 import { CLAP, GESTURES } from '../android/poses';
 import type { ChannelValues, Clip, HandPose, Key } from '../rig/pose';
 
@@ -15,6 +14,11 @@ const HUG = { free: HEART, hold: heartLow } as const satisfies Pick<Key, 'free' 
 const OPENED: HandPose = { at: [1.85, 2.1, 1.6], fingers: [0.2, 0.95, 0.25], palm: [-0.5, 0.1, 0.85], shape: 'open', elbow: 0.3 };
 /** "Perfetto!", held out to the player. */
 const PERFECT: HandPose = { at: [1.2, 2.3, 2.05], fingers: [0.1, 1, 0.15], palm: [-0.3, 0, 1], shape: 'ring', elbow: 0.15 };
+
+// His head is much wider than the one the kit's places are made for: there the finger went into the glass
+const MUSE: HandPose = { ...GESTURES.muse, at: [0.62, -0.2, 0.9] };
+const TEMPLE: HandPose = { ...GESTURES.temple, at: [0.97, 0.4, 0.56] };
+const CHEEK: HandPose = { ...GESTURES.cheek, at: [1.0, -0.72, 0.72] };
 
 const GIGGLE = { rise: [0.022, 4.6], nod: [1.6, 4.6], shrugL: [0.02, 4.6], shrugR: [0.02, 4.6] } as const;
 /** With an open mouth; once it closes, GLOW, or the smile becomes a grin. The brows come down again after an OH. */
@@ -35,7 +39,7 @@ export const PONDER: readonly Clip[] = [
   {
     length: 9,
     keys: [
-      { at: 0, haste: 1.6, free: GESTURES.muse, look: 'cards', nod: -9, tilt: 9, lean: 1, lidL: 0.86, lidR: 0.9, browL: 0.05, browR: 0.5, smileL: -0.16, smileR: -0.2, wag: 0.65, prop: 0.4 },
+      { at: 0, haste: 1.6, free: MUSE, look: 'cards', nod: -9, tilt: 9, lean: 1, lidL: 0.86, lidR: 0.9, browL: 0.05, browR: 0.5, smileL: -0.16, smileR: -0.2, wag: 0.65, prop: 0.4 },
       { at: 1.1, haste: 2.3, turn: 5, tilt: 6 },
       { at: 1.8, turn: -3, browL: 0.25 },
       { at: 2.7, haste: 1.9, look: 'table', turn: 0, lean: 9, headOut: 0.14, nod: -11, tilt: -7, browL: 0.4, browR: 0.4, prop: 0.8 },
@@ -43,7 +47,7 @@ export const PONDER: readonly Clip[] = [
       { at: 7, haste: 2.1, look: 'cards', lean: 1, nod: -9, tilt: 4, pucker: 0, browL: 0.7, browR: 0.75, smileL: 0.25, smileR: 0.32, wag: 0.95, prop: 0.2 },
     ],
   },
-  ANDROID_THINKING.temple,
+  touching(ANDROID_THINKING.temple, TEMPLE),
 ];
 
 export const CLAUDE_CLIPS: Partial<Record<Reaction, Clip>> = {
@@ -119,7 +123,7 @@ export const CLAUDE_CLIPS: Partial<Record<Reaction, Clip>> = {
   impatient: {
     length: 4,
     keys: [
-      { at: 0, haste: 1.2, free: GESTURES.cheek, tilt: -9, sway: -4, lean: 5, look: 'player', smileL: 0.45, smileR: 0.5, lidL: 0.6, lidR: 0.6 },
+      { at: 0, haste: 1.2, free: CHEEK, tilt: -9, sway: -4, lean: 5, look: 'player', smileL: 0.45, smileR: 0.5, lidL: 0.6, lidR: 0.6 },
       { at: 1.8, haste: 1.7, free: OFFER, tilt: 6, sway: 0, look: 'table', browL: 0.6, browR: 0.6, lidL: 0.8, lidR: 0.8 },
       { at: 2.5, haste: 2, look: 'player', nod: 6 },
       { at: 2.95, nod: 0 },

@@ -51,11 +51,11 @@ const SITTINGS: Record<SitterId, Sitting> = {
   furbo: { mood: 'smug', at: 3.1, look: [-9, 5, 14], turn: -16, above: 3, middle: [0.18, 3.68], height: 3.6 },
   // Over his glasses
   esperto: { mood: 'smug', act: 'gloat', at: 0.7, look: PLAYER, turn: 14, above: 3, middle: [0.35, 3.66], height: 3.5 },
-  claude: { mood: 'happy', at: 2, look: PLAYER, turn: -14, above: 4, middle: [0.12, 3.4], height: 2.8 },
+  claude: { mood: 'happy', at: 2, look: PLAYER, turn: -14, above: 4, middle: [-0.02, 3.18], height: 2.77 },
   // Somewhere else
-  gemini: { mood: 'neutral', at: 2.5, look: [-7, 8, 14], turn: 16, above: 4, middle: [0, 3.55], height: 2.9 },
-  gpt: { mood: 'neutral', at: 2, look: PLAYER, turn: -14, above: 4, middle: [0, 3.3], height: 2.8 },
-  openrouter: { mood: 'happy', at: 2, look: PLAYER, turn: 14, above: 4, middle: [0.3, 3.65], height: 3.1 },
+  gemini: { mood: 'neutral', at: 2.5, look: [-7, 8, 14], turn: 9, above: 4, middle: [0.12, 3.47], height: 2.9 },
+  gpt: { mood: 'neutral', at: 2, look: PLAYER, turn: 6, above: 6, middle: [-0.19, 3.22], height: 2.89 },
+  openrouter: { mood: 'happy', at: 2, look: PLAYER, turn: 13, above: 6, middle: [0.08, 3.37], height: 2.87 },
   apple: { mood: 'happy', at: 2.6, look: PLAYER, turn: -14, above: 4, middle: [0.2, 3], height: 2.7 },
 };
 
@@ -219,7 +219,7 @@ class Film {
   }
 
   /**
-   * How much of a point is covered is in alpha, but not with hair (nor with GPT's black glass): that writes there
+   * How much of a point is covered is in alpha, but not with hair: that writes there
    * how much of itself is to be drawn, and would come out half transparent and too bright in the middle of the
    * figure. What shows through it tells a second picture, on white.
    */

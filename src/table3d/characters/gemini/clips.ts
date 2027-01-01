@@ -6,12 +6,11 @@
 // to one side, a nod, and they agree.
 //
 // What is not here comes from android/clips.ts, where `wag` and `prop` are
-// explained. In the dome (Dome.ts) `prop` lets the stars race, `wag` below 0
-// lets them go dim, a star falls each time `prop2` rises, and `prop3` is the
-// weather: 1 a rosy dawn, -1 a thunderstorm.
+// explained. On the visor, prop animates the twinkle, wag brightens the
+// stars, prop2 moves a comet across them and prop3 tints the sky.
 
 import type { Act, Mood } from '../../contract';
-import { ANDROID_MOODS } from '../android/clips';
+import { ANDROID_CLIPS, ANDROID_MOODS, touching } from '../android/clips';
 import { GESTURES } from '../android/poses';
 import type { ChannelValues, Clip, HandPose, Key } from '../rig/pose';
 import type { Takes } from '../rig/Repertoire';
@@ -41,18 +40,20 @@ const RELEASED: HandPose = { at: [1.62, 3.5, 1.7], fingers: [0.3, 0.92, 0.25], p
 const HELLO: HandPose = { at: [1.4, 2.7, 1.75], fingers: [0.1, 1, 0.05], palm: [-0.1, 0, 1], shape: 'open', elbow: 0.12 };
 
 /** Finger tips on the glass above the temple, and off it again. */
-const AT_DOME: HandPose = { at: [0.7, 0.66, 0.34], frame: 'head', touch: 'tip', fingers: [-0.86, 0.3, -0.42], palm: [-0.2, -0.85, -0.48], shape: 'purse', elbow: 0.75 };
+const AT_DOME: HandPose = { at: [0.76, 0.74, 0.37], frame: 'head', touch: 'tip', fingers: [-0.86, 0.3, -0.42], palm: [-0.2, -0.85, -0.48], shape: 'purse', elbow: 0.75 };
 const BURST: HandPose = { at: [1.75, -0.6, 0.9], frame: 'head', fingers: [0.85, 0.5, 0.15], palm: [-0.25, 0.3, 0.92], shape: 'open', elbow: 0.45 };
 /** The flat hand beside the dome, which it turns like a globe. */
-const GLOBE: HandPose = { at: [0.98, 0.5, 0.36], frame: 'head', fingers: [-0.2, 0.93, -0.3], palm: [-1, -0.12, -0.2], shape: 'relaxed', elbow: 0.4 };
+const GLOBE: HandPose = { at: [1.06, 0.5, 0.38], frame: 'head', fingers: [-0.2, 0.93, -0.3], palm: [-1, -0.12, -0.2], shape: 'relaxed', elbow: 0.4 };
 /** On the way between table and head: round the outside, or the hand crosses the face and the elbow whips up. */
 const ROUND: HandPose = { at: [1.8, 2.3, 1.4], fingers: [0.05, 0.95, 0.3], palm: [-0.95, 0, 0.1], shape: 'relaxed', elbow: 0.4 };
 /** Finger tips at the lips: oh! */
 const LIPS: HandPose = { ...GESTURES.kiss, shape: 'relaxed' };
 /** Over the lens: below the face when the head is bowed. */
 const ON_LENS: HandPose = { ...GESTURES.heartLow, at: [0.17, 1.2, 0.44] };
-// This head is narrower than the one the kit's places at the head are made for
-const CHEEK: HandPose = { ...GESTURES.cheek, at: [0.71, -0.64, 0.6] };
+// The kit's places at the head, moved to the surface of this one
+const CHEEK: HandPose = { ...GESTURES.cheek, at: [0.84, -0.72, 0.72] };
+const TEMPLE: HandPose = { ...GESTURES.temple, at: [0.745, 0.43, 0.55] };
+const BROW: HandPose = { ...GESTURES.brow, at: [0.36, 0.52, 1.02] };
 
 /** Not wider: over eyes that look down at the table it would be a fright. */
 const OH = { lidL: 1, lidR: 1, browL: 1, browR: 1, jaw: 0.38, pucker: 0.35, nod: -6, pupil: 1.15 } as const;
@@ -111,7 +112,8 @@ export const GEMINI_THINKING: readonly Clip[] = [
   {
     length: 7,
     keys: [
-      { at: 0, haste: 1.7, look: 'cards', free: GLOBE, shake: { by: [0.02, 0.07, 0.13], hz: 0.75 }, ...AWAKE, browL: 0.2, browR: 0.55, nod: -5, tilt: -8, lean: 1, wag: 0.6, prop: 1 },
+      { at: 0, haste: 1.9, look: 'cards', free: ROUND, ...AWAKE, browL: 0.2, browR: 0.55, nod: -5, tilt: -8, lean: 1, wag: 0.6, prop: 1 },
+      { at: 0.4, haste: 1.7, free: GLOBE, shake: { by: [0.02, 0.07, 0.13], hz: 0.75 } },
       { at: 1.7, haste: 2.2, look: 'up', lidL: 1, lidR: 1, nod: 1, lean: -4, tilt: 6, pucker: 0.35, browL: 0.7, browR: 0.7, prop: 1.2 },
       { at: 3.1, haste: 2.1, look: 'table', ...AWAKE, nod: -7, lean: 7, headOut: 0.12, tilt: -6, browL: 0.3, browR: 0.5, prop: 0.9 },
       { at: 4.6, shake: null, free: null },
@@ -138,6 +140,9 @@ export const GEMINI_HABITS: readonly Clip[] = [
 ];
 
 export const GEMINI_CLIPS: Partial<Record<Act, Takes>> = {
+  oppSetteBello: touching(ANDROID_CLIPS.oppSetteBello, TEMPLE),
+  oppBigCapture: touching(ANDROID_CLIPS.oppBigCapture, BROW),
+  loseRound: touching(ANDROID_CLIPS.loseRound, BROW),
   // Comes back from the clouds: oh, it's you!
   greet: {
     length: 3.2,

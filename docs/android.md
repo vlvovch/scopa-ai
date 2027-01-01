@@ -142,6 +142,8 @@ changes only with a release.
 
 ## Before the first release
 
+- Review the [opponent emblems](opponent-rights.md).
+  The older Play app can pick up changes from the website before this release.
 - **The free AI's proxy** allows the app's address since 2026-12-30:
   `https://localhost` in `ALLOWED_ORIGIN` of the `scopa-proxy` systemd unit
   (comma-separated). Whoever sets the server up again must keep it, or the free

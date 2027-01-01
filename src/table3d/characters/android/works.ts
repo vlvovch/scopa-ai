@@ -124,7 +124,7 @@ export class Heartbeat {
   private beat = 0;
   private wave = 0;
 
-  constructor(private readonly figure: Humanoid, private readonly light: InnerLight, private readonly core: CoreLens, private readonly look: HeartLook) {}
+  constructor(private readonly figure: Humanoid, private readonly light: InnerLight, private readonly core: CoreLens | null, private readonly look: HeartLook) {}
 
   update(dt: number, time: number): void {
     const { rate, depth, rest = 1 } = this.look;
@@ -134,7 +134,7 @@ export class Heartbeat {
     this.wave = (this.wave + dt * (0.35 + 0.25 * lively)) % 1;
     const breath = 0.5 + 0.5 * Math.cos(this.beat * 2 * Math.PI);
     const level = rest * (1 + glow) * (1 - depth * (1 - breath));
-    this.core.set(level);
+    this.core?.set(level);
     this.light.set(0.6 * level, time);
     this.light.heart(0.8 * level, 4 * Math.min(1, Math.max(0, lively - 0.3) * 2.5), this.wave * 2.1);
   }

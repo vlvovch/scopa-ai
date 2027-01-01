@@ -544,7 +544,7 @@ export const en = {
     switchTo2d: 'Switch to the classic table',
     /** The notice for returning players (Table3DAnnouncement.tsx) */
     announceTitle: 'New: the 3D table',
-    announceBody: 'Sit down face to face with your opponent, with voices and music. You can switch anytime.',
+    announceBody: 'Play face to face with music and AI-generated voices. Switch views anytime.',
     announceTry: 'Try 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Easy', heuristic: 'Medium', expert: 'Hard' },
@@ -552,7 +552,7 @@ export const en = {
     quality: '3D Quality',
     qualities: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High' },
     qualityHint: 'Auto starts from what your device can do and adjusts light and detail while you play. A level you choose keeps them: only sharpness and frame rate still adapt to your device.',
-    voices: 'Opponents’ voices',
+    voices: 'AI-generated voices',
     voiceOptions: { speech: 'Speak', murmur: 'Murmur', off: 'Silent' },
     voicesNeedSound: 'The sound is off: you will not hear them.',
     music: 'Music',

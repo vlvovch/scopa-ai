@@ -538,7 +538,7 @@ export const it: Translation = {
     switchTo3d: 'Passa al tavolo 3D',
     switchTo2d: 'Passa al tavolo classico',
     announceTitle: 'Novità: il tavolo 3D',
-    announceBody: 'Siediti faccia a faccia con l’avversario, con voci e musica. Puoi cambiare quando vuoi.',
+    announceBody: 'Gioca faccia a faccia con musica e voci generate dall’IA. Puoi cambiare vista quando vuoi.',
     announceTry: 'Prova il 3D',
     /** Under the opponents' portraits on the start screen */
     strength: { random: 'Facile', heuristic: 'Medio', expert: 'Difficile' },
@@ -546,7 +546,7 @@ export const it: Translation = {
     quality: 'Qualità 3D',
     qualities: { auto: 'Auto', low: 'Bassa', medium: 'Media', high: 'Alta' },
     qualityHint: 'Auto parte dalle capacità del dispositivo e adatta luci e dettagli mentre giochi. Un livello scelto da te li mantiene: solo nitidezza e fluidità si adattano ancora al dispositivo.',
-    voices: 'Voci degli avversari',
+    voices: 'Voci generate dall’IA',
     voiceOptions: { speech: 'Parlano', murmur: 'Mormorano', off: 'Mute' },
     voicesNeedSound: 'L’audio è disattivato: non le sentirai.',
     music: 'Musica',

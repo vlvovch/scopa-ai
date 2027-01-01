@@ -48,6 +48,8 @@ export interface Turned {
 
 /** The lens in the chest. */
 export interface CoreLook {
+  /** A luminous inlay drawn on an unbroken shell in place of the separate lens. */
+  inlaid?: boolean;
   /** Height on the breastbone. */
   y: number;
   /** Half width and half height. */

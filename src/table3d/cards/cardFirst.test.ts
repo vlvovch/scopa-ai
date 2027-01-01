@@ -6,13 +6,12 @@
 import { Object3D, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CardValue, Seat, Suit, TableCard, TableSnapshot } from '../contract';
-import { ANDROID_PLAN as CLAUDE } from '../characters/android/plan';
 import { PLAN as APPLE } from '../characters/apple/plan';
+import { PLANS as CERAMIC } from '../characters/ceramic/plan';
 import type { Character, PlayManner } from '../characters/Character';
 import { BONES } from '../characters/esperto/plan';
 import { Snake } from '../characters/esperto/Snake';
 import { PLAN as MASCHERA } from '../characters/maschera/body';
-import { PLAN as OPENROUTER } from '../characters/openrouter/body';
 import { type BodyPlan, bodyBones, SEATED } from '../characters/rig/body';
 import { Humanoid, type HumanoidSpec } from '../characters/rig/Humanoid';
 import { RigSkeleton } from '../characters/rig/skeleton';
@@ -49,7 +48,7 @@ vi.mock('./cardMeshes', () => ({
 const MANNERS: PlayManner[] = ['lay', 'slide', 'toss', 'snap', 'show'];
 /** Null: the snake, which has a tail and no hands. */
 const PLANS: Record<string, BodyPlan | null> = {
-  furbo: SEATED, scimmietta: SCIMMIETTA, maschera: MASCHERA, claude: CLAUDE, openrouter: OPENROUTER, apple: APPLE, esperto: null,
+  furbo: SEATED, scimmietta: SCIMMIETTA, maschera: MASCHERA, ...CERAMIC, apple: APPLE, esperto: null,
 };
 const WIDTH = 411, HEIGHT = 725;
 const PICTURES = [0.033, 0.022, 0.028, 0.041, 0.02, 0.033, 0.025, 0.05, 0.02, 0.03];

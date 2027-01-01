@@ -1,10 +1,9 @@
 // How OpenRouter behaves: never alone. There is always somebody in there who
 // has just said something, so it nods to nobody in particular, glances aside,
-// talks with its hands, and laughs with the whole body. The channels `wag`
-// (the light in the chest) and `prop` (something is being worked out: the
-// ring at the temple, and here the lights in the mane) are those of all
-// androids (android/clips.ts); `prop2` going up means that the next voice
-// answers (Voices.ts), and `prop3` that there is cause for complaint.
+// talks with its hands, and laughs with the whole body. As on other
+// androids, `wag` lights the chest and `prop` shows thought. Here `prop`
+// speeds up a pulse along the cables. A rise in `prop2` switches callers
+// (Voices.ts) and `prop3` signals cause for complaint.
 
 import type { Act, Mood } from '../../contract';
 import { ANDROID_MOODS } from '../android/clips';
@@ -14,12 +13,12 @@ import type { Takes } from '../rig/Repertoire';
 
 // The head is a little broader than the average one, and has a mane
 /** The hand behind the ear: speak up, all of you! */
-const LISTEN: HandPose = { at: [1.08, -0.12, 0.2], frame: 'head', fingers: [0.02, 0.98, -0.05], palm: [-0.5, 0, 0.86], shape: 'flat', elbow: 0.35 };
+const LISTEN: HandPose = { at: [1.28, -0.145, 0.17], frame: 'head', fingers: [0.16, 0.98, -0.05], palm: [-0.56, 0, 0.86], shape: 'flat', elbow: 0.35 };
 /** The mane is put in order. */
-const COMB: HandPose = { at: [0.6, 1.4, 0.4], frame: 'head', fingers: [-0.62, 0.42, -0.66], palm: [-0.3, -0.86, -0.42], shape: 'relaxed', elbow: 0.75 };
-const COMBED: HandPose = { at: [1.12, 0.5, 0.0], frame: 'head', fingers: [-0.35, 0.55, -0.76], palm: [-0.9, -0.3, 0.05], shape: 'relaxed', elbow: 0.7 };
+const COMB: HandPose = { at: [0.78, 1.43, 0.46], frame: 'head', fingers: [-0.62, 0.42, -0.66], palm: [-0.3, -0.86, -0.42], shape: 'relaxed', elbow: 0.75 };
+const COMBED: HandPose = { at: [1.31, 0.55, 0.0], frame: 'head', fingers: [-0.20, 0.58, -0.76], palm: [-0.9, -0.3, 0.05], shape: 'flat', elbow: 0.7 };
 /** The head between both hands, clear of the cables. */
-const TEMPLES: HandPose = { at: [0.99, -0.02, 0.36], frame: 'head', fingers: [-0.1, 0.97, -0.22], palm: [-1, -0.05, -0.1], shape: 'relaxed', elbow: 0.6 };
+const TEMPLES: HandPose = { at: [1.175, -0.06, 0.34], frame: 'head', fingers: [0.085, 0.97, -0.15], palm: [-1, -0.05, -0.1], shape: 'flat', elbow: 0.6 };
 /** The way to the head and back leads round the outside: straight from the table a hand would cross the face, and the elbow whip up. */
 const ROUND: HandPose = { at: [1.95, 2.35, 1.5], fingers: [0.05, 0.95, 0.3], palm: [-0.95, 0, 0.1], shape: 'open', elbow: 0.45 };
 const HELLO: HandPose = { at: [1.65, 3.2, 1.45], fingers: [0.16, 1, 0], palm: [-0.1, 0, 1], shape: 'open', elbow: 0.2 };
@@ -163,7 +162,8 @@ export const CLIPS: Partial<Record<Act, Takes>> = {
     length: 3.3,
     keys: [
       { at: 0, haste: 2.2, look: 'player', nod: -6, browL: 0.9, browR: 0.9, lidL: 1, lidR: 1, free: HELLO, wave: { degrees: 17, hz: 2.3 }, prop: 0.7, wag: 0.5 },
-      { at: 0.22, haste: 1.9, jaw: 0.35, ...BEAM, rise: 0.12, tilt: 9, nod: 0, prop: 0, wag: 0.9 },
+      { at: 0.22, haste: 1.9, jaw: 0.35, ...BEAM, rise: 0.12, tilt: 9, nod: 0, prop: 0, wag: 0.9, lidL: 1.15, lidR: 0.3 },
+      { at: 0.68, lidR: 1.05, lidL: 1.05, squint: 0.38 },
       { at: 1.1, haste: 2.2, wave: null, look: 'away', jaw: 0.12, ...WARM, tilt: -6, nod: 5, prop2: 1, swing: MURMUR, free: { ...HELLO, at: [1.5, 2.6, 1.7] } },
       { at: 1.75, haste: 2, look: 'player', free: GESTURES.offer, swing: null, jaw: 0, nod: 10, tilt: 6, rise: 0.04, prop2: 0 },
       { at: 2.25, nod: -1 },

@@ -2,10 +2,11 @@
 // (rig/pose.ts); everything that touches head or chest is made for this body,
 // whose head is narrower than that of the other figures and whose fingers
 // are longer. The places are those of the average face (faceForm.ts): a
-// figure with a much wider jaw or crown has to move them outwards.
+// figure with a much wider jaw or crown has to move them outwards
+// (claude/clips.ts; touching() in clips.ts does it for a whole clip).
 //
 // To check a contact, look from the front and from the side:
-// /lab3d.html?lab=character&persona=claude&cam=close&turn=50&reaction=...
+// /lab3d.html?lab=character&persona=apple&cam=close&turn=50&reaction=...
 
 import { HANDS, type HandPose } from '../rig/pose';
 
