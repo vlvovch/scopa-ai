@@ -127,5 +127,14 @@ it('lets watch mode put the caption above the category when there is one dropdow
   // The rules for one dropdown alone (free AI) once weighed more than those of watch mode, where the seat is half as wide: "Player 1" lay under the category
   const css = readFileSync(join(__dirname, 'OpponentSeat.module.css'), 'utf8');
   const alone = css.match(/^.*:only-child\)+ \.(label|head).*$/gm);
-  expect(alone).toEqual(['.withModel:where(:has(.models > :only-child)) .label {', '.withModel:where(:has(.models > :only-child)) .head select {']);
+  // The compact rules (a name alone, Apple Intelligence) weigh nothing; the Free AI's dropdown alone
+  // has the line layout of the free models with buttons (2026-12-31), the same column watch mode gives
+  expect(alone).toEqual([
+    '.withModel:has(.models > select:only-child) .head select {',
+    '.withModel:where(:has(.models > span:only-child)) .label {',
+    '.withModel:where(:has(.models > span:only-child)) .head select {',
+  ]);
+  const freeAI = css.slice(css.indexOf('.withModel:has(.models > select:only-child) .head select {'));
+  expect(freeAI.slice(0, freeAI.indexOf('}'))).toContain('grid-column: 2 / -1;');
+  expect(css).toMatch(/\.narrow\.withModel \.label,\s*\.narrow\.withModel \.head select \{\s*grid-column: 2 \/ -1;/);
 });

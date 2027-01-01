@@ -290,24 +290,32 @@
   padding-block: 5px;
 }
 
-/* The free models have no provider: with buttons the model has a line of its own, too ... */
-.withModel:has(.models > select:first-child:not(:last-child)) .head select {
+/* The free models have no provider: with buttons the model has a line of its own, too. So has the
+   Free AI's dropdown without buttons, the same choice in the same category: switching between the
+   two moves nothing but the buttons ... */
+.withModel:has(.models > select:first-child:not(:last-child)) .head select,
+.withModel:has(.models > select:only-child) .head select {
   grid-column: 2 / -1;
 }
 
-/* ... and one dropdown alone stands beside the figure, the category beside its caption, as with the CPU.
-   With :where() this weighs no more than the rules above: watch mode has no room for it and says so below */
-.withModel:where(:has(.models > :only-child)) .label {
+.withModel .models > select:only-child {
+  grid-column: 1 / -1;
+}
+
+/* ... and a name alone (Apple Intelligence, no dropdown) stands beside the figure, the category beside
+   its caption, as with the CPU. With :where() this weighs no more than the rules above: watch mode has
+   no room for it and says so below */
+.withModel:where(:has(.models > span:only-child)) .label {
   grid-column: 2;
   align-self: center;
   margin: 0 var(--space-1) 0 2px;
 }
 
-.withModel:where(:has(.models > :only-child)) .head select {
+.withModel:where(:has(.models > span:only-child)) .head select {
   grid-column: 3 / -1;
 }
 
-.withModel .models > :only-child {
+.withModel .models > span:only-child {
   grid-column: 2 / -1;
 }
 

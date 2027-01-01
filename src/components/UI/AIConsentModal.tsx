@@ -57,17 +57,25 @@ export function AIConsentModal({ isOpen, destinations, onAllow, onDecline }: AIC
           {t.aiConsent.title}
         </h3>
         <p style={{ margin: '0 0 12px' }}>{t.aiConsent.intro}</p>
-        <ul style={{ margin: '0 0 12px', paddingLeft: '20px' }}>
+        <ul style={{ margin: 0, paddingLeft: '20px' }}>
           {destinations.includes('free') && <li>{t.aiConsent.free}</li>}
           {destinations.includes('key') && <li>{t.aiConsent.key}</li>}
           <li>{t.aiConsent.local}</li>
         </ul>
-        <p style={{ margin: '0 0 20px', fontSize: '0.9em' }}>
-          <a href={`${MAIN_SITE_URL}/privacy.html`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)' }}>
+        {/* A footnote, set apart from the list: smaller, under a hairline, the link after the sentence */}
+        <p
+          style={{
+            margin: '16px 0 20px',
+            paddingTop: '12px',
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+            fontSize: '0.8rem',
+            lineHeight: 1.5,
+          }}
+        >
+          {t.aiConsent.footnote}{' '}
+          <a href={`${MAIN_SITE_URL}/privacy.html`} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--color-accent)', whiteSpace: 'nowrap' }}>
             {t.aiConsent.privacyLink}
           </a>
-          {' · '}
-          {t.aiConsent.footnote}
         </p>
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           <button
