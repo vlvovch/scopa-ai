@@ -54,18 +54,13 @@ android`): `capacitor.config.ts` picks the id and the bundle by it.
 | Icon on the home screen | starts `LauncherActivity`, an alias of `MainActivity` in the manifest: the first app's name, so that icons already on home screens survive the update. Do not rename it |
 | Android version | 7.0 or later (the first app: 5.0). Older phones keep the version they have |
 
-The 3D table is left out as on iOS (`VITE_TABLE_3D=false` in `.env.android`);
-`true` puts it in. The app then carries all opponents' voices, in Opus at
+The 3D table is in the app, as on iOS (`VITE_TABLE_3D=true` in `.env.android`;
+`false` leaves it out). The app carries all opponents' voices, in Opus at
 24 kbit/s instead of the website's MP3s at 48 (`VITE_NATIVE_VOICE_FORMAT=opus`):
 4.6 MB instead of 9.4. The build makes them from the packs in the repository
 (`scripts/build/nativeVoices.ts`), so there is nothing to do when a line is
-recorded again, but it takes ffmpeg with libopus. The release APK was 14.4 MB
-with the 3D table, 8.5 MB without (2026-12-30). To try it, without a change to
-the settings:
-
-```bash
-VITE_TABLE_3D=true npx vite build --mode android --outDir dist-android && npx cap copy android
-```
+recorded again, but it takes ffmpeg with libopus. The release APK is 14.5 MB
+(2027-01-01); without the 3D table it was 8.5 MB.
 
 ## Invitations
 
@@ -146,8 +141,8 @@ changes only with a release.
   The older Play app can pick up changes from the website before this release.
 - **The free AI's proxy** allows the app's address since 2026-12-30:
   `https://localhost` in `ALLOWED_ORIGIN` of the `scopa-proxy` systemd unit
-  (comma-separated). Whoever sets the server up again must keep it, or the free
-  Gemini opponent fails in the app.
+  (comma-separated). Whoever sets the server up again must keep it, or the
+  Free AI fails in the app.
 - **The page that hands over the players' data** has been on playscopa.net since
   2026-12-30, uploaded alone. If it changes, it has to be there again before the
   app that needs the change: with a deploy of the Scopa site, or as one file into
@@ -180,8 +175,9 @@ On an emulator with Android 15, except where a real phone is named:
 - With the 3D table switched on: the web view (124) decodes all 948 voice clips
   offline, each as long as its MP3 was, and Furbo spoke from them in a Scopa game
   at the 3D table. The emulator draws with software, so this says nothing about
-  speed; its log had WebGL errors (`GL_INVALID_VALUE`, `glGenerateMipmap`), to be
-  looked for on a real phone.
+  speed; its log had WebGL errors (`GL_INVALID_VALUE`, `glGenerateMipmap`). One of them,
+  looked into on 2027-01-01, is the emulator's: it refuses a layered texture of
+  6246 × 1 × 7, though its own limit is 8192.
 - On a real phone, a Pixel 7 with Android 16 and web view 159: the 3D table is
   drawn 90 times a second. Its sound crackled, because it was computed only 2.7 ms
   ahead: 1,075 gaps in 326 s of a match. With the table's own connection
@@ -198,6 +194,19 @@ On an emulator with Android 15, except where a real phone is named:
   no key used).
 - Both multiplayer servers accept the connection.
 
-Not tried: the app without the 3D table on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
+### Again on 2027-01-01, with the 3D table in the app
+
+On the emulator with Android 15 and web view 159, a debug build:
+
+- First opened in airplane mode: with 3D chosen the table is made on the start
+  screen, and Scopa against Furbo is played at it. Briscola against Esperto too
+  (with a network). Sol's ceramic figure is made without an error, but was not
+  looked at: a match against the Free AI was not begun.
+- Saving (`nativeStores.ts`): a match in 3D goes on after the app was killed. Put
+  there by hand, as an app stopped while saving leaves them: only the new file (it
+  takes its place), the old one and half a new one (the old one counts), only half
+  a new one (no match, no error, and the half is gone).
+
+Not tried: the ceramic figures on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
 against a cloud AI, invitation links verified by the store's signature, the
 rating prompt.

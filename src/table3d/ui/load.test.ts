@@ -44,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.doUnmock('./TableView');
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('loadTableView', () => {
@@ -131,6 +132,14 @@ describe('prepareTable3D', () => {
     browser(true, { onLine: true, connection: { saveData: false } });
     await (await import('./load')).prepareTable3D(options, going());
     expect(fetches).toBe(1);
+  });
+
+  it('has the table made in the apps also without a network: their files are at hand', async () => {
+    vi.stubEnv('VITE_NATIVE', 'true');
+    browser(true, { onLine: false, connection: { saveData: true } });
+    chunk(true);
+    await (await import('./load')).prepareTable3D(options, going());
+    expect(prepareTable).toHaveBeenCalledExactlyOnceWith(options);
   });
 
   it('makes nothing for a choice that has changed during the download', async () => {

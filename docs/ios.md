@@ -47,7 +47,7 @@ Inspector to the running web view.
 | Piece | Where |
 |---|---|
 | Native mode flag | `.env.ios` → `VITE_NATIVE=true`; `src/platform/native.ts` (`IS_NATIVE_BUILD`, build-time) |
-| No 3D table | `.env.ios` → `VITE_TABLE_3D=false`; `HAS_TABLE_3D` in `src/platform/native.ts`, `withoutTable3d` in `vite.config.ts` ([table3d.md](table3d.md)) |
+| 3D table | `.env.ios` → `VITE_TABLE_3D=true`, since 2027-01-01 (1.0.4 is without it); `HAS_TABLE_3D` in `src/platform/native.ts`, `withoutTable3d` in `vite.config.ts` for `false` ([table3d.md](table3d.md)). Its opponents' voices are the website's MP3s: on a Mac, where the web view cannot decode them, they murmur instead ("Sounds", below) |
 | Capacitor config | `capacitor.config.ts` (`appId`, `webDir: dist-ios`, splash, keyboard) |
 | Start-up | `src/main.tsx` → `src/platform/bootstrap.ts` (hydrate storage, cold-launch link, listeners, status bar, splash) |
 | Storage | `src/platform/storage.ts` (facade) + `src/platform/nativeStores.ts` (Preferences, Filesystem, Keychain) |
@@ -108,7 +108,8 @@ an empty or cut-off one. `nativeStores.ts` writes `<key>.json.new` beside it,
 which then takes its place. What an app stopped in between has left is sorted
 out at the next start: the old file counts while it is there, otherwise the new
 one if it is complete. Tried with both apps' file libraries on a full 2 MB disk
-on a Mac (2026-12-30), not yet in the apps themselves.
+on a Mac (2026-12-30). In the apps themselves (2027-01-01, Simulator and Android emulator) the
+three states a stopped app can leave were put there by hand, and each came out right.
 
 **Missing is not the same as unreadable.** Every backend resolves `null`
 when nothing is saved and rejects when a saved value could not be read
@@ -323,8 +324,8 @@ decodes. `src/hooks/useSound.ts` requests that
 extension in native builds and `.mp3` on the website, whose precache list
 stays as it is. On a Mac the app delegate also activates a playback audio
 session; phones and iPads keep the default so the mute switch is
-respected. With that session the music of the 3D table, once the app has that
-table, probably sounds over a podcast or the player's own music as well (read
+respected. With that session the music of the 3D table
+probably sounds over a podcast or the player's own music as well (read
 from the code, not tried on a device); Settings has a switch for it (`tableMusic`).
 
 ## On-device AI opponent (Apple Intelligence)

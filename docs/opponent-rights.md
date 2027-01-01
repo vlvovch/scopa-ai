@@ -29,10 +29,11 @@ hub and three illuminated paths. Include both in the listing review.
 
 The [Android notes](android.md) describe a Play Store version that opens
 the live site. A [website update](twa-setup.md#10-ongoing-updates) can reach
-those players without a new app submission. Both iOS and Android Capacitor
-builds currently set `VITE_TABLE_3D=false`. Both web bundles omit the
-3D scene and voices but include the [portraits](../src/table3d/ui/portraits/).
-The current crops end above the chest emblems.
+those players without a new app submission. Since 2027-01-01 the iOS and Android
+Capacitor builds carry the 3D table too, with the figures and the voices of this
+repository, so the next version of each app shows the emblems. iOS up to 1.0.4 has
+only the [portraits](../src/table3d/ui/portraits/). The current crops end above the
+chest emblems.
 
 Review the [model picker](../src/components/UI/StartScreen.tsx) and
 [score labels](../src/components/UI/AIPlayerLabel.tsx) separately. They use

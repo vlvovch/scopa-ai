@@ -10,10 +10,11 @@ Status: on both websites since 2026-12-30, as a choice; the classic table is the
 default. The test version at playscopa.net/3d leads there now
 ([deployment.md](deployment.md#when-the-live-sites-get-the-3d-table)).
 
-The iOS app is built without it (`VITE_TABLE_3D=false` in `.env.ios`), for it has not
-been tried on a device yet: no switch, `?table=3d` and a stored `3d` mean 2D, and
-`withoutTable3d` in `vite.config.ts` keeps the scripts, voices and music (about 12 MB)
-out of the bundle. With the line gone the app has it all.
+The iOS and Android apps have it since 2027-01-01 in the repository, not yet in the
+stores (iOS up to 1.0.4 is without it). Their scripts, voices and music are inside the
+app, so the table is made without a network too. `VITE_TABLE_3D=false` in `.env.ios` or
+`.env.android` builds an app without it: no switch, `?table=3d` and a stored `3d` mean
+2D, and `withoutTable3d` in `vite.config.ts` keeps all that (about 12 MB) out of the bundle.
 
 ## How it fits together
 
@@ -79,8 +80,8 @@ click outside) leaves the classic one, and neither starts a match. Who sees it i
 `ui/announced.ts`: whoever had played a match here before this visit and has never had
 the 3D table on, by whatever way (`table3d-known` in the storage; on phones also what the
 table found out about the chip). Not in the same visit as the notice about the other game (a
-no holds for the visit, also when the page is loaded again), not offline, with data saving on
-or without WebGL 2. It lives on the start screens, so never over an invitation or a saved
+no holds for the visit, also when the page is loaded again), not offline or with data saving on
+(the apps have the files at hand and tell of it all the same), not without WebGL 2. It lives on the start screens, so never over an invitation or a saved
 match, and it is not shown to somebody with a seat in an online match. While it is open the
 page is not loaded again for a new version (`hooks/useUpdateReload.ts`). The picture is the table itself with Furbo, without the
 texts, cut to 16:10 and 880 pixels wide (`ui/announcement/`); it is fetched only by those who
@@ -527,7 +528,8 @@ there: the opponent selected, in watch mode the second one, for an online game
 and in its lobby the masked guest. `ui/usePreparedTable.ts` begins in the first
 idle moment; a choice made on the start screen rests for half a second before.
 It leaves a hidden tab alone until the visitor comes back to it, and does nothing
-while offline (that would use up the only attempt) or with data saving on. **In
+while offline (that would use up the only attempt) or with data saving on. In the
+apps neither counts, for the files are there (`mayLoadAhead` in `ui/load.ts`). **In
 2D nothing of the 3D table is loaded or made.**
 
 - The engine builds without a view (`prepareTable` in `TableEngine.ts`): no
@@ -1029,8 +1031,8 @@ gestures. Change `who` for each opponent or use `lang=it` for Italian.
   `speech/pack.ts`). `packUrls.ts` finds them. The build puts them under
   `/assets/` with hashed names, so that a voice made again reaches everybody. A
   player loads the pack of the opponent at the table, in the language of the
-  interface. The service worker does not precache them. The Android app, if built
-  with the 3D table, has them in Opus: made during its build, `docs/android.md`.
+  interface. The service worker does not precache them. The Android app has
+  them in Opus: made during its build, `docs/android.md`.
 - **`speech/Speaker.ts`** says the lines, one at a time; the next one lets the
   one before it fade out. Without a recording it murmurs (`director/voice.ts`,
   made with Web Audio from the persona's `voice`): a line that is not in the

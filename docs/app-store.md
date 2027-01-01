@@ -1119,3 +1119,13 @@ Gemini from the proxy, so their notice stays true. Before submitting:
   next Free AI game (`ai-data-consent-free`, `src/ai/consent.ts`).
 - Check the [opponent emblems](opponent-rights.md) before
   showing the new figures in the app or the store listing.
+
+**The 3D table comes with it too** (`VITE_TABLE_3D=true` in `.env.ios` since 2027-01-01).
+Tried in the iPhone Simulator (a match taken over from the older app, the switch in the
+middle of it, a move by dragging, going on after a restart), not yet as an app on a real
+iPhone. Before submitting:
+
+- The pictures that show it are for this version only. Look whether "AI models" and
+  "Live odds" have the ceramic figures.
+- **Age rating:** a glass of wine and a glass of spirits stand on the table. Answer the
+  question about alcohol with that in mind.

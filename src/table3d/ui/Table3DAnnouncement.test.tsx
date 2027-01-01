@@ -121,7 +121,13 @@ describe('who is told of the 3D table', () => {
     expect(told.contexts).toHaveBeenCalled();
   });
 
-  it('nobody in the apps, which are built without the table', async () => {
+  it('players of the apps also without a network: there it comes all the same', async () => {
+    vi.stubEnv('VITE_NATIVE', 'true');
+    expect((await load(PLAYER, { online: false, saveData: true })).shouldAnnounceTable3D()).toBe(true);
+    expect((await load(PLAYER, { online: false, webgl: false })).shouldAnnounceTable3D()).toBe(false);
+  });
+
+  it('nobody in a build without the table', async () => {
     vi.stubEnv('VITE_TABLE_3D', 'false');
     expect((await load(PLAYER)).shouldAnnounceTable3D()).toBe(false);
   });

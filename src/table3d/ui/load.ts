@@ -1,6 +1,7 @@
 // The seam to the 3D chunk. The games may import this file; what it loads
 // (three.js, the engine, the overlay) stays out of their bundles.
 
+import { IS_NATIVE_BUILD } from '../../platform/native';
 import { HOME_VENUE } from '../contract';
 import type { EngineOptions } from '../TableEngine';
 import { askForPortraits, MODEL_SITTERS, portraitsComing } from './portraits';
@@ -122,8 +123,10 @@ export const loadedTableView = (): TableViewComponent | null => loaded && loaded
 /**
  * Whether to fetch anything before it is needed. Not while offline: that would
  * use up the only attempt this page has. Nor if the visitor saves data.
+ * The apps have every file at hand, on a plane as well.
  */
 export function mayLoadAhead(): boolean {
+  if (IS_NATIVE_BUILD) return true;
   const { connection } = navigator as { connection?: { saveData?: boolean } };
   return navigator.onLine && !connection?.saveData;
 }
