@@ -1,5 +1,7 @@
-// Gemini Free AI Player - Uses Cloudflare Worker proxy with rate limiting
-// No API key required. Multi-turn with thinking, hardcoded model.
+// The Free AI for Scopa: our proxy (scopa-proxy) with its daily limits, no key
+// needed. Multi-turn with thinking; the model is fixed (src/ai/freeAI.ts:
+// GPT-6.2 Sol since 2026-12-31) and named in every request. The id and the
+// names here still say Gemini, the model it started with.
 
 import type { Move } from '../types';
 import type { AsyncAIPlayer, LLMAIContext } from './types';
@@ -7,10 +9,10 @@ import type { GeminiTokenStats, GeminiTokenDelta } from './gemini';
 import { systemInstruction, buildTurnPrompt } from './prompts';
 import { MOVE_JSON_SCHEMA } from '../../../ai/moveSchema';
 import { TokenTracker } from '../../../ai/tokenTracker';
+import { FREE_AI_MODEL, FREE_AI_MODEL_NAME, FREE_AI_STATS_ID } from '../../../ai/freeAI';
 
 const PROXY_URL = import.meta.env.VITE_PROXY_URL as string | undefined;
-const MODEL = 'gemini-3-flash-preview';
-const MODEL_DISPLAY_NAME = 'Gemini 3 Flash Preview';
+const MODEL_DISPLAY_NAME = FREE_AI_MODEL_NAME;
 
 /** Content entry for multi-turn conversation history */
 interface ContentEntry {
@@ -57,7 +59,7 @@ export function isGeminiFreeAvailable(): boolean {
 }
 
 /**
- * Gemini Free AI Player using Cloudflare Worker proxy.
+ * The Free AI player, through our proxy.
  * Multi-turn conversation: maintains chat history within each round.
  * Thinking enabled for strategic moves.
  */
@@ -83,7 +85,7 @@ class GeminiFreeAI implements AsyncAIPlayer {
 
   constructor() {
     this.gameId = generateGameId();
-    this.tracker = new TokenTracker(MODEL, MODEL_DISPLAY_NAME);
+    this.tracker = new TokenTracker(FREE_AI_STATS_ID, MODEL_DISPLAY_NAME);
   }
 
   private updateTokenStats(usageMetadata: {
@@ -108,7 +110,7 @@ class GeminiFreeAI implements AsyncAIPlayer {
   }
 
   resetTokenStats(): void {
-    this.tracker = new TokenTracker(MODEL, MODEL_DISPLAY_NAME);
+    this.tracker = new TokenTracker(FREE_AI_STATS_ID, MODEL_DISPLAY_NAME);
   }
 
   resetRoundStats(): void {
@@ -167,6 +169,7 @@ class GeminiFreeAI implements AsyncAIPlayer {
           responseJsonSchema: MOVE_JSON_SCHEMA,
           gameId: this.gameId,
           useThinking: hasMultipleMoves,
+          model: FREE_AI_MODEL,
         }),
       });
 

@@ -146,7 +146,9 @@ VITE_PROXY_URL=https://playscopa.net
   `capacitor://localhost`. The proxy's CORS allow-list (`ALLOWED_ORIGIN` in
   the `scopa-proxy` systemd unit, **comma-separated** — the proxy splits on
   commas) includes `capacitor://localhost` since 2026-09-15, next to the
-  four public domains, so the free Gemini opponent works in the app. BYOK providers (Gemini, OpenAI, OpenRouter,
+  four public domains, so the Free AI works in the app (Gemini up to 1.0.4:
+  those builds name no model, and the proxy answers them with Gemini; from
+  the next build, GPT-6.2 Sol, see `src/ai/freeAI.ts`). BYOK providers (Gemini, OpenAI, OpenRouter,
   Claude) are called directly and already accept browser origins.
 - **Offline.** CPU play needs no network; LLM opponents and multiplayer do.
 - Nothing from a developer's `.env.local` reaches the bundle: `.env.ios`

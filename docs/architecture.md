@@ -543,6 +543,7 @@ All action dispatchers wrapped in `useCallback` for stable references.
 | `OpenAIAI` | GPT | Blossom (SVG) | Async | LLM-based using OpenAI's Responses API with structured JSON output |
 | `ClaudeAI` | Claude | 🔮 | Async | LLM-based using Anthropic's Messages API with tool use for structured output |
 | `OpenRouterScopaAI` | OpenRouter | ⇄ (SVG) | Async | Any catalogue model through OpenRouter's OpenAI-compatible chat completions; both conversation modes in one class |
+| `GeminiFreeAI` (id `gemini-free`) | Free AI: GPT-6.2 Sol | Blossom (SVG) | Async | No key: multi-turn chat through our proxy (`scopa-proxy`), 3 games a day; the model is named in each request (`src/ai/freeAI.ts`) and the proxy calls OpenAI (or OpenRouter) with chat completions (`scopa-proxy/src/chat.ts`). Gemini 3 Flash Preview until 2026-12-31, still serving requests that name no model; the id and the code's names stayed |
 
 **Mode Icons:**
 - 💬 = Multi-turn chat (conversation with memory)
@@ -897,7 +898,7 @@ const response = await client.beta.messages.create({
 - Key: `openrouterApiKey` / `openrouterKeyValid` in settings (Keychain on iOS via `SECRET_FIELDS`), validated against `GET /api/v1/key`; env fallback `VITE_OPENROUTER_API_KEY`.
 - Sign-in (website only): `src/ai/openrouterAuth.ts` runs OpenRouter's OAuth PKCE flow — `startOpenRouterLogin()` stores a verifier in sessionStorage and sends the browser to `https://openrouter.ai/auth` (S256 challenge, callback = the current page); `completeOpenRouterLogin()` on the callback load strips `?code=`, consumes the verifier once and exchanges the code at `POST /api/v1/auth/keys` for an ordinary key. `src/hooks/useOpenRouterLogin.ts` (both apps) completes it once per page load through a broker that hands the result only to a screen still mounted when it resolves (a screen unmounted by a game switch unsubscribes, so it cannot swallow the key), validates the key, stores it through the settings hook and opens Settings; the availability check probes `sessionStorage` inside try/catch because merely touching it throws where storage is denied; the button sits under the OpenRouter field in `SettingsModal`. Hidden in the iOS app (its web view is not a callback target) and in itch builds.
 - AI types: `openrouter` / `openrouter-singleturn` (Scopa), opponent name `openrouter` (Briscola); model id in `settings.openrouterModel` (default `openai/gpt-5-mini`).
-- Free models (`:free` variants and the `openrouter/free` router, `isFreeOpenRouterModel`) are listed under the **Free AI** category of both pickers next to the proxy Gemini, router first; the BYOK OpenRouter list holds only paid models. The category is derived from (type, model), so a free model keeps the mode and thinking toggles. Free endpoints share a public quota (429 "Provider returned error" when busy) and an account without purchased credits gets 50 free requests a day; the error badge and a note under the picker say so. The response's `model` field is kept as `servedModel` on the token stats / delta (`TokenTracker.noteServedModel`, only when it differs from the configured id, variant suffixes ignored) and as the bot's `lastServedModel`; the token popup shows an "Answered by" row and the reasoning modal header says "answered by …", so a router pick (`openrouter/free`) is visible per move.
+- Free models (`:free` variants and the `openrouter/free` router, `isFreeOpenRouterModel`) are listed under the **Free AI** category of both pickers next to the proxy's Free AI (GPT-6.2 Sol, `src/ai/freeAI.ts`), router first; the BYOK OpenRouter list holds only paid models. The category is derived from (type, model), so a free model keeps the mode and thinking toggles. Free endpoints share a public quota (429 "Provider returned error" when busy) and an account without purchased credits gets 50 free requests a day; the error badge and a note under the picker say so. The response's `model` field is kept as `servedModel` on the token stats / delta (`TokenTracker.noteServedModel`, only when it differs from the configured id, variant suffixes ignored) and as the bot's `lastServedModel`; the token popup shows an "Answered by" row and the reasoning modal header says "answered by …", so a router pick (`openrouter/free`) is visible per move.
 
 ### TokenStatsDisplay Component
 
@@ -1045,7 +1046,7 @@ const response = await client.beta.messages.create({
 - Modals use `width: fit-content` with `min-width` and `max-width: 90vw`
 - Labels use `white-space: nowrap` to prevent wrapping
 - No hard-coded max-widths on text - containers grow to fit content
-- Ensures long player names (e.g., "Gemini 3 Flash Preview 💬") display fully
+- Ensures long player names (e.g., "Claude Sonnet 4.5 💬") display fully
 
 **Card Selection States:**
 - Default: normal shadow

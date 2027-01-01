@@ -1,7 +1,7 @@
 // Step 8.6: StartScreen Component
 
 import { useState, useEffect } from 'react';
-import { AI_INFO, fetchGeminiModels, fetchOpenAIModels, fetchClaudeModels, fetchOpenRouterModels, isGeminiAIType, isGeminiFreeAIType, isOpenAIAIType, isClaudeAIType, isOpenRouterAIType, getGeminiFreeRateLimitInfo, type ExtendedAIType, type GeminiModelInfo, type OpenAIModelInfo, type ClaudeModelInfo, type OpenRouterModelInfo } from '../../games/scopa/ai';
+import { AI_INFO, fetchGeminiModels, fetchOpenAIModels, getDefaultOpenAIModel, fetchClaudeModels, fetchOpenRouterModels, isGeminiAIType, isGeminiFreeAIType, isOpenAIAIType, isClaudeAIType, isOpenRouterAIType, getGeminiFreeRateLimitInfo, type ExtendedAIType, type GeminiModelInfo, type OpenAIModelInfo, type ClaudeModelInfo, type OpenRouterModelInfo } from '../../games/scopa/ai';
 import type { GameMode } from '../../games/scopa/types';
 import { CustomDropdown } from './CustomDropdown';
 import { GeminiIcon } from './GeminiIcon';
@@ -26,6 +26,7 @@ import { RulesPageLink } from './RulesPageLink';
 import { PreviousAppLink } from './PreviousAppImport';
 import { OfflineStatus } from './OfflineStatus';
 import { aiDataDestinations, hasAIDataConsent, grantAIDataConsent, type AIDataDestination } from '../../ai/consent';
+import { FREE_AI_MODEL_NAME } from '../../ai/freeAI';
 import switcherStyles from './GameSwitcher.module.css';
 import type { GameId } from '../../games/gameSelection';
 import { MAIN_SITE_URL } from '../../platform/links';
@@ -242,8 +243,10 @@ export function StartScreen({
       fetchOpenAIModels()
         .then((models) => {
           setOpenAIModels(models);
+          // A saved model the key cannot use: the default, not the first listed
+          // (newest first, that is an Astra at $8 / $40 per million tokens)
           if (models.length > 0 && !models.some(m => m.id === openaiModel)) {
-            onSelectOpenAIModel(models[0].id);
+            onSelectOpenAIModel(models.some(m => m.id === getDefaultOpenAIModel()) ? getDefaultOpenAIModel() : models[0].id);
           }
         })
         .finally(() => setLoadingOpenAIModels(false));
@@ -420,14 +423,14 @@ export function StartScreen({
     }
     const seats = gameMode === 'play' ? [selectedAI] : [spectatorAIs.player1, spectatorAIs.player2];
     const destinations = aiDataDestinations(seats);
-    if (destinations.length > 0 && !hasAIDataConsent()) {
+    if (destinations.length > 0 && !hasAIDataConsent(destinations)) {
       setConsentRequest(destinations);
       return;
     }
     startWithSelection();
   };
   const handleConsentAllow = () => {
-    grantAIDataConsent();
+    grantAIDataConsent(consentRequest ?? []);
     setConsentRequest(null);
     startWithSelection();
   };
@@ -511,7 +514,7 @@ export function StartScreen({
     // AI provider and model dropdowns; the CPU opponents are chosen by their portraits
     const models = cat === 'cpu' ? null : cat === 'free-ai' ? (
       <>
-        {/* The proxy Gemini (no key) and OpenRouter's free models */}
+        {/* The Free AI through our proxy (no key) and OpenRouter's free models */}
         <select
           className={styles.dropdown}
           value={isFreeAI ? 'gemini-free' : currentModel}
@@ -519,7 +522,7 @@ export function StartScreen({
         >
           {geminiFreeAvailable && (
             <optgroup label={t.start.freeGroupNoKey}>
-              <option value="gemini-free">Gemini 3 Flash Preview</option>
+              <option value="gemini-free">{FREE_AI_MODEL_NAME}</option>
             </optgroup>
           )}
           {openrouterAvailable && (

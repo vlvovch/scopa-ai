@@ -50,7 +50,7 @@ it('keeps the previews tiny, and in the shape of the portraits', () => {
 
 it('knows the figure behind every kind of opponent', () => {
   expect(portraitOf('random')).toEqual({ id: 'scimmietta', src: PORTRAITS.scimmietta, soft: PREVIEWS.scimmietta });
-  expect(portraitOf('gemini-free')?.src).toBe(PORTRAITS.gemini);
+  expect(portraitOf('gemini-free')?.src).toBe(PORTRAITS.gpt);
   expect(portraitOf('claude-singleturn')?.src).toBe(PORTRAITS.claude);
   // A person online wears a mask and is not chosen here
   expect(portraitOf('multiplayer')).toBeNull();

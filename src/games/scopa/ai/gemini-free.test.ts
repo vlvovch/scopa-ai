@@ -73,4 +73,13 @@ describe('the no-key opponent and the proxy quotas', () => {
     expect(await ai.selectMove(ctx)).toBe(ctx.validMoves[1]);
     expect(free.getGeminiFreeRateLimitInfo('cpu')).toEqual({ gamesUsed: 2, gamesLimit: 3, globalExhausted: false });
   });
+
+  it('names its model in every request, so the proxy answers with no other (src/ai/freeAI.ts)', async () => {
+    const fetchMock = respond(200, { text: JSON.stringify({ moveIndex: 0, reasoning: 'ok' }), gamesUsed: 1, gamesLimit: 3 });
+    vi.stubGlobal('fetch', fetchMock);
+    await free.getGeminiFreeAI('cpu')!.selectMove(context());
+    const body = JSON.parse((fetchMock as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1].body as string);
+    expect(body.model).toBe('gpt-6.2-sol');
+    expect(body.useThinking).toBe(true);
+  });
 });

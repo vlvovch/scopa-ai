@@ -7,7 +7,8 @@ import { ClaudeIcon } from './ClaudeIcon';
 import { GeminiIcon } from './GeminiIcon';
 import { AppleIntelligenceIcon } from './AppleIntelligenceIcon';
 import { OpenRouterIcon } from './OpenRouterIcon';
-import { openRouterModelDisplayName } from '../../ai/openrouterProvider';
+import { openRouterModelDisplayName, DEFAULT_OPENROUTER_MODEL } from '../../ai/openrouterProvider';
+import { freeAIModelName, isFormerFreeAIModel } from '../../ai/freeAI';
 import styles from './AIPlayerLabel.module.css';
 
 interface AIPlayerLabelProps {
@@ -27,14 +28,16 @@ interface AIPlayerLabelProps {
 /**
  * Get the icon for an AI type
  */
-function AIIcon({ aiType, className }: { aiType: ExtendedAIType; className?: string }): ReactNode {
+function AIIcon({ aiType, model, className }: { aiType: ExtendedAIType; model?: string; className?: string }): ReactNode {
+  // Games recorded against the Free AI before 2026-12-31 were against Gemini
+  if (aiType === 'gemini-free' && isFormerFreeAIModel(model)) return <GeminiIcon size="1em" className={className} />;
   switch (aiType) {
     case 'openai':
     case 'openai-singleturn':
+    case 'gemini-free': // the Free AI, GPT-6.2 Sol since 2026-12-31 (src/ai/freeAI.ts)
       return <OpenAIIcon size="1em" className={className} />;
     case 'gemini':
     case 'gemini-singleturn':
-    case 'gemini-free':
       return <GeminiIcon size="1em" className={className} />;
     case 'claude':
     case 'claude-singleturn':
@@ -71,7 +74,7 @@ function formatModelName(aiType: ExtendedAIType, model?: string): string {
   }
 
   if (aiType === 'openai' || aiType === 'openai-singleturn') {
-    const modelId = model || 'gpt-5.6-luna';
+    const modelId = model || 'gpt-6.2-sol';
     return modelId
       .replace(/^gpt-/i, 'GPT-')
       .replace(/^o(\d)/, 'O$1')
@@ -106,10 +109,10 @@ function formatModelName(aiType: ExtendedAIType, model?: string): string {
   }
 
   if (aiType === 'openrouter' || aiType === 'openrouter-singleturn') {
-    return openRouterModelDisplayName(model || 'openai/gpt-5.6-luna');
+    return openRouterModelDisplayName(model || DEFAULT_OPENROUTER_MODEL);
   }
 
-  if (aiType === 'gemini-free') return 'Gemini 3 Flash Preview';
+  if (aiType === 'gemini-free') return freeAIModelName(model);
   if (aiType === 'random') return 'Scimmietta';
   if (aiType === 'heuristic') return 'Furbo';
   if (aiType === 'expert') return 'Esperto';
@@ -159,8 +162,8 @@ export function AIPlayerLabel({ aiType, model, className, showModeIndicator = tr
   // name gets the whole width: with the icon, "Gemini" still broke into
   // "Gemin-i" at some widths. The pile label keeps the icon.
   const icon = compact
-    ? <span className={styles.icon}><AIIcon aiType={aiType} /></span>
-    : <AIIcon aiType={aiType} />;
+    ? <span className={styles.icon}><AIIcon aiType={aiType} model={model} /></span>
+    : <AIIcon aiType={aiType} model={model} />;
   // A compact column (the scoreboard) shows the short form of a long name
   // on phones, where the column is a few characters wide and the full
   // name used to wrap into hyphenated fragments ("Gem-ini 3 Flash
@@ -198,12 +201,12 @@ export function getAIDisplayNameText(aiType: ExtendedAIType, model?: string, sho
     'claude-singleturn': '◐',
     openrouter: '⇄',
     'openrouter-singleturn': '⇄',
-    'gemini-free': '✦',
+    'gemini-free': '⬡',
     apple: '✦',
     multiplayer: '👤',
   };
 
-  const icon = textIcons[aiType] || '';
+  const icon = aiType === 'gemini-free' && isFormerFreeAIModel(model) ? '✦' : textIcons[aiType] || '';
   const name = formatModelName(aiType, model);
   const modeIndicator = showModeIndicator ? getModeIndicator(aiType) : null;
 

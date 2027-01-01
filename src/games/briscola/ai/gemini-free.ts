@@ -1,6 +1,8 @@
-// Free Gemini bot for Briscola — talks to the same Cloudflare Worker
-// proxy that Scopa uses (no API key needed, rate-limited per day by
-// gameId). Multi-turn chat with thinking enabled on non-trivial moves.
+// The Free AI for Briscola: the same proxy (scopa-proxy) that Scopa uses (no
+// API key needed, rate-limited per day by gameId). Multi-turn chat with
+// thinking on every request; the model is fixed (src/ai/freeAI.ts: GPT-6.2
+// Sol since 2026-12-31) and named in every request. The id and the names
+// here still say Gemini, the model it started with.
 //
 // Mirrors src/games/scopa/ai/gemini-free.ts; the differences are the
 // system instruction, the per-turn prompt format, and the JSON schema
@@ -11,10 +13,11 @@ import type { AsyncAIPlayer, LLMAIContext } from './types';
 import { systemInstruction, buildTurnPrompt } from './prompts';
 import { TokenTracker } from '../../../ai/tokenTracker';
 import { MOVE_JSON_SCHEMA } from '../../../ai/moveSchema';
+import { FREE_AI_MODEL, FREE_AI_MODEL_NAME, FREE_AI_STATS_ID } from '../../../ai/freeAI';
 import type { GeminiTokenStats, GeminiTokenDelta } from '../../../ai/tokenStats';
 
 const PROXY_URL = import.meta.env.VITE_PROXY_URL as string | undefined;
-const MODEL_DISPLAY_NAME = 'Gemini 3 Flash Preview';
+const MODEL_DISPLAY_NAME = FREE_AI_MODEL_NAME;
 
 interface ContentEntry {
   role: 'user' | 'model';
@@ -60,7 +63,7 @@ class GeminiFreeBriscolaAI implements AsyncAIPlayer {
 
   private gameId: string;
   private conversationHistory: ContentEntry[] = [];
-  private tracker = new TokenTracker('gemini-3-flash-preview', MODEL_DISPLAY_NAME);
+  private tracker = new TokenTracker(FREE_AI_STATS_ID, MODEL_DISPLAY_NAME);
 
   public lastReasoning: string = '';
   public gamesUsed: number = 0;
@@ -135,6 +138,7 @@ class GeminiFreeBriscolaAI implements AsyncAIPlayer {
           responseJsonSchema: MOVE_JSON_SCHEMA,
           gameId: this.gameId,
           useThinking: true,
+          model: FREE_AI_MODEL,
         }),
       });
     } catch (e) {

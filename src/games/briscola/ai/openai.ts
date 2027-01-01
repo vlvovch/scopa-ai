@@ -9,7 +9,7 @@ import { registerApiKeyCacheClearer } from '../../../ai/apiKeyCaches';
 import OpenAI from 'openai';
 import { getAiThinkingLevel } from '../../../ai/effort';
 /** Families that accept the Responses API reasoning.effort param. */
-const OPENAI_REASONING_MODELS = /^(gpt-5|o\d)/;
+const OPENAI_REASONING_MODELS = /^(gpt-[56]|o\d)/;
 
 import type { Move } from '../types';
 import type { AsyncAIPlayer, LLMAIContext } from './types';
@@ -30,7 +30,7 @@ import {
 import type { GeminiTokenStats, GeminiTokenDelta } from '../../../ai/tokenStats';
 import { TokenTracker } from '../../../ai/tokenTracker';
 
-export const DEFAULT_OPENAI_MODEL = 'gpt-5.6-luna';
+export const DEFAULT_OPENAI_MODEL = 'gpt-6.2-sol';
 
 const MOVE_SCHEMA = {
   type: 'object' as const,

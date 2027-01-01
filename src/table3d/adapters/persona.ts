@@ -13,10 +13,10 @@ export function personaFor(opponent: ExtendedAIType): PersonaId {
       return 'esperto';
     case 'gemini':
     case 'gemini-singleturn':
-    case 'gemini-free':
       return 'gemini';
     case 'openai':
     case 'openai-singleturn':
+    case 'gemini-free': // the Free AI, GPT-6.2 Sol since 2026-12-31 (src/ai/freeAI.ts)
       return 'gpt';
     case 'claude':
     case 'claude-singleturn':

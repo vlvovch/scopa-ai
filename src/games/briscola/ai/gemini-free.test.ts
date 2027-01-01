@@ -78,6 +78,19 @@ describe('GeminiFreeBriscolaAI', () => {
     expect(ai!.gamesUsed).toBe(1);
   });
 
+  it('names its model in every request, so the proxy answers with no other (src/ai/freeAI.ts)', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(fakeResponse({ text: JSON.stringify({ moveIndex: 0, reasoning: 'ok' }), gamesUsed: 1, gamesLimit: 3 }));
+    globalThis.fetch = fetchMock;
+    const { getGeminiFreeBriscolaAI, clearGeminiFreeCache } = await import('./gemini-free');
+    clearGeminiFreeCache();
+    const ai = getGeminiFreeBriscolaAI()!;
+    ai.startRound();
+    await ai.selectMove(ctx());
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.model).toBe('gpt-6.2-sol');
+    expect(body.useThinking).toBe(true);
+  });
+
   it('falls back to the first valid move when the proxy returns invalid JSON', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(
       fakeResponse({

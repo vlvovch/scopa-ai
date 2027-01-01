@@ -150,6 +150,7 @@ import type { Card as BriscolaCard, GameState, GameStatus, Move, PlayerId } from
 import { invitePath, isInvitePath } from '../../platform/sitePath';
 import { storage } from '../../platform/storage';
 import { noteGameFinished } from '../../platform/review';
+import { FREE_AI_MODEL } from '../../ai/freeAI';
 
 // ---------------------------------------------------------------------------
 // Timing — matches Scopa's CpuCardAnimation phases
@@ -519,7 +520,7 @@ const BOT_LABELS: Record<BriscolaOpponentName, string> = {
   random: 'Scimmietta',
   heuristic: 'Furbo',
   expert: 'Esperto',
-  'gemini-free': 'Gemini Free',
+  'gemini-free': 'GPT Free',
   gemini: 'Gemini',
   openai: 'GPT',
   claude: 'Claude',
@@ -1257,7 +1258,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppPr
       if (name === 'openai') return openaiModel;
       if (name === 'claude') return claudeModel;
       if (name === 'openrouter') return openrouterModel;
-      if (name === 'gemini-free') return 'gemini-3-flash-preview';
+      if (name === 'gemini-free') return FREE_AI_MODEL;
       return undefined;
     },
     [geminiModel, openaiModel, openrouterModel, claudeModel]

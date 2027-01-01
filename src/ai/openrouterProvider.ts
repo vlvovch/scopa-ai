@@ -23,8 +23,8 @@ import type { AiThinkingLevel } from './effort';
 
 export const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1';
 
-/** Cheap, structured-output capable, reasoning model — the picker default. */
-export const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-5.6-luna';
+/** The picker default since 2026-12-31: GPT-6.2 Sol, the strongest Scopa opponent measured (below). */
+export const DEFAULT_OPENROUTER_MODEL = 'openai/gpt-6.2-sol';
 
 /** OpenRouter's router that picks an available free model per request. */
 export const OPENROUTER_FREE_ROUTER = 'openrouter/free';
@@ -268,6 +268,13 @@ let modelsFetchPromise: Promise<OpenRouterModelInfo[]> | null = null;
 
 // Used when the catalogue cannot be fetched: capabilities as of 2026-09.
 const FALLBACK_MODELS: OpenRouterModelInfo[] = [
+  {
+    id: 'openai/gpt-6.2-sol', displayName: 'GPT-6.2 Sol', group: 'OpenAI', created: 0,
+    pricing: { input: 2, output: 10 },
+    supportsStructuredOutputs: true, supportsJsonObject: true, supportsReasoning: true,
+    // As OpenRouter's catalogue lists it (2026-12-31)
+    reasoning: { mandatory: true, defaultEnabled: true, supportedEfforts: ['max', 'xhigh', 'high', 'medium', 'low'], defaultEffort: 'medium' },
+  },
   {
     id: 'openai/gpt-5.6-luna', displayName: 'GPT-5.6 Luna', group: 'OpenAI', created: 0,
     pricing: { input: 0.2, output: 1.2 },

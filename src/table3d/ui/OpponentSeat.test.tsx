@@ -91,7 +91,7 @@ it('offers the three CPU opponents as radio buttons with their portraits, in bot
 });
 
 it('shows the figure that a language model will be, beside its dropdowns', () => {
-  const sits = { claude: 'claude', 'openai-singleturn': 'gpt', gemini: 'gemini', 'gemini-free': 'gemini', openrouter: 'openrouter', apple: 'apple' } as const;
+  const sits = { claude: 'claude', 'openai-singleturn': 'gpt', gemini: 'gemini', 'gemini-free': 'gpt', openrouter: 'openrouter', apple: 'apple' } as const;
   for (const [selectedAI, persona] of Object.entries(sits) as [keyof typeof sits, (typeof sits)[keyof typeof sits]][]) {
     const page = scopa('3d', { selectedAI });
     expect(pictures(page)).toEqual([PORTRAITS[persona]]);

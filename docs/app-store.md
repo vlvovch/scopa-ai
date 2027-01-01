@@ -1099,3 +1099,21 @@ Submission"):
    the largest iPhones probably still see it. Media Manager → View All
    Sizes → iPhone 6.9" Display → Remove All, then upload the eight files of
    `local/appstore/screenshots-1.0.3/<lang>/iphone-6.9` (per language).
+
+## For the next version (noted 2026-12-31): the Free AI changes recipient
+
+From the next build the Free AI is GPT-6.2 Sol through our proxy to OpenAI,
+not Google Gemini (`src/ai/freeAI.ts`; why: `docs/decision-models.md`,
+"Briscola, multi-turn"). Builds up to 1.0.4 name no model and keep getting
+Gemini from the proxy, so their notice stays true. Before submitting:
+
+- **Description:** "Free AI opponent (Google Gemini)" (Listing copy, above,
+  and the Italian twin) → "Free AI opponent (OpenAI GPT-6.2 Sol)".
+- **Review notes:** the "AI (free)" line names the "Gemini 3 Flash Preview"
+  entry and "our own Gemini proxy": now "GPT-6.2 Sol" and "our own proxy to
+  OpenAI".
+- **App Privacy:** no change in the categories (the game data still goes to
+  a third party through our server); the privacy policy already names both
+  (`public/privacy.html`, dated December 31, 2026).
+- Players who accepted the notice before see it once more before their
+  next Free AI game (`ai-data-consent-free`, `src/ai/consent.ts`).

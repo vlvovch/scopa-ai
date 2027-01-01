@@ -24,6 +24,7 @@ import { RulesPageLink } from '../../components/UI/RulesPageLink';
 import { PreviousAppLink } from '../../components/UI/PreviousAppImport';
 import { OfflineStatus } from '../../components/UI/OfflineStatus';
 import { aiDataDestinations, hasAIDataConsent, grantAIDataConsent, type AIDataDestination } from '../../ai/consent';
+import { FREE_AI_MODEL_NAME } from '../../ai/freeAI';
 import switcherStyles from '../../components/UI/GameSwitcher.module.css';
 import type { GameId } from '../gameSelection';
 import { MAIN_SITE_URL } from '../../platform/links';
@@ -443,7 +444,7 @@ export function StartScreen({
     // AI provider and model dropdowns; the CPU opponents are chosen by their portraits
     const models = cat === 'cpu' ? null : cat === 'free-ai' ? (
       <>
-        {/* The proxy Gemini (no key) and OpenRouter's free models */}
+        {/* The Free AI through our proxy (no key) and OpenRouter's free models */}
         <select
           className={styles.dropdown}
           value={current === 'gemini-free' ? 'gemini-free' : openrouterModel}
@@ -451,7 +452,7 @@ export function StartScreen({
         >
           {geminiFreeOk && (
             <optgroup label={t.start.freeGroupNoKey}>
-              <option value="gemini-free">Gemini 3 Flash Preview</option>
+              <option value="gemini-free">{FREE_AI_MODEL_NAME}</option>
             </optgroup>
           )}
           {openrouterOk && (
@@ -590,14 +591,14 @@ export function StartScreen({
     }
     const seats = gameMode === 'watch' ? [watchOpponents.player1, watchOpponents.player2] : [opponentName];
     const destinations = aiDataDestinations(seats);
-    if (destinations.length > 0 && !hasAIDataConsent()) {
+    if (destinations.length > 0 && !hasAIDataConsent(destinations)) {
       setConsentRequest(destinations);
       return;
     }
     startWithSelection();
   };
   const handleConsentAllow = () => {
-    grantAIDataConsent();
+    grantAIDataConsent(consentRequest ?? []);
     setConsentRequest(null);
     startWithSelection();
   };

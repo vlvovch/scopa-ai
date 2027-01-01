@@ -13,6 +13,7 @@ vi.stubGlobal('localStorage', {
 afterAll(() => vi.unstubAllGlobals());
 import {
   AI_DATA_CONSENT_KEY,
+  AI_DATA_CONSENT_FREE_KEY,
   aiDataDestination,
   aiDataDestinations,
   aiDataConsentDate,
@@ -42,12 +43,12 @@ describe('aiDataDestination', () => {
 });
 
 describe('the remembered answer', () => {
-  beforeEach(() => storage.remove(AI_DATA_CONSENT_KEY));
+  beforeEach(() => { storage.remove(AI_DATA_CONSENT_KEY); storage.remove(AI_DATA_CONSENT_FREE_KEY); });
 
   it('is absent until granted, then carries the date, and can be revoked', () => {
     expect(hasAIDataConsent()).toBe(false);
     expect(aiDataConsentDate()).toBeNull();
-    grantAIDataConsent(new Date('2026-09-15T20:00:00Z'));
+    grantAIDataConsent(['key'], new Date('2026-09-15T20:00:00Z'));
     expect(hasAIDataConsent()).toBe(true);
     expect(aiDataConsentDate()?.toISOString()).toBe('2026-09-15T20:00:00.000Z');
     expect(storage.get(AI_DATA_CONSENT_KEY)).toBe('2026-09-15T20:00:00.000Z');
@@ -59,5 +60,22 @@ describe('the remembered answer', () => {
     storage.set(AI_DATA_CONSENT_KEY, 'yes');
     expect(hasAIDataConsent()).toBe(true);
     expect(aiDataConsentDate()?.getTime()).toBe(0);
+  });
+
+  it('asks again for the Free AI after its recipient changed, and only for it', () => {
+    // Accepted before 2026-12-31, while the notice named Google for the Free AI
+    storage.set(AI_DATA_CONSENT_KEY, '2026-10-01T12:00:00.000Z');
+    expect(hasAIDataConsent(['key'])).toBe(true);
+    expect(hasAIDataConsent(['free'])).toBe(false);
+    expect(hasAIDataConsent(['free', 'key'])).toBe(false);
+    // A notice for an own-key game only did not name the Free AI's recipient
+    grantAIDataConsent(['key'], new Date('2027-01-01T09:00:00Z'));
+    expect(hasAIDataConsent(['free'])).toBe(false);
+    grantAIDataConsent(['free', 'key'], new Date('2027-01-02T09:00:00Z'));
+    expect(storage.get(AI_DATA_CONSENT_FREE_KEY)).toBe('openai');
+    expect(hasAIDataConsent(['free', 'key'])).toBe(true);
+    revokeAIDataConsent();
+    expect(storage.get(AI_DATA_CONSENT_FREE_KEY)).toBeNull();
+    expect(hasAIDataConsent(['free'])).toBe(false);
   });
 });

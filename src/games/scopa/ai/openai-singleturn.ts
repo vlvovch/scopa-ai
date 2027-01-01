@@ -6,7 +6,7 @@ import { registerApiKeyCacheClearer } from '../../../ai/apiKeyCaches';
 import OpenAI from 'openai';
 import { getAiThinkingLevel } from '../../../ai/effort';
 /** Families that accept the Responses API reasoning.effort param. */
-const OPENAI_REASONING_MODELS = /^(gpt-5|o\d)/;
+const OPENAI_REASONING_MODELS = /^(gpt-[56]|o\d)/;
 
 import type { Card, Move } from '../types';
 import type { AsyncAIPlayer, LLMAIContext } from './types';
@@ -15,7 +15,7 @@ import { getOpenAIApiKey, isOpenAIAvailable } from '../../../ai/openaiProvider';
 import { systemInstruction, buildSingleTurnPrompt } from './prompts';
 
 // Default model to use
-const DEFAULT_MODEL = 'gpt-5.6-luna';
+const DEFAULT_MODEL = 'gpt-6.2-sol';
 
 /**
  * Format model ID into display name

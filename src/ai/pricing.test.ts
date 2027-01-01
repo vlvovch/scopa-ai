@@ -101,6 +101,10 @@ describe('estimateCostUsd', () => {
 
   it('returns null for unknown models (incl. the free tier, hidden in the UI)', () => {
     expect(estimateCostUsd(stats({ modelId: 'gemini-3-flash-preview' }))).toBeNull();
+    // The Free AI (src/ai/freeAI.ts): the player pays nothing, so no cost row
+    expect(estimateCostUsd(stats({ modelId: 'free/gpt-6.2-sol' }))).toBeNull();
+    // ... while the same model with the player's own key is priced
+    expect(estimateCostUsd(stats({ modelId: 'gpt-6.2-sol' }))).not.toBeNull();
     expect(estimateCostUsd(stats({ modelId: '' }))).toBeNull();
   });
 });

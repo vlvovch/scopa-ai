@@ -53,6 +53,7 @@ export async function fetchOpenAIModels(): Promise<OpenAIModelInfo[]> {
         /^gpt-4o(-mini)?$/,                              // gpt-4o, gpt-4o-mini (no date suffixes)
         /^gpt-4\.1(-mini|-nano)?$/,                      // gpt-4.1, gpt-4.1-mini, gpt-4.1-nano
         /^gpt-4-turbo$/,                                 // gpt-4-turbo (no date suffixes)
+        /^gpt-6(\.\d+)?(-(sol|terra|luna|astra))?(-pro)?$/, // gpt-6.2-sol, gpt-6.1-terra, gpt-6.3-astra[-pro], … (not the -cyber line at $40/$200)
         /^gpt-5(\.\d+)?(-[a-z]+)?$/,                     // gpt-5[-mini|-nano|-pro], gpt-5.1, gpt-5.6-sol/terra/luna, …
         /^o[134](-mini|-pro)?$/,                         // o1, o3, o4, o3-mini, o4-mini, o1-pro
       ];
@@ -73,26 +74,32 @@ export async function fetchOpenAIModels(): Promise<OpenAIModelInfo[]> {
         }
       }
 
-      // Sort: gpt-5 family (newest minor version first) > gpt-4.1 > gpt-4o
-      // > o-series, then by variant (base > mini > nano)
+      // Sort: gpt-6 family, then gpt-5 (newest minor version first) > gpt-4.1
+      // > gpt-4o > o-series, then by variant (Sol > Terra > Luna > Astra;
+      // base > mini > nano; the -pro editions last)
       models.sort((a, b) => {
         const order = (id: string): number => {
-          if (id.startsWith('gpt-5')) return 0;
-          if (id.startsWith('gpt-4.1')) return 1;
-          if (id.startsWith('gpt-4o')) return 2;
-          if (id.startsWith('gpt-4-turbo')) return 3;
-          if (id.startsWith('o')) return 4;
-          return 5;
+          if (id.startsWith('gpt-6')) return 0;
+          if (id.startsWith('gpt-5')) return 1;
+          if (id.startsWith('gpt-4.1')) return 2;
+          if (id.startsWith('gpt-4o')) return 3;
+          if (id.startsWith('gpt-4-turbo')) return 4;
+          if (id.startsWith('o')) return 5;
+          return 6;
         };
         const minorOf = (id: string): number => {
-          const m = id.match(/^gpt-5\.(\d+)/);
+          const m = id.match(/^gpt-[56]\.(\d+)/);
           return m ? parseInt(m[1], 10) : 0;
         };
         const variantOrder = (id: string): number => {
-          if (id.includes('-nano')) return 2;
-          if (id.includes('-mini')) return 1;
-          if (id.includes('-pro')) return 3;
-          return 0;
+          const pro = id.endsWith('-pro') ? 10 : 0;
+          if (id.includes('-sol')) return pro;
+          if (id.includes('-terra')) return pro + 1;
+          if (id.includes('-luna')) return pro + 2;
+          if (id.includes('-astra')) return pro + 3;
+          if (id.includes('-nano')) return pro + 2;
+          if (id.includes('-mini')) return pro + 1;
+          return pro;
         };
 
         return (
@@ -108,6 +115,7 @@ export async function fetchOpenAIModels(): Promise<OpenAIModelInfo[]> {
       console.error('Failed to fetch OpenAI models:', error);
       // Return fallback models on error (use raw IDs as display names)
       return [
+        { id: 'gpt-6.2-sol', displayName: 'gpt-6.2-sol' },
         { id: 'gpt-5.6-luna', displayName: 'gpt-5.6-luna' },
         { id: 'gpt-5-mini', displayName: 'gpt-5-mini' },
         { id: 'gpt-5', displayName: 'gpt-5' },

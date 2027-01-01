@@ -19,8 +19,9 @@
 // Prices are per 1M tokens in USD (input, output), list prices as of
 // 2026-09-19 (checked against the OpenRouter catalogue, which carries
 // the vendors' list prices). Unknown models return null and the UI hides
-// the cost row — notably the free-tier 'gemini-3-flash-preview' is
-// intentionally absent (the player pays nothing). Matching is
+// the cost row — notably the Free AI, whose statistics carry
+// 'free/gpt-6.2-sol' (src/ai/freeAI.ts), matches nothing on purpose (the
+// player pays nothing). Matching is
 // longest-prefix on the date-stripped model id, so dated Claude ids
 // resolve to their family; a "-lite" variant needs its own entry or it
 // would inherit the full model's price.
@@ -49,7 +50,15 @@ const PRICES: Record<string, Price> = {
   'claude-3-7-sonnet': { in: 3, out: 15 },
   'claude-haiku-4-5': { in: 1, out: 5 },
   'claude-3-5-haiku': { in: 0.8, out: 4 },
-  // OpenAI
+  // OpenAI (GPT-6 list prices as of 2026-12-31, OpenRouter's catalogue)
+  'gpt-6.3-astra': { in: 8, out: 40 },
+  'gpt-6.2-astra': { in: 8, out: 40 },
+  'gpt-6.2-sol': { in: 2, out: 10 },
+  'gpt-6.1-terra': { in: 1, out: 5 },
+  'gpt-6.1-sol': { in: 2, out: 10 },
+  'gpt-6-astra': { in: 10, out: 50 },
+  'gpt-6-sol': { in: 2, out: 10 },
+  'gpt-6-luna': { in: 0.1, out: 0.5 },
   'gpt-5.6-sol': { in: 2, out: 10 },
   'gpt-5.6-terra': { in: 2, out: 12 },
   'gpt-5.6-luna': { in: 0.2, out: 1.2 },

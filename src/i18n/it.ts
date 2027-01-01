@@ -587,7 +587,7 @@ export const it: Translation = {
   aiConsent: {
     title: "Prima di giocare contro un'IA",
     intro: "Gli avversari IA girano su server esterni a questo dispositivo. Durante la partita l'app invia al servizio la partita in corso: le carte sul tavolo e nella mano dell'IA, i punteggi e le mosse. Nessun altro dato viene inviato.",
-    free: 'IA senza chiave: la partita va al nostro server, che la inoltra a Google Gemini. Google non vede il tuo dispositivo.',
+    free: 'IA senza chiave: la partita va al nostro server, che la inoltra a OpenAI (GPT-6.2 Sol). OpenAI non vede il tuo dispositivo.',
     key: "Con la tua chiave: la partita va direttamente da questo dispositivo al fornitore che hai scelto (OpenAI, Anthropic, Google o OpenRouter). Il fornitore vede l'indirizzo di rete del dispositivo e gestisce la richiesta secondo la propria informativa sulla privacy.",
     local: 'Gli avversari CPU e Apple Intelligence sul dispositivo non inviano nulla.',
     privacyLink: 'Informativa sulla privacy',

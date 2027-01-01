@@ -11,6 +11,7 @@ import { getClaudeAI, isClaudeAvailable, createClaudeAI, fetchClaudeModels, getC
 import { getClaudeSingleTurnAI, createClaudeSingleTurnAI, getClaudeSingleTurnTokenStats, getClaudeSingleTurnTokenDelta, resetClaudeSingleTurnTokenStats, startClaudeSingleTurnRound, endClaudeSingleTurnRound, clearClaudeSingleTurnCache } from './claude-singleturn';
 import { getOpenRouterAI, isOpenRouterAvailable, fetchOpenRouterModels, getCachedOpenRouterModels, getDefaultOpenRouterModel, getOpenRouterTokenStats, getOpenRouterTokenDelta, resetOpenRouterTokenStats, startOpenRouterRound, endOpenRouterRound, cancelOpenRouterRequests, clearOpenRouterCache, type OpenRouterModelInfo, type OpenRouterConversationMode } from './openrouter';
 import { getAppleAI, isAppleAvailable, cancelOnDeviceRequests, prewarmAppleAI } from './apple';
+import { FREE_AI_MODEL_NAME } from '../../../ai/freeAI';
 import { getGeminiFreeAI, isGeminiFreeAvailable, getGeminiFreeTokenStats, getGeminiFreeTokenDelta, resetGeminiFreeTokenStats, startGeminiFreeRound, endGeminiFreeRound, newGeminiFreeGame, clearGeminiFreeCache, getGeminiFreeRateLimitInfo, RateLimitError } from './gemini-free';
 
 // Re-export types
@@ -62,7 +63,7 @@ export const AI_INFO: Record<ExtendedAIType, { name: string; description: string
   'claude-singleturn': { name: 'Claude 1️⃣', description: 'Anthropic Claude with single requests (full history each turn)', isAsync: true, icon: '🔮' },
   openrouter: { name: 'OpenRouter 💬', description: 'Any model via OpenRouter with multi-turn conversation (remembers context)', isAsync: true, icon: '⇄' },
   'openrouter-singleturn': { name: 'OpenRouter 1️⃣', description: 'Any model via OpenRouter with single requests (full history each turn)', isAsync: true, icon: '⇄' },
-  'gemini-free': { name: 'Gemini 3 Flash Preview', description: 'Free AI with multi-turn chat + thinking (3 games/day)', isAsync: true, icon: '✦' },
+  'gemini-free': { name: FREE_AI_MODEL_NAME, description: 'Free AI with multi-turn chat + thinking (3 games/day)', isAsync: true, icon: '⬡' },
   apple: { name: 'Apple Intelligence', description: 'Runs on this device, works offline', isAsync: true, icon: '✦' },
   multiplayer: { name: 'Human', description: 'Online multiplayer opponent', icon: '👤' },
 };

@@ -593,7 +593,7 @@ export const en = {
   aiConsent: {
     title: 'Before you play against an AI',
     intro: "AI opponents run on servers outside this device. During the game, the app sends the service the current game: the cards on the table and in the AI's hand, the scores and the moves. No other data is sent there.",
-    free: 'AI without a key: the game goes to our server, which forwards it to Google Gemini. Google does not see your device.',
+    free: 'AI without a key: the game goes to our server, which forwards it to OpenAI (GPT-6.2 Sol). OpenAI does not see your device.',
     key: "Your own key: the game goes directly from this device to the provider you chose (OpenAI, Anthropic, Google or OpenRouter). The provider sees your device's network address and handles the request under its own privacy policy.",
     local: 'CPU opponents and Apple Intelligence on the device send nothing.',
     privacyLink: 'Privacy policy',

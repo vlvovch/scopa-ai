@@ -52,7 +52,7 @@ export interface GameSettings {
   /** The two players of Briscola's watch mode (Scopa's have a storage key of their own) */
   briscolaWatch1: BriscolaOpponentName;
   briscolaWatch2: BriscolaOpponentName;
-  /** Briscola's language models: one chat for the round, or everything in each request (in Scopa this is part of the opponent's name). Not for the free Gemini, whose proxy only chats. */
+  /** Briscola's language models: one chat for the round, or everything in each request (in Scopa this is part of the opponent's name). Not for the Free AI, whose proxy only chats. */
   briscolaConversationMode: 'multiturn' | 'singleturn';
   /** Card deck style */
   deck: DeckType;
@@ -156,13 +156,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   tableMusic: true,
   // An iPhone or iPad on silent plays no voice, and no page can tell
   speechBubbles: isAppleTouchDevice(),
-  // Balanced defaults (2026-09): the newest Flash, OpenAI's small 5.6 model,
-  // Sonnet 5, and the same OpenAI model through OpenRouter. Cheap and quick
-  // enough for a whole game; the pickers offer the stronger ones.
+  // Defaults: the newest Flash, Sonnet 5, and for OpenAI and OpenRouter
+  // GPT-6.2 Sol (since 2026-12-31: the strongest model measured, level with
+  // Esperto in Scopa, about 25 cents a game with the player's key;
+  // docs/decision-models.md). Players who saved settings keep their model.
   geminiModel: 'gemini-3.8-flash',
-  openaiModel: 'gpt-5.6-luna',
+  openaiModel: 'gpt-6.2-sol',
   claudeModel: 'claude-sonnet-5',
-  openrouterModel: 'openai/gpt-5.6-luna',
+  openrouterModel: 'openai/gpt-6.2-sol',
   useThinking: true,
   // Balanced by default (2026-09): deep thinking doubled the wait per move
   // and the cost without changing the moves in the benchmark positions.
@@ -198,8 +199,11 @@ const BRISCOLA_OPPONENTS: Record<BriscolaOpponentName, true> = {
  *  these picked deliberately afterwards stays. */
 const FORMER_DEFAULT_MODELS: Record<'geminiModel' | 'openaiModel' | 'openrouterModel', Record<string, string>> = {
   geminiModel: { 'gemini-3.5-flash': DEFAULT_SETTINGS.geminiModel },
-  openaiModel: { 'gpt-5-mini': DEFAULT_SETTINGS.openaiModel },
-  openrouterModel: { 'openai/gpt-5-mini': DEFAULT_SETTINGS.openrouterModel },
+  // Pinned to the default of that time, GPT-5.6 Luna: the default became
+  // Sol on 2026-12-31 at about ten times the price, which a saved setting
+  // follows only by the player's choice
+  openaiModel: { 'gpt-5-mini': 'gpt-5.6-luna' },
+  openrouterModel: { 'openai/gpt-5-mini': 'openai/gpt-5.6-luna' },
 };
 
 /** Stored settings (any age) brought up to the current shape. Exported for tests. */

@@ -258,7 +258,8 @@ describe('personaFor', () => {
     expect(personaFor('random')).toBe('scimmietta');
     expect(personaFor('heuristic')).toBe('furbo');
     expect(personaFor('expert')).toBe('esperto');
-    expect(personaFor('gemini-free')).toBe('gemini');
+    // The Free AI is GPT-6.2 Sol since 2026-12-31 (src/ai/freeAI.ts)
+    expect(personaFor('gemini-free')).toBe('gpt');
     expect(personaFor('openai-singleturn')).toBe('gpt');
     expect(personaFor('claude')).toBe('claude');
     expect(personaFor('openrouter-singleturn')).toBe('openrouter');

@@ -67,6 +67,7 @@ import type { ReactNode } from 'react';
 import { invitePath, isInvitePath } from '../../platform/sitePath';
 import { storage } from '../../platform/storage';
 import { noteGameFinished } from '../../platform/review';
+import { FREE_AI_MODEL } from '../../ai/freeAI';
 
 // Storage keys for persistence
 const SPECTATOR_AIS_KEY = 'scopa-spectator-ais';
@@ -472,7 +473,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
   // Helper to get the model for a given AI type from settings
   const getModelForAI = useCallback((aiType: ExtendedAIType): string | undefined => {
     if (isOnDeviceAIType(aiType)) return undefined;
-    if (isGeminiFree(aiType)) return 'gemini-3-flash-preview';
+    if (isGeminiFree(aiType)) return FREE_AI_MODEL;
     if (isOpenAIAI(aiType)) return settings.openaiModel;
     if (isClaudeAI(aiType)) return settings.claudeModel;
     if (isOpenRouterAI(aiType)) return settings.openrouterModel;
@@ -2673,7 +2674,7 @@ function ScopaApp({ onSwitchGame, pendingInvite, onInviteHandled }: GameAppProps
         : isGeminiAI(settings.cpuAI)
           ? settings.geminiModel
           : isGeminiFree(settings.cpuAI)
-            ? 'gemini-3-flash-preview'
+            ? FREE_AI_MODEL
             : undefined;
 
     // Determine AI mode for LLM opponents

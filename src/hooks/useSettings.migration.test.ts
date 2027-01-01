@@ -6,9 +6,10 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 import { migrateStoredSettings, settingsToStore, tableViewFromSearch } from './useSettings';
 
 describe('migrateStoredSettings', () => {
-  it('moves the former default models to the current defaults', () => {
+  it('moves the former default models to the defaults of settings version 2', () => {
     const s = migrateStoredSettings({ geminiModel: 'gemini-3.5-flash', openaiModel: 'gpt-5-mini', openrouterModel: 'openai/gpt-5-mini', thinkingLevel: 'medium' });
     expect(s.geminiModel).toBe('gemini-3.8-flash');
+    // Luna, the default of 2026-09: not Sol, today's default at ten times the price
     expect(s.openaiModel).toBe('gpt-5.6-luna');
     expect(s.openrouterModel).toBe('openai/gpt-5.6-luna');
     expect(s.claudeModel).toBe('claude-sonnet-5');
