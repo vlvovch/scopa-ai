@@ -63,6 +63,8 @@ export const it: Translation = {
     statistics: 'Statistiche',
     settings: 'Impostazioni',
     quitGame: 'Abbandona la partita',
+    fullscreen: 'Schermo intero',
+    exitFullscreen: 'Esci da schermo intero',
   },
 
   scopa: {

@@ -143,6 +143,14 @@
   }
 }
 
-:global(html.dmode) .button.ifRoom {
+:global(html.dmode) .button.ifRoom,
+:global(html.dmode) .button.notOnPhones {
   display: none;
+}
+
+/* A sixth button: phones have it on the start screen (and it stays on) */
+@media (max-width: 600px) {
+  .button.notOnPhones {
+    display: none;
+  }
 }

@@ -3,6 +3,7 @@ import { useT } from '../../i18n/LanguageContext';
 import {
   QuitIcon, RestartIcon, RulesIcon, SettingsIcon, StatsIcon,
 } from '../../components/UI/GameControls';
+import { useFullscreen } from '../../components/UI/FullscreenButton';
 import { TableViewButton } from '../../components/UI/TableViewToggle';
 import type { TableHud } from './hud';
 import styles from './Controls.module.css';
@@ -17,6 +18,7 @@ interface Item {
 /** Top right: the buttons of the 2D game's controls; on phones all but one in a menu. */
 export function Controls({ hud, onLeave }: { hud: TableHud; onLeave: () => void }) {
   const t = useT();
+  const fullscreen = useFullscreen();
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -47,6 +49,9 @@ export function Controls({ hud, onLeave }: { hud: TableHud; onLeave: () => void 
     { key: 'stats', label: t.controls.statistics, icon: <StatsIcon />, onClick: hud.onOpenStats },
     { key: 'settings', label: t.controls.settings, icon: <SettingsIcon />, onClick: hud.onOpenSettings },
   ];
+  if (fullscreen) {
+    items.push({ key: 'fullscreen', label: fullscreen.label, icon: fullscreen.icon, onClick: fullscreen.toggle });
+  }
   if (hud.onQuitGame) {
     items.push({ key: 'quit', label: t.controls.quitGame, icon: <QuitIcon />, onClick: hud.onQuitGame });
   }

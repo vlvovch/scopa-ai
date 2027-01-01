@@ -12,6 +12,7 @@ import { OpenRouterIcon } from './OpenRouterIcon';
 import { OpenRouterModelOptions } from './OpenRouterModelOptions';
 import { DEFAULT_OPENROUTER_MODEL, OPENROUTER_FREE_ROUTER, STRONGEST_SCOPA_OPENROUTER_MODEL, isFreeOpenRouterModel, freeOpenRouterModels, normalizeOpenRouterSelection, getCachedOpenRouterModel, isMandatoryReasoningModel, isOpenRouterCatalogueLoaded, openRouterModelDisplayName } from '../../ai/openrouterProvider';
 import { LanguageToggle } from './LanguageToggle';
+import { StartFullscreenButton } from './FullscreenButton';
 import { useT } from '../../i18n/LanguageContext';
 import { GameSwitcher } from './GameSwitcher';
 import { TableViewToggle } from './TableViewToggle';
@@ -699,6 +700,7 @@ export function StartScreen({
   return (
     <div className={styles.container}>
       <LanguageToggle />
+      <StartFullscreenButton />
       {onSwitchGame && <OtherGameAnnouncement game="scopa" onSwitchGame={onSwitchGame} />}
       <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
       {onOpenSettings && (

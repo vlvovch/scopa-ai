@@ -11,6 +11,7 @@ import { AppleIntelligenceIcon } from '../../components/UI/AppleIntelligenceIcon
 import { useT } from '../../i18n/LanguageContext';
 import type { Translation } from '../../i18n/en';
 import { LanguageToggle } from '../../components/UI/LanguageToggle';
+import { StartFullscreenButton } from '../../components/UI/FullscreenButton';
 import { GameSwitcher } from '../../components/UI/GameSwitcher';
 import { TableViewToggle } from '../../components/UI/TableViewToggle';
 import { FarSeatNote, OpponentSeat } from '../../table3d/ui/OpponentSeat';
@@ -616,6 +617,7 @@ export function StartScreen({
   return (
     <div className={styles.container}>
       <LanguageToggle />
+      <StartFullscreenButton />
       {onSwitchGame && <OtherGameAnnouncement game="briscola" onSwitchGame={onSwitchGame} />}
       <Table3DAnnouncement tableView={tableView} onTry={() => chooseTable('3d')} />
       {onOpenSettings && (

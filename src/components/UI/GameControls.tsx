@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import type { TableView } from '../../hooks/useSettings';
 import { useT } from '../../i18n/LanguageContext';
+import { FullscreenButton } from './FullscreenButton';
 import { TableViewButton } from './TableViewToggle';
 import styles from './GameControls.module.css';
 
@@ -132,6 +133,7 @@ export function GameControls({
           <SettingsIcon />
         </button>
         {!isMultiplayer && viewButton(`${styles.button} ${styles.ifRoom}`)}
+        {!isMultiplayer && <FullscreenButton className={`${styles.button} ${styles.notOnPhones}`} />}
       </div>
       {/* Row 2 in multiplayer (below the first one on phones): Quit first, where it has always been */}
       {isMultiplayer && (
@@ -144,6 +146,7 @@ export function GameControls({
             <QuitIcon />
           </button>
           {viewButton(styles.button)}
+          <FullscreenButton className={styles.button} />
         </div>
       )}
     </div>

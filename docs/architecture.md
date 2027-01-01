@@ -1029,6 +1029,7 @@ const response = await client.beta.messages.create({
 | `UI/SettingsModal.tsx` | Settings panel with target score, animation speed options |
 | `UI/RulesModal.tsx` | Comprehensive Scopa rules display (deck, gameplay, scoring, primiera) |
 | `UI/GameControls.tsx` | New game, rules, stats, and settings icon buttons |
+| `UI/FullscreenButton.tsx` | The whole screen for the game and back (`src/platform/fullscreen.ts`): on the start screens beside the gear, in both tables' controls (in the menu of the 3D table on phones; in 2D not on phones, where five buttons fill the row). Website only, and only where the browser can do it, so not on iPhones, nor when the site runs as an installed app |
 
 ### Layout Components
 

@@ -66,6 +66,8 @@ export const en = {
     statistics: 'Statistics',
     settings: 'Settings',
     quitGame: 'Quit Game',
+    fullscreen: 'Full screen',
+    exitFullscreen: 'Exit full screen',
   },
 
   scopa: {
