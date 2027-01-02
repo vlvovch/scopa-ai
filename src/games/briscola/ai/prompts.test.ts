@@ -72,6 +72,17 @@ describe('buildOnDeviceTurnPrompt (Briscola)', () => {
     expect(prompt.length).toBeLessThan(1000);
   });
 
+  it('tells a chat that began in the middle of the round what was played, and no other', () => {
+    const roundMoveHistory: Move[] = [
+      { player: 'cpu', cardPlayed: card('coins-1') }, { player: 'human', cardPlayed: card('cups-2') }, { player: 'human', cardPlayed: card('cups-1') },
+    ];
+    const prompt = buildTurnPrompt(context({ roundMoveHistory, chatLost: true }));
+    expect(prompt).toContain('Round so far:\nTrick 1: You led Ace of Coins (11pt), Opponent played 2 of Cups');
+    expect(prompt).toContain('Trick 2 (in progress): Opponent led Ace of Cups (11pt).');
+    expect(buildTurnPrompt(context({ roundMoveHistory }))).toBe(buildTurnPrompt(context()));
+    expect(buildTurnPrompt(context({ chatLost: true }))).toBe(buildTurnPrompt(context()));
+  });
+
   it('spells the legal moves out when following: trump, trick outcome and the points that change hands', () => {
     // the opponent led the Ace of Cups (11): the 3 of Coins is a trump and wins, the others lose
     const prompt = buildOnDeviceTurnPrompt(context());

@@ -1,6 +1,6 @@
 // Briscola scoring
 
-import type { Card, RoundScore } from './types';
+import type { Card, GameState, PlayerId, RoundScore } from './types';
 import { POINT_VALUES } from './constants';
 
 /**
@@ -40,4 +40,32 @@ export function sumPoints(cards: Card[]): number {
     total += POINT_VALUES[card.value];
   }
   return total;
+}
+
+/** How a finished round came out, and whether the match is decided with it. `game.scores` counts it already. */
+export function roundResult({ players, scores, targetScore }: GameState): {
+  finalPoints: { human: number; cpu: number };
+  roundWinner: PlayerId | 'tie';
+  matchOver: boolean;
+} {
+  const human = sumPoints(players.human.captured);
+  const cpu = sumPoints(players.cpu.captured);
+  return {
+    finalPoints: { human, cpu },
+    roundWinner: human > cpu ? 'human' : cpu > human ? 'cpu' : 'tie',
+    matchOver: scores.human >= targetScore || scores.cpu >= targetScore,
+  };
+}
+
+/** The finished round, counted: one more round won by its winner, and its points in the history. */
+export function finishRound(finished: GameState): { game: GameState } & ReturnType<typeof roundResult> {
+  const { finalPoints, roundWinner } = roundResult(finished);
+  const scores = { ...finished.scores };
+  if (roundWinner !== 'tie') scores[roundWinner] += 1;
+  const game: GameState = {
+    ...finished,
+    scores,
+    roundHistory: [...finished.roundHistory, { playerPoints: finalPoints.human, cpuPoints: finalPoints.cpu }],
+  };
+  return { game, ...roundResult(game) };
 }

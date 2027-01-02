@@ -172,7 +172,7 @@ export function ReasoningModal({ isOpen, lastMove, onClose, locked = true, posit
                 <div className={`${styles.reasoningLabel} ${fallback ? styles.fallbackLabel : ''}`}>
                   {fallback ? <><span aria-hidden="true">&#9888;</span> {t.reasoning.fallback}</> : t.reasoning.reasoning}
                 </div>
-                <div className={styles.reasoningText}>
+                <div className={styles.reasoningText} data-copy>
                   {reasoning}
                 </div>
               </div>

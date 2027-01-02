@@ -13,6 +13,7 @@ import { SETTINGS_KEY, type KeyValueStorage } from './storage';
 const SCOPA_STATS = 'scopa-game-stats';
 const BRISCOLA_STATS = 'briscola-game-stats';
 const SAVED_MATCH = 'scopa-game-state';
+const BRISCOLA_MATCH = 'briscola-game-state';
 const LANGUAGE = 'scopa-language';
 const WATCHED = ['scopa-spectator-ais', 'scopa-spectator-models'] as const;
 
@@ -26,6 +27,7 @@ export const MOVED_KEYS = [
   SCOPA_STATS,
   BRISCOLA_STATS,
   SAVED_MATCH,
+  BRISCOLA_MATCH,
   LANGUAGE,
   'selected-game',
   'mp-nickname',
@@ -40,6 +42,7 @@ export interface Moved {
   briscola: number;
   settings: boolean;
   apiKeys: number;
+  /** The saved matches: 'kept' where only a match already here stood in the way. */
   match: 'moved' | 'kept' | 'none';
   /** Oldest games the page had to leave out (more than one hand-over carries). */
   left: number;
@@ -98,6 +101,11 @@ function mergeSettings(here: Json | null, coming: Json): { settings: GameSetting
 function isMatchInProgress(state: Json | null): boolean {
   return !!state && typeof state.status === 'string' && !!state.round && !!state.players && !['idle', 'gameEnd'].includes(state.status);
 }
+/** Briscola's is there only while it goes on; loading it looks closer (src/games/briscola/savedMatch.ts). */
+const MATCHES: ReadonlyArray<[key: string, inProgress: (saved: Json | null) => boolean]> = [
+  [SAVED_MATCH, isMatchInProgress],
+  [BRISCOLA_MATCH, (saved) => !!saved?.game],
+];
 
 /** Puts the page's data in place. Throws, with nothing changed, when it is not what the page sends. */
 export function applyMovedData(json: string, storage: KeyValueStorage): Moved {
@@ -127,17 +135,18 @@ export function applyMovedData(json: string, storage: KeyValueStorage): Moved {
     moved.apiKeys = apiKeys;
   }
 
-  const match = coming(SAVED_MATCH);
-  if (match && isMatchInProgress(parseObject(match))) {
-    if (isMatchInProgress(parseObject(storage.get(SAVED_MATCH)))) {
-      moved.match = 'kept';
-    } else {
-      storage.set(SAVED_MATCH, match);
+  for (const [key, inProgress] of MATCHES) {
+    const match = coming(key);
+    if (!match || !inProgress(parseObject(match))) continue;
+    if (!inProgress(parseObject(storage.get(key)))) {
+      storage.set(key, match);
       moved.match = 'moved';
+    } else if (moved.match === 'none') {
+      moved.match = 'kept';
     }
   }
 
-  const done: readonly string[] = [SCOPA_STATS, BRISCOLA_STATS, SETTINGS_KEY, SAVED_MATCH];
+  const done: readonly string[] = [SCOPA_STATS, BRISCOLA_STATS, SETTINGS_KEY, SAVED_MATCH, BRISCOLA_MATCH];
   // The first start already saved these by itself, so being there does not make them the player's choice
   const unchosen = (key: string): boolean =>
     storage.get(key) === null || (WATCHED as readonly string[]).includes(key) || (key === LANGUAGE && storage.get(key) === getSystemLanguage());

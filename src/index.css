@@ -99,6 +99,15 @@ html.native {
   /* App-like touch feel: no grey tap flash, no long-press callouts. */
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
+  /* A long press does not mark a title or a menu as on a page. What one types
+     and what one may want to copy (data-copy) can still be marked. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html.native :is(input, textarea, [data-copy]) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 html.native body {

@@ -4,7 +4,7 @@
 import { useCallback, useRef, useEffect } from 'react';
 import { assetUrl } from '../assetUrl';
 import { isAndroidDevice } from '../platform/device';
-import { IS_NATIVE_BUILD } from '../platform/native';
+import { IS_NATIVE_BUILD, NATIVE_PLATFORM } from '../platform/native';
 
 // The packaged app cannot rely on an MP3 decoder in its web view (the iPad
 // build on a Mac has none), so its bundle carries the effects in the format
@@ -52,7 +52,31 @@ function newAudioContext(options?: AudioContextOptions): AudioContext {
   // Standard AudioContext with fallback for older browsers
   // @ts-expect-error - webkitAudioContext is a vendor prefix for older Safari
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  return new AudioCtx(options);
+  const context = new AudioCtx(options);
+  if (NATIVE_PLATFORM === 'android') quietInBackground(context);
+  return context;
+}
+
+const inBackground = (): boolean => document.visibilityState === 'hidden';
+
+/**
+ * The Android app would go on computing silence while another app is on the
+ * screen, and when it comes back could not tell its own sound from that of
+ * another app (OtherAudioPlugin.java). Safari and the iOS app stop by themselves.
+ */
+function quietInBackground(context: AudioContext): void {
+  let stopped = false;
+  const look = () => {
+    if (inBackground() && context.state === 'running') {
+      stopped = true;
+      void context.suspend().catch(() => undefined);
+    } else if (!inBackground() && context.state === 'suspended' && stopped) {
+      stopped = false;
+      void context.resume().catch(() => undefined);
+    }
+  };
+  document.addEventListener('visibilitychange', look);
+  context.addEventListener('statechange', look);
 }
 
 /** Get or create the global AudioContext. */
@@ -253,6 +277,7 @@ export function useSound(options: UseSoundOptions = {}): UseSoundReturn {
   const play = useCallback((type: SoundType) => {
     if (!enabled || !mountedRef.current) return;
     if (tableIsHeard && type !== 'victory') return;
+    if (NATIVE_PLATFORM === 'android' && inBackground()) return; // It would wake the sound up
 
     const src = getRandomSound(type);
     const context = getAudioContext();

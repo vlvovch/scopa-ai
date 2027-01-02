@@ -28,6 +28,9 @@ export interface LLMAIContext extends AIContext {
    *  needs the history embedded in each request). Multi-turn bots ignore
    *  this field. */
   roundMoveHistory?: Move[];
+  /** The match was brought back in the middle of this round, so a multi-turn
+   *  bot's chat no longer holds it: this one prompt tells what was played. */
+  chatLost?: boolean;
 }
 
 /**

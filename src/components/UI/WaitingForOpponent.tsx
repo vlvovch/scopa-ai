@@ -102,7 +102,7 @@ export function WaitingForOpponent({
         <div className={styles.codeSection}>
           <span className={styles.codeLabel}>{t.multiplayer.gameCode}</span>
           <div className={styles.codeDisplay}>
-            <span className={styles.roomCode}>{roomCode}</span>
+            <span className={styles.roomCode} data-copy>{roomCode}</span>
             <button
               className={styles.copyButton}
               onClick={handleCopyCode}
@@ -117,7 +117,7 @@ export function WaitingForOpponent({
         <div className={styles.linkSection}>
           <span className={styles.linkLabel}>{t.multiplayer.orShareLink}</span>
           <div className={styles.linkDisplay}>
-            <span className={styles.shareLink}>{shareUrl}</span>
+            <span className={styles.shareLink} data-copy>{shareUrl}</span>
             <button
               className={styles.copyButton}
               onClick={handleCopyLink}

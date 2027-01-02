@@ -91,7 +91,7 @@ const GAME_USE_KEYS: Record<GameId, string[]> = {
     'scopa-spectator-ais',
     'scopa-spectator-models',
   ],
-  briscola: ['briscola-game-stats', 'briscola-mp-session'],
+  briscola: ['briscola-game-state', 'briscola-game-stats', 'briscola-mp-session'],
 };
 const SHARED_USE_KEYS = ['mp-nickname'];
 const PRIOR_USE_KEYS = [...GAME_USE_KEYS.scopa, ...GAME_USE_KEYS.briscola, ...SHARED_USE_KEYS];
@@ -101,7 +101,7 @@ function hasAnyKey(keys: string[]): boolean {
 }
 
 /** Written only by playing: a saved match, a seat kept online, the name for online play. */
-const MATCH_KEYS = ['scopa-game-state', 'scopa-mp-session', 'briscola-mp-session', ...SHARED_USE_KEYS];
+const MATCH_KEYS = ['scopa-game-state', 'briscola-game-state', 'scopa-mp-session', 'briscola-mp-session', ...SHARED_USE_KEYS];
 
 /**
  * Whether a match of either game was played on this device

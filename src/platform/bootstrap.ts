@@ -15,6 +15,7 @@ import { readAppLanguage, readNativeBuildInfo } from './buildInfo';
 import { probeAppleIntelligence } from './appleIntelligence';
 import { findMotor } from './vibrationPlugin';
 import { setMotor } from './vibration';
+import { followOtherAudio } from './otherAudioPlugin';
 import { pressBack } from './backButton';
 import { NATIVE_PLATFORM } from './native';
 import { setOnDeviceModel } from '../ai/onDeviceModel';
@@ -108,6 +109,7 @@ export async function bootstrapNative(): Promise<NativeBootstrap> {
     NATIVE_PLATFORM === 'ios' ? probeAppleIntelligence() : { model: null, reason: 'none on Android' },
     readAppLanguage(),
     findMotor(),
+    followOtherAudio(),
   ]);
   // The language the system chose for the app; the first render reads it when the
   // player has not picked one (src/i18n/LanguageContext.tsx).

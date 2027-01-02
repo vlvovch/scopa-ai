@@ -44,7 +44,8 @@ import pileStyles from '../../components/Table/CapturedPile.module.css';
 import { StarIcon } from '../../components/Table/PileIcons';
 import modalStyles from '../../components/UI/CapturedCardsModal.module.css';
 import { applyMove, isValidMove, trickWinner } from './rules';
-import { calculateRoundScore, sumPoints } from './scoring';
+import { finishRound, sumPoints } from './scoring';
+import { clearSavedMatch, loadSavedMatch, restingGame, saveMatch, type SavedMatch } from './savedMatch';
 import { createDeck, shuffleDeck, dealInitialHands } from './deck';
 import { POINT_VALUES, CARDS_PER_HAND } from './constants';
 import {
@@ -219,6 +220,7 @@ export type BriscolaTableState = Exclude<AppState, { status: 'idle' }>;
 type Action =
   | { type: 'START'; bestOf: number }
   | { type: 'RESET' }
+  | { type: 'BRING_BACK'; saved: SavedMatch }
   | { type: 'DEAL_COMPLETE' }
   | { type: 'HUMAN_PLAY'; move: Move }
   | { type: 'CPU_START'; move: Move }
@@ -261,45 +263,11 @@ function newRound(
   };
 }
 
-/**
- * Build the roundEnd state from a finished game: figure out who won this
- * round, increment that player's round-win tally on the GameState's scores,
- * and decide whether the match is over.
- */
-function buildRoundEnd(finishedGame: GameState): Extract<AppState, { status: 'roundEnd' }> {
-  const humanScore = calculateRoundScore(
-    finishedGame.players.human.captured,
-    finishedGame.players.cpu.captured
-  );
-  const cpuScore = calculateRoundScore(
-    finishedGame.players.cpu.captured,
-    finishedGame.players.human.captured
-  );
-  let roundWinner: PlayerId | 'tie';
-  if (humanScore.points > cpuScore.points) roundWinner = 'human';
-  else if (cpuScore.points > humanScore.points) roundWinner = 'cpu';
-  else roundWinner = 'tie';
-
-  const nextScores: Record<PlayerId, number> = { ...finishedGame.scores };
-  if (roundWinner !== 'tie') nextScores[roundWinner] += 1;
-
-  const matchOver =
-    nextScores.human >= finishedGame.targetScore ||
-    nextScores.cpu >= finishedGame.targetScore;
-
-  const roundHistory = [
-    ...finishedGame.roundHistory,
-    { playerPoints: humanScore.points, cpuPoints: cpuScore.points },
-  ];
-
-  return {
-    status: 'roundEnd',
-    game: { ...finishedGame, scores: nextScores, roundHistory },
-    finalPoints: { human: humanScore.points, cpu: cpuScore.points },
-    roundWinner,
-    matchOver,
-  };
-}
+/** The round is over: who won it, and whether the match is decided. */
+const buildRoundEnd = (finishedGame: GameState): Extract<AppState, { status: 'roundEnd' }> => ({
+  status: 'roundEnd',
+  ...finishRound(finishedGame),
+});
 
 function applyOrDeferTrick(
   game: GameState,
@@ -347,6 +315,9 @@ function reducer(state: AppState, action: Action): AppState {
 
     case 'RESET':
       return { status: 'idle' };
+
+    case 'BRING_BACK':
+      return state.status === 'idle' ? action.saved.state : state;
 
     case 'NEXT_ROUND': {
       if (state.status !== 'roundEnd' || state.matchOver) return state;
@@ -540,6 +511,15 @@ function winsNeeded(bestOf: number): number {
   return bestOf;
 }
 
+/** The last card each side played, for the AI opponents' prompts. */
+function lastMovesOf(moves: Move[]): { human: Move | null; cpu: Move | null } {
+  const last = (player: PlayerId) => moves.filter((m) => m.player === player).pop() ?? null;
+  return { human: last('human'), cpu: last('cpu') };
+}
+
+/** Without the lead of a trick still to be answered. */
+const completeTricks = (moves: Move[]): Move[] => moves.slice(0, moves.length - (moves.length % 2));
+
 // ---------------------------------------------------------------------------
 // Multiplayer bridge: shape a server-sent PlayerVisibleGameState into the
 // local AppState that BriscolaBoard expects. Locally the user is always the
@@ -685,7 +665,27 @@ function mpToBriscolaAppState(
 
 function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice, onIconChoiceHandled }: GameAppProps) {
   const t = useT();
-  const [state, dispatch] = useReducer(reducer, { status: 'idle' } as AppState);
+  // Multiplayer: separate flag (not part of gameMode) since the lobby
+  // replaces the StartScreen UI flow entirely. Seed it from a stored
+  // session so a page refresh mid-game comes back up in multiplayer
+  // mode: the hook auto-reconnects (restoring roomCode then gameState),
+  // but without this seed isMultiplayerMode would reset to false on
+  // reload and we'd render the StartScreen over a live, reconnecting
+  // session. If the reconnect ultimately fails the hook surfaces an
+  // error in the lobby (which this flag still routes to).
+  const [isMultiplayerMode, setIsMultiplayerMode] = useState(hasStoredMpSession);
+  // Join code parsed from a shared /join/CODE (or ?join=CODE) URL. When
+  // set, the MP render branches activate even without a stored session
+  // (a fresh visitor following a friend's link), and the lobby opens in
+  // join mode with the code prefilled.
+  const [initialJoinCode, setInitialJoinCode] = useState(getInitialJoinCode);
+  // Master gate for the multiplayer UI: an explicit mode toggle, a
+  // restored session, or an inbound join link.
+  const inMultiplayer = isMultiplayerMode || initialJoinCode !== undefined;
+  // A match against the computer kept from before (savedMatch.ts). Behind an
+  // online game it waits until that is left.
+  const [saved] = useState(() => (inMultiplayer ? null : loadSavedMatch()));
+  const [state, dispatch] = useReducer(reducer, saved?.state ?? ({ status: 'idle' } as AppState));
   const { settings, updateSetting, resetSettings } = useSettings();
   const { play } = useSound({ enabled: settings.soundEnabled });
 
@@ -718,36 +718,19 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
   // A match keeps to what it began with, also when the settings are reset or a
   // key is removed meanwhile: its record names the opponent and the model, and a
   // bot's memory of the round hangs on the model, thinking and chat mode.
-  const [began, setBegan] = useState<typeof chosen | null>(null);
+  const [began, setBegan] = useState<typeof chosen | null>(saved && { ...chosen, ...saved.lineUp });
   const lineUp = state.status !== 'idle' && began ? began : chosen;
   const { opponent: opponentName, geminiModel, openaiModel, claudeModel, openrouterModel, thinkingLevel, conversationMode } = lineUp;
   // Watch mode: both seats accept any opponent (CPU or LLM), same as Scopa.
   // Burning LLM quota there is the user's call.
   const { player1, player2 } = lineUp;
   const watchOpponents = useMemo(() => ({ player1, player2 }), [player1, player2]);
-  const [bestOf, setBestOf] = useState<number>(settings.defaultBestOf);
+  const [bestOf, setBestOf] = useState<number>(saved?.bestOf ?? settings.defaultBestOf);
   const [gameMode, setGameMode] = useState<BriscolaGameMode>('play');
   // Watch mode has no touch input for minutes: keep the screen from locking
   // while the bots play (released at game end, reset or unmount).
   useKeepAwake(gameMode === 'watch' && state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver));
 
-  // Multiplayer: separate flag (not part of gameMode) since the lobby
-  // replaces the StartScreen UI flow entirely. Seed it from a stored
-  // session so a page refresh mid-game comes back up in multiplayer
-  // mode: the hook auto-reconnects (restoring roomCode then gameState),
-  // but without this seed isMultiplayerMode would reset to false on
-  // reload and we'd render the StartScreen over a live, reconnecting
-  // session. If the reconnect ultimately fails the hook surfaces an
-  // error in the lobby (which this flag still routes to).
-  const [isMultiplayerMode, setIsMultiplayerMode] = useState(hasStoredMpSession);
-  // Join code parsed from a shared /join/CODE (or ?join=CODE) URL. When
-  // set, the MP render branches activate even without a stored session
-  // (a fresh visitor following a friend's link), and the lobby opens in
-  // join mode with the code prefilled.
-  const [initialJoinCode, setInitialJoinCode] = useState(getInitialJoinCode);
-  // Master gate for the multiplayer UI: an explicit mode toggle, a
-  // restored session, or an inbound join link.
-  const inMultiplayer = isMultiplayerMode || initialJoinCode !== undefined;
   const multiplayer = useBriscolaMultiplayer();
 
   // Which player's captured pile is currently open as a modal (null = closed).
@@ -777,6 +760,21 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     // multiplayer.leaveRoom is stable; setters are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Left for the start screen, or for the match against the computer that waits behind the online game. */
+  const backFromMultiplayer = () => {
+    exitMultiplayer();
+    const waiting = state.status === 'idle' ? loadSavedMatch() : null;
+    if (!waiting) return;
+    setBegan({ ...chosen, ...waiting.lineUp });
+    setBestOf(waiting.bestOf);
+    setGameMode('play');
+    lastMovesRef.current = lastMovesOf(waiting.moves);
+    prevTrickMovesRef.current = lastMovesOf(completeTricks(waiting.moves));
+    roundMovesRef.current = waiting.moves;
+    chatLostRef.current = waiting.moves.length > 0;
+    dispatch({ type: 'BRING_BACK', saved: waiting });
+  };
 
   // Keep the URL in sync with the room so the link is shareable and a
   // refresh stays on /join/CODE. Mirrors Scopa.
@@ -909,17 +907,14 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
   //     RESOLVES, so a follower's prompt won't say "opponent's last move
   //     = X" right after saying "opponent led X" — those moves come from
   //     the PRIOR trick.
-  const lastMovesRef = useRef<{ human: Move | null; cpu: Move | null }>({
-    human: null,
-    cpu: null,
-  });
-  const prevTrickMovesRef = useRef<{ human: Move | null; cpu: Move | null }>({
-    human: null,
-    cpu: null,
-  });
+  const lastMovesRef = useRef(lastMovesOf(saved?.moves ?? []));
+  const prevTrickMovesRef = useRef(lastMovesOf(completeTricks(saved?.moves ?? [])));
   // Full chronological list of moves played this round — fed to LLM bots
   // in single-turn mode (where the model has no chat memory).
-  const roundMovesRef = useRef<Move[]>([]);
+  const roundMovesRef = useRef<Move[]>(saved?.moves ?? []);
+  // A match was brought back in the middle of a round: the opponent's chat about
+  // it is gone, so it is told once what was played.
+  const chatLostRef = useRef(!!saved?.moves.length);
 
   // Per-seat "last move + reasoning" snapshot, used by the shared Scopa
   // ReasoningModal. Only LLM bots populate `reasoning`; CPU bots leave it
@@ -1139,6 +1134,13 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
   // will consume a pending on-device reply, so stop it here as well.
   useEffect(() => () => { cancelOnDeviceRequests(); cancelOpenRouterRequests(); }, []);
 
+  /** The saved match is the one on screen: another tab's is left alone. */
+  const savedHere = useRef(saved !== null);
+  const forgetMatch = useCallback(() => {
+    if (savedHere.current) clearSavedMatch();
+    savedHere.current = false;
+  }, []);
+
   // ---- Runtime game switch (Briscola ⇄ Scopa) ----------------------------
   // Same leaving semantics as "New Game": a match in progress is abandoned
   // only after the existing confirmation; cancelling keeps it. App.tsx swaps
@@ -1152,8 +1154,9 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     // /join URL cleared) so nothing reconnects to it from the other game.
     if (inMultiplayer) exitMultiplayer();
     dispatch({ type: 'RESET' });
+    forgetMatch(); // Here: no effect sees the idle state of a component that goes
     onSwitchGame(target);
-  }, [onSwitchGame, inMultiplayer, exitMultiplayer]);
+  }, [onSwitchGame, inMultiplayer, exitMultiplayer, forgetMatch]);
 
   const soloInProgress =
     state.status !== 'idle' && !(state.status === 'roundEnd' && state.matchOver);
@@ -1180,6 +1183,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     cancelOnDeviceRequests();
     cancelOpenRouterRequests();
     if (state.status !== 'idle') dispatch({ type: 'RESET' });
+    forgetMatch();
     if (target !== 'briscola') {
       onSwitchGame?.(target, { joinCode: code });
       return;
@@ -1193,7 +1197,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     window.history.replaceState({}, '', invitePath(code));
     setInitialJoinCode(code);
     setIsMultiplayerMode(true);
-  }, [onInviteHandled, onSwitchGame, inMultiplayer, exitMultiplayer, state.status]);
+  }, [onInviteHandled, onSwitchGame, inMultiplayer, exitMultiplayer, forgetMatch, state.status]);
 
   /**
    * Whether this invitation takes the player out of another room: the one on
@@ -1445,6 +1449,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     lastMovesRef.current = { human: null, cpu: null };
     prevTrickMovesRef.current = { human: null, cpu: null };
     roundMovesRef.current = [];
+    chatLostRef.current = false;
     setLastMoveData({ human: null, cpu: null });
     setTokenStatsBySeat({
       human: { stats: null, delta: null },
@@ -1497,6 +1502,19 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     }
   }, [state.status, opponentName, gameMode, watchOpponents, geminiModel, openaiModel, openrouterModel, claudeModel, useThinking, conversationMode]);
 
+  // Keep the match on the device (savedMatch.ts). Below the two effects above:
+  // the result is recorded before the match is removed, and the moves of the
+  // last round are gone when the next one is saved.
+  useEffect(() => {
+    const game = gameMode === 'play' ? restingGame(state) : null;
+    if (game && began) {
+      savedHere.current = true;
+      saveMatch(game, { lineUp: began, bestOf, moves: roundMovesRef.current });
+    } else {
+      forgetMatch();
+    }
+  }, [state, gameMode, began, bestOf, forgetMatch]);
+
   // CPU decision → CPU_START. Fires whenever the current player is bot-
   // controlled: always 'cpu' in Play mode, both 'human' and 'cpu' in Watch.
   useEffect(() => {
@@ -1532,6 +1550,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
       lastOpponentMove: prevTrickMovesRef.current[opp],
       validMoves,
       roundMoveHistory: [...roundMovesRef.current],
+      chatLost: chatLostRef.current,
     };
 
     let cancelled = false;
@@ -1548,6 +1567,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
           (c) => c.id === move.cardPlayed.id
         );
         if (!stillLegal) return;
+        chatLostRef.current = false;
         lastMovesRef.current[current] = move;
         roundMovesRef.current.push(move);
         // Snapshot this seat's move for the ReasoningModal. Briscola has no
@@ -1989,7 +2009,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
     const opponentLabel = multiplayer.opponentNickname || t.common.opponent;
     const youLabel = multiplayer.nickname || t.common.you;
 
-    const handleLeaveMultiplayer = exitMultiplayer;
+    const handleLeaveMultiplayer = backFromMultiplayer;
 
     const handleMultiplayerCardClick = (card: BriscolaCard) => {
       if (!isMyTurn) return;
@@ -2197,7 +2217,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
             <p style={{ opacity: 0.75, margin: '0.5rem 0 1.25rem' }}>
               {t.game.restoringGame(multiplayer.roomCode)}
             </p>
-            <button style={primaryButton} onClick={exitMultiplayer}>
+            <button style={primaryButton} onClick={backFromMultiplayer}>
               {t.multiplayer.leaveGame}
             </button>
           </div>
@@ -2220,7 +2240,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
           targetScore={multiplayer.targetScore}
           turnTimerEnabled={multiplayer.turnTimerEnabled}
           onUpdateNickname={multiplayer.updateNickname}
-          onLeaveRoom={exitMultiplayer}
+          onLeaveRoom={backFromMultiplayer}
         />
         {leaveDialogs}
       </>
@@ -2264,7 +2284,7 @@ function BriscolaApp({ onSwitchGame, pendingInvite, onInviteHandled, iconChoice,
           }}
           onCreateRoom={multiplayer.createRoom}
           onJoinRoom={multiplayer.joinRoom}
-          onBack={exitMultiplayer}
+          onBack={backFromMultiplayer}
         />
         {leaveDialogs}
       </>

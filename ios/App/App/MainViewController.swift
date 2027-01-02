@@ -12,6 +12,7 @@ class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(KeepAwakePlugin())
         bridge?.registerPluginInstance(ReviewPlugin())
         bridge?.registerPluginInstance(VibrationPlugin())
+        bridge?.registerPluginInstance(OtherAudioPlugin())
         bridge?.registerPluginInstance(InvitePlugin())
     }
 }

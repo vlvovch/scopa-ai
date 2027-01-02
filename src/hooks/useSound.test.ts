@@ -137,3 +137,69 @@ describe('the sound of the 3D table', () => {
     expect(made.map(({ options }) => options)).toEqual([undefined]);
   });
 });
+
+describe('the Android app in the background', () => {
+  type Context = { state: string; changed: () => void; started: number };
+  let visibility: string;
+  let looks: Array<() => void>;
+  let context: Context;
+  const show = (next: 'visible' | 'hidden') => {
+    visibility = next;
+    looks.forEach((look) => look());
+  };
+
+  const app = async (platform: 'android' | 'ios' | null) => {
+    vi.resetModules();
+    vi.doMock('../platform/native', () => ({ IS_NATIVE_BUILD: platform !== null, NATIVE_PLATFORM: platform }));
+    [kept, next, looks, visibility] = [[], 0, [], 'visible'];
+    vi.stubGlobal('window', {
+      AudioContext: function () {
+        const turn = (state: string) => () => {
+          context.state = state;
+          context.changed();
+          return Promise.resolve();
+        };
+        const made = {
+          state: 'running', changed: () => {}, started: 0, destination: {}, resume: turn('running'), suspend: turn('suspended'),
+          addEventListener: (_: string, fn: () => void) => void (made.changed = fn), decodeAudioData: () => Promise.resolve({}),
+          createBufferSource: () => ({ connect: () => {}, stop: () => {}, start: () => void made.started++ }),
+        };
+        return (context = made);
+      },
+    });
+    vi.stubGlobal('document', {
+      get visibilityState() { return visibility; },
+      removeEventListener: () => {}, addEventListener: (type: string, fn: () => void) => void (type === 'visibilitychange' && looks.push(fn)),
+    });
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('mp3')));
+    const { useSound: listen } = await import('./useSound');
+    const { play } = listen();
+    await vi.waitFor(() => { play('deal'); expect(context.started).toBeGreaterThan(0); });
+    context.started = 0;
+    return play;
+  };
+
+  afterEach(() => {
+    vi.doUnmock('../platform/native');
+    vi.unstubAllGlobals();
+  });
+
+  it('makes no sound, and goes on when it is back', async () => {
+    const play = await app('android');
+    show('hidden');
+    expect(context.state).toBe('suspended');
+    play('play'); // The opponent moves on
+    await Promise.resolve();
+    expect([context.state, context.started]).toEqual(['suspended', 0]);
+    show('visible');
+    play('play');
+    expect([context.state, context.started]).toEqual(['running', 1]);
+  });
+
+  it.each(['ios', null] as const)('is the only one that is told to stop (%s)', async (platform) => {
+    const play = await app(platform);
+    show('hidden');
+    play('play');
+    expect([context.state, context.started]).toEqual(['running', 1]);
+  });
+});

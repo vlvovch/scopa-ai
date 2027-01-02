@@ -42,6 +42,13 @@
 			</array>
 		</dict>
 	</array>
+	<!-- A game: Game Mode of iOS 18 and later (the second key is for 18.0 to 18.5) -->
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.card-games</string>
+	<key>LSSupportsGameMode</key>
+	<true/>
+	<key>GCSupportsGameMode</key>
+	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

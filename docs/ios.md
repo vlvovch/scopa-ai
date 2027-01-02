@@ -52,7 +52,7 @@ Inspector to the running web view.
 | Start-up | `src/main.tsx` → `src/platform/bootstrap.ts` (hydrate storage, cold-launch link, listeners, status bar, splash) |
 | Storage | `src/platform/storage.ts` (facade) + `src/platform/nativeStores.ts` (Preferences, Filesystem, Keychain) |
 | Keychain plugin | `ios/App/App/SecureStoragePlugin.swift`, registered by `ios/App/App/MainViewController.swift` (created in `SceneDelegate.swift`) |
-| Other local plugins | `BuildInfoPlugin.swift` (build facts for the analytics gate, the app's language), `AppleIntelligencePlugin.swift`, `KeepAwakePlugin.swift`, `ReviewPlugin.swift` (rating prompt), `VibrationPlugin.swift`, `InvitePlugin.swift` (share sheet), all registered in `MainViewController.swift` and listed in `project.pbxproj` |
+| Other local plugins | `BuildInfoPlugin.swift` (build facts for the analytics gate, the app's language), `AppleIntelligencePlugin.swift`, `KeepAwakePlugin.swift`, `ReviewPlugin.swift` (rating prompt), `VibrationPlugin.swift`, `InvitePlugin.swift` (share sheet), `OtherAudioPlugin.swift` (the player's own music), all registered in `MainViewController.swift` and listed in `project.pbxproj` |
 | Invitation links | `src/platform/links.ts` (public game domains, incoming URL parsing) |
 | Website-only HTML | `<!-- @web-only:start/end -->` blocks in `index.html`, stripped by `vite.config.ts` for the native build |
 | Safe areas | `--safe-top` / `--safe-bottom` on `html.native` (`src/index.css`) |
@@ -92,7 +92,7 @@ them natively (web storage inside the web view is not used for app data):
 | Data | Keys | Native store |
 |---|---|---|
 | Settings (without API keys), language, remembered game, chooser/notice markers, multiplayer sessions, nickname, spectator picks | `scopa-settings`, `scopa-language`, `selected-game`, `other-game-announced`, `scopa-mp-session`, `briscola-mp-session`, `mp-nickname`, `scopa-spectator-*`, `review-prompt`, `table3d-aptitude-2` | **Preferences** (UserDefaults, group `ScopaAI`) |
-| Game history / stats and the saved solo game | `scopa-game-stats`, `briscola-game-stats`, `scopa-game-state` | **Filesystem**, `Library/scopa-data/<key>.json` (backed up, not user-visible) |
+| Game history / stats and the saved solo games | `scopa-game-stats`, `briscola-game-stats`, `scopa-game-state`, `briscola-game-state` | **Filesystem**, `Library/scopa-data/<key>.json` (backed up, not user-visible) |
 | User-supplied LLM API keys | fields of `scopa-settings` | **Keychain** (`SecureStorage` plugin), split out on write and merged back on read |
 
 Hydration happens once in `bootstrapNative()` before React renders; consumers
@@ -169,7 +169,8 @@ VITE_PROXY_URL=https://playscopa.net
   belongs to it). A cold launch with a Scopa invitation, or such a link
   opened on the website, asks the same question when an unfinished Scopa
   match is saved: that match comes back first and would hide the lobby.
-  (Briscola saves no match.)
+  (In Briscola the lobby opens, and the saved match waits behind it: it is on
+  the table again when the player leaves the lobby or the online game.)
 - iOS stops the page of an app in the background when memory is short, and the
   shell loads it again. `App.getLaunchUrl` then still names the last link, which
   the player may have answered long ago; only the event `appUrlOpen` comes once
@@ -339,6 +340,14 @@ Not felt yet on a real iPhone. In the Simulator (2027-01-01, iPhone 17 Pro, iOS 
 the switch is not shown, the icon menu works from a closed app and during a match, the
 share sheet opens, and the dark and the tinted icon appear on the home screen.
 
+## A game, and not a page
+
+`Info.plist` says that the app is a card game and wants Game Mode (iOS 18 and
+later); on Android it is `android:appCategory="game"` in the manifest. In both apps
+a long press marks no text (`html.native` in `src/index.css`), except in input
+fields and in what carries `data-copy`: the room code, the link and an AI
+opponent's reasoning. A new text worth copying needs the attribute.
+
 ## Sounds
 
 The web view of the packaged app cannot be relied on to decode MP3
@@ -356,9 +365,30 @@ decodes. `src/hooks/useSound.ts` requests that
 extension in native builds and `.mp3` on the website, whose precache list
 stays as it is. On a Mac the app delegate also activates a playback audio
 session; phones and iPads keep the default so the mute switch is
-respected. With that session the music of the 3D table
-probably sounds over a podcast or the player's own music as well (read
-from the code, not tried on a device); Settings has a switch for it (`tableMusic`).
+respected.
+
+### The player's own music
+
+While the player listens to a podcast or music from another app, the music of
+the 3D table is silent; cards and voices are heard as always, and the setting
+(`tableMusic`) stays as it is. `src/platform/otherAudio.ts` holds the answer,
+`src/table3d/ui/engineOptions.ts` uses it; on the website it is always "no".
+
+- iOS has a hint for just this (`secondaryAudioShouldBeSilencedHint`: another app
+  plays and does not want to be mixed with). `OtherAudioPlugin.swift` looks when
+  the app becomes active and every three seconds.
+- Android lists what is playing but not whose it is. `OtherAudioPlugin.java` reads
+  the list when nothing of ours can be in it: at the start, and when the app comes
+  back to the screen. For that the page stops its audio in the background
+  (`quietInBackground` in `src/hooks/useSound.ts`), where it used to go on
+  computing silence. Of the players found it is known when they stop. One that
+  begins while the game is on the screen (from the notification shade) is noticed
+  at the next return.
+
+Tried on the Android emulator with Chrome as the podcast. The iOS Simulator says
+"nothing" to every app while Safari plays, so **on iOS this is still to be tried on
+a real iPhone**: that the table music stops during a podcast, and that it does not
+take itself for another app and stop and start.
 
 ## On-device AI opponent (Apple Intelligence)
 

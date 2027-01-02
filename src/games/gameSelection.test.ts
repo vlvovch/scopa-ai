@@ -152,7 +152,7 @@ describe('isFirstVisit', () => {
   });
 
   it('is false for an existing install with any trace of play', () => {
-    for (const key of ['scopa-game-state', 'scopa-game-stats', 'briscola-game-stats', 'scopa-mp-session', 'briscola-mp-session', 'mp-nickname']) {
+    for (const key of ['scopa-game-state', 'briscola-game-state', 'scopa-game-stats', 'briscola-game-stats', 'scopa-mp-session', 'briscola-mp-session', 'mp-nickname']) {
       fakeStorage({ [key]: '{}' });
       expect(isFirstVisit(), key).toBe(false);
     }

@@ -71,6 +71,7 @@ export const FILE_KEYS: ReadonlySet<string> = new Set([
   'scopa-game-stats',
   'briscola-game-stats',
   'scopa-game-state',
+  'briscola-game-state',
 ]);
 
 /** The settings JSON key and the fields inside it that are secrets. */

@@ -50,7 +50,7 @@ li { margin: .2rem 0; }
 </main>
 <script>
 // The keys of src/platform/movedData.ts (MOVED_KEYS). Nothing else in this storage is touched.
-const KEYS = ['scopa-settings', 'scopa-game-stats', 'briscola-game-stats', 'scopa-game-state', 'scopa-language', 'selected-game', 'mp-nickname', 'scopa-spectator-ais', 'scopa-spectator-models', 'ai-data-consent', 'other-game-announced'];
+const KEYS = ['scopa-settings', 'scopa-game-stats', 'briscola-game-stats', 'scopa-game-state', 'briscola-game-state', 'scopa-language', 'selected-game', 'mp-nickname', 'scopa-spectator-ais', 'scopa-spectator-models', 'ai-data-consent', 'other-game-announced'];
 const API_KEYS = ['geminiApiKey', 'openaiApiKey', 'claudeApiKey', 'openrouterApiKey'];
 const SEAL = 'scopa-move-1';
 const APP = 'net.vovchenko.scopaai';
@@ -121,7 +121,7 @@ function summary(data) {
     briscola: list(data, 'briscola-game-stats', 'matches').length,
     settings: 'scopa-settings' in data,
     apiKeys: API_KEYS.filter((field) => settings[field]).length,
-    match: !!match && match.status !== 'idle' && match.status !== 'gameEnd',
+    match: (!!match && match.status !== 'idle' && match.status !== 'gameEnd') || 'briscola-game-state' in data,
   };
 }
 

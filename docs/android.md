@@ -49,6 +49,7 @@ android`): `capacitor.config.ts` picks the id and the bundle by it.
 | Language | the first of the player's languages that is English or Italian, or the one picked under App languages (Android 13+, `res/xml/locales_config.xml`) |
 | Rating prompt | `ReviewPlugin.java`, Google Play's in-app review; same rules as on iOS (`src/platform/review.ts`). Google decides whether it appears, and it never does in a copy that is not from the store |
 | Vibration | `VibrationPlugin.java`, the system's own touches: no permission, and none where the player has turned touch feedback off ([ios.md](ios.md#vibration) has the list) |
+| The player's own music | `OtherAudioPlugin.java`: the table music is silent while another app plays ([ios.md](ios.md#the-players-own-music)) |
 | Invite a friend | `InvitePlugin.java`: Android's share sheet |
 | Menu of the icon | `src/main/iconMenu` (Android 8 and later; the build puts in the app's id), the same three entries and links as on iOS. They go through `ShortcutActivity`: Android clears the task such an entry opens in, and with `MainActivity` there the game on screen would start over |
 | Themed icon | `drawable/ic_monochrome.xml`, the three cards as a shape (Android 13 and later, if the player has chosen themed icons) |
@@ -224,6 +225,15 @@ but cannot say how one feels:
   waiting room. The app id must be written into the menu (`src/main/iconMenu`):
   as a reference to a text Android took the number for the name.
 - "Invite a friend" opens the share sheet; the themed icon on the home screen.
+
+### Briscola's saved match, the player's own music (2027-01-01)
+
+- A match of Briscola is on the table again after the phone has closed the app, in
+  2D and in 3D, with the same cards, opponent and score.
+- With sound playing in Chrome the table music stays silent; it begins some seconds
+  after Chrome has let go of its player (about ten seconds after a pause), and
+  again after each return without other sound. In the background the app has no
+  player running any more.
 
 Not tried: how the vibration feels, the ceramic figures on a real phone, the hand-over from another browser than Chrome, Android older than 15, a whole online match, a game
 against a cloud AI, invitation links verified by the store's signature, the

@@ -154,12 +154,16 @@ export function formatMoveHistory(
   return lines.join('\n');
 }
 
+/** What was played before the chat began; empty unless the match was brought back in the middle of a round. */
+const roundSoFar = ({ chatLost, roundMoveHistory = [], player, trumpSuit }: LLMAIContext): string =>
+  chatLost && roundMoveHistory.length ? `Round so far:\n${formatMoveHistory(roundMoveHistory, player, trumpSuit)}` : '';
+
 /**
  * Build the per-turn prompt for multi-turn chat sessions. Keep it terse —
  * the model already has the rules in the system instruction and tracks
  * history via the conversation.
  */
-export function buildTurnPrompt(context: LLMAIContext, memory = '', describeMove: (move: Move, index: number) => string = formatMove): string {
+export function buildTurnPrompt(context: LLMAIContext, memory = roundSoFar(context), describeMove: (move: Move, index: number) => string = formatMove): string {
   const {
     hand,
     trump,

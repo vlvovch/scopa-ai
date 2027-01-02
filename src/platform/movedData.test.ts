@@ -87,6 +87,15 @@ describe('applyMovedData', () => {
     expect(over.json('scopa-game-state').mark).toBe(1);
   });
 
+  it('does the same with a match of Briscola, on its own', () => {
+    const sent = packet({ 'scopa-game-state': match('playing', 1), 'briscola-game-state': { v: 1, game: { mark: 1 } } });
+    const { storage, json } = memory({ 'briscola-game-state': { v: 1, game: { mark: 2 } } });
+    expect(applyMovedData(sent, storage).match).toBe('moved');
+    expect([json('scopa-game-state').mark, json('briscola-game-state').game.mark]).toEqual([1, 2]);
+    expect(applyMovedData(packet({ 'briscola-game-state': { v: 1, game: {} } }), storage).match).toBe('kept');
+    expect(applyMovedData(packet({ 'briscola-game-state': { v: 1, game: {} } }), memory().storage).match).toBe('moved');
+  });
+
   it('leaves out a damaged or finished match, damaged lists and keys nobody asked for', () => {
     const { storage, map } = memory();
     const moved = applyMovedData(packet({

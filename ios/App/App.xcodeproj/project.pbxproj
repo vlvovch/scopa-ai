@@ -22,6 +22,7 @@
 		AC4C5CBF2115BC4BF1AB51B4 /* KeepAwakePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A256DA6A4F7E5DD06122F57 /* KeepAwakePlugin.swift */; };
 		C7E1A4D29B3F5086E2D17A41 /* ReviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B9F60A1D4C8E7251F0A6B93 /* ReviewPlugin.swift */; };
 		A1D84C3E7F2B5096E3C61A01 /* VibrationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D84C3E7F2B5096E3C61A02 /* VibrationPlugin.swift */; };
+		B2E95D4F803C61A7F4D72B01 /* OtherAudioPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2E95D4F803C61A7F4D72B02 /* OtherAudioPlugin.swift */; };
 		A1D84C3E7F2B5096E3C61A03 /* InvitePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D84C3E7F2B5096E3C61A04 /* InvitePlugin.swift */; };
 		F49C6F5906AB6DE119D05CB7 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71FF5071B6E60DB723EF45C7 /* MainViewController.swift */; };
 		F82CA23108981E4674DA50B8 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DDAD987566DD03FA1BB1CB57 /* PrivacyInfo.xcprivacy */; };
@@ -50,6 +51,7 @@
 		9A256DA6A4F7E5DD06122F57 /* KeepAwakePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeepAwakePlugin.swift; sourceTree = "<group>"; };
 		3B9F60A1D4C8E7251F0A6B93 /* ReviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPlugin.swift; sourceTree = "<group>"; };
 		A1D84C3E7F2B5096E3C61A02 /* VibrationPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VibrationPlugin.swift; sourceTree = "<group>"; };
+		B2E95D4F803C61A7F4D72B02 /* OtherAudioPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OtherAudioPlugin.swift; sourceTree = "<group>"; };
 		A1D84C3E7F2B5096E3C61A04 /* InvitePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InvitePlugin.swift; sourceTree = "<group>"; };
 		DDAD987566DD03FA1BB1CB57 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -93,6 +95,7 @@
 				9A256DA6A4F7E5DD06122F57 /* KeepAwakePlugin.swift */,
 				3B9F60A1D4C8E7251F0A6B93 /* ReviewPlugin.swift */,
 				A1D84C3E7F2B5096E3C61A02 /* VibrationPlugin.swift */,
+				B2E95D4F803C61A7F4D72B02 /* OtherAudioPlugin.swift */,
 				A1D84C3E7F2B5096E3C61A04 /* InvitePlugin.swift */,
 				2E985CDD8E36DA61AC57A006 /* AppleIntelligencePlugin.swift */,
 				656D2744315770DA80CD4609 /* BuildInfoPlugin.swift */,
@@ -200,6 +203,7 @@
 				AC4C5CBF2115BC4BF1AB51B4 /* KeepAwakePlugin.swift in Sources */,
 				C7E1A4D29B3F5086E2D17A41 /* ReviewPlugin.swift in Sources */,
 				A1D84C3E7F2B5096E3C61A01 /* VibrationPlugin.swift in Sources */,
+				B2E95D4F803C61A7F4D72B01 /* OtherAudioPlugin.swift in Sources */,
 				A1D84C3E7F2B5096E3C61A03 /* InvitePlugin.swift in Sources */,
 				9D38E310335B14E0FD9FF3BB /* AppleIntelligencePlugin.swift in Sources */,
 				7E919CB16EF717A7A6CAB573 /* BuildInfoPlugin.swift in Sources */,
