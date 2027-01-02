@@ -66,7 +66,7 @@ it.each(['claude', 'gemini', 'gpt', 'openrouter', 'apple'] as const)('the seams 
 }, 60_000);
 
 describe('a figure at high quality', () => {
-  it('has no more than 230 000 triangles', async () => {
-    expect((await triangles('apple', 'high')).seen).toBeLessThan(230_000);
+  it.each(['apple', 'maschera'] as const)('%s has no more than 230 000 triangles', async (id) => {
+    expect((await triangles(id, 'high')).seen).toBeLessThan(230_000);
   }, 60_000);
 });

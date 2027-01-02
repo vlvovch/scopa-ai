@@ -16,6 +16,7 @@ it.each([
   ['claude', true, 'claude'], ['gpt', true, 'gpt'], ['gemini', true, 'gemini'],
   ['claude', false, 'furbo'], ['gpt', false, 'furbo'], ['gemini', false, 'furbo'],
   ['openrouter', true, 'openrouter'], ['openrouter', false, 'furbo'],
+  ['maschera', true, 'maschera'], ['maschera', false, 'furbo'],
   ['unknown', true, 'furbo'], ['', true, 'furbo'],
 ] as const)('previews %s on Medium only in development (dev=%s)', async (id, dev, expected) => {
   vi.stubEnv('DEV', dev);
@@ -24,6 +25,7 @@ it.each([
   try {
     const { personaFor, companyFor } = await import('./persona');
     expect(personaFor('heuristic')).toBe(expected);
+    expect(personaFor('multiplayer')).toBe('maschera');
     expect(companyFor('heuristic', false)).toBe('bot');
     expect(personaFor('openai')).toBe('gpt');
     expect(personaFor('gemini-free')).toBe('gpt');

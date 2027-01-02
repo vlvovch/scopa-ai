@@ -817,7 +817,7 @@ and on a phone held upright, not from a close-up.
 | `gpt` | GPT, the Free AI too (GPT-6.2 Sol since 2026-12-31) | Sol wears ivory porcelain and brass with a mint trefoil knot. Mint eyes follow the cards behind a curved visor. Three enamel cards at the temple light up in sequence while thinking. A fine ribbon follows the voice | mint | terrazza |
 | `openrouter` | any model | Relay, the switchboard operator. Violet and amber eyes behind an asymmetric smoked visor, six swept fibre-optic cables, an ivory and teal wrap with copper trim and a three-way switch | teal / copper | terrazza |
 | `apple` | on-device model | The small one. Smooth shells of satin pearl with light of all colours gliding under the surface, one lit spiral groove on the skull. Quiet, friendly, a little shy | pearl | terrazza |
-| `maschera` | a person online | A masked guest at the carnival: white bauta mask, black tricorn, cape. The face never moves; everything is in the tilt of the head and the hands | gold | piazza |
+| `maschera` | a person online | Rialto wears a teal Venetian half-mask with gold trim, a plumed tricorn and a cape. A smile, a wave and a nod greet the player. The guest stays silent | gold | piazza |
 
 The places: `piazza`, a small town's square on the evening of a feast;
 `osteria`, a brick-vaulted wine bar; `studio`, a scholar's library at night;
@@ -1022,7 +1022,10 @@ silent gesture can open the jaw without lighting it.
 On the dev server, try `/scopa?table=3d&preview=claude`, changing `claude`
 to `gemini`, `gpt` or `openrouter`. Choose **Furbo (Medium)**. The CPU
 makes the moves and keeps its name and scores while the chosen portrait,
-animations and voice load. Production builds ignore the preview parameter.
+animations and voice load. To see the silent online guest without a second
+player, use `/scopa?table=3d&preview=maschera` or
+`/briscola?table=3d&preview=maschera` with the same Medium CPU.
+Production builds ignore the preview parameter.
 `/lab3d.html?lab=voices&who=claude&lang=en` plays individual lines with their
 gestures. Change `who` for each opponent or use `lang=it` for Italian.
 

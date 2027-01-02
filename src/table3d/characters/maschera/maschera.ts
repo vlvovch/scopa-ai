@@ -1,6 +1,4 @@
-// La Maschera sits in for a person online: a guest of the Venetian carnival
-// in a white bauta and a black tricorn. The face never moves and no word is
-// ever put in its mouth; the head, the shoulders and the gloves tell it all.
+// A silent Venetian guest. The hand and the eyes speak for the person online.
 
 import { Habit } from '../rig/Habit';
 import type { CharacterFactory } from '../Character';
@@ -19,11 +17,12 @@ const SPEC: HumanoidSpec = {
   temper: {
     energy: 1, bounce: 0.3, tempo: 0.9, curiosity: 0.6, blinkEvery: 4.2, headShare: 0.85, restless: 0.5, thinking: PONDER,
   },
-  resting: { lidL: 0.02, lidR: 0.02, tilt: 3 },
+  resting: { lidL: -0.169, lidR: -0.18, tilt: -4.6, nod: -1.1 },
   eyes: {
-    radius: PLAN.eye!.radius, iris: 0.72, pupil: 0.5, slit: 1, white: 0x8d7a62, inner: 0xc98f35, outer: 0x5f3212, ring: 0x120805,
+    radius: PLAN.eye!.radius, iris: 0.535, pupil: 0.615, slit: 1,
+    white: 0xf5e9d6, inner: 0xc29346, outer: 0x386654, ring: 0x142735, socket: [7, 2], glow: 0.069,
   },
-  // The openings are dark: if the lids sank with every look at the cards, the mask would be empty
+  // Keep the eyes visible through the mask when looking down at the cards.
   lidFollow: 0.15,
   extraBones: [...hatBones(PLAN), ...capeBones()],
   restingHands: HANDS_AT_REST,

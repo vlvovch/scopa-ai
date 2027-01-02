@@ -1,7 +1,5 @@
-// How La Maschera behaves. The face says nothing, so every performance is
-// told by three things: how the head is carried, what the shoulders do, and
-// one large, finished gesture of the gloves, held long enough to be read.
-// It is courteous whether it wins or loses: there is always a bow in it.
+// La Maschera greets the player with a smile and a wave. Save the flourish
+// with the hat for the cards and the end of the match.
 //
 // `prop` and `prop2` (the hat in the hand, the plume) are explained in loose.ts.
 // The Feelings, and more performances for what happens all the time, are in
@@ -20,8 +18,8 @@ export const HANDS = {
   /** Arms thrown wide: the cape opens like a pair of wings. */
   wide: { at: [2.5, 3.1, 0.8], fingers: [0.8, 0.6, 0.2], palm: [-0.15, 0.1, 1], shape: 'open', elbow: 0.5 },
   offer: { at: [1.42, 1.15, 2.4], fingers: [0.3, 0.08, 0.95], palm: [-0.2, 1, 0.1], shape: 'flat' },
-  /** Upright in front of the mask's mouth, if it had one. */
-  hush: { at: [0.03, -0.3, 1.62], frame: 'head', touch: 'tip', fingers: [-0.12, 1, 0.05], palm: [-0.55, 0, -0.85], shape: 'point', elbow: 0.2 },
+  /** A finger in front of the lips. */
+  hush: { at: [0.03, -0.3, 1.2], frame: 'head', touch: 'tip', fingers: [-0.12, 1, 0.05], palm: [-0.55, 0, -0.85], shape: 'point', elbow: 0.2 },
   halt: { at: [1.35, 2.55, 2.15], fingers: [0.08, 1, 0.05], palm: [-0.1, 0, 1], shape: 'open', elbow: 0.45 },
   /** The courtly way to clap: the lower hand offers its palm, the other comes down on it. */
   salver: { at: [0.28, 1.5, 1.95], fingers: [-0.8, 0.12, 0.58], palm: [0.05, 0.97, -0.2], shape: 'flat', elbow: 0.3 },
@@ -31,10 +29,10 @@ export const HANDS = {
   brow: { at: [0.16, 0.54, 1.46], frame: 'head', fingers: [-0.98, 0.12, -0.12], palm: [-0.1, -0.22, 1], shape: 'relaxed', elbow: 0.95 },
   /** The palm before the eyes, under the brim. */
   hidden: { at: [0.12, 0.06, 1.5], frame: 'head', fingers: [-0.95, 0.26, -0.12], palm: [-0.1, -0.05, -1], shape: 'relaxed', elbow: 0.8 },
-  /** One finger along the ridge of the prow. */
-  chin: { at: [0.16, -0.72, 1.55], frame: 'head', touch: 'tip', fingers: [-0.55, 0.82, -0.1], palm: [-0.3, 0.1, -1], shape: 'point', elbow: 0.15 },
+  /** Thinking, with the fingertip at the chin. */
+  chin: { at: [0.16, -0.74, 0.98], frame: 'head', touch: 'tip', fingers: [-0.55, 0.82, -0.1], palm: [-0.3, 0.1, -1], shape: 'point', elbow: 0.15 },
   brim: { at: [0.34, 1.12, 1.45], frame: 'head', touch: 'tip', fingers: [-0.85, 0.35, -0.35], palm: [-0.2, -0.75, -0.6], shape: 'pinch', elbow: 0.45 },
-  kiss: { at: [0.05, -0.42, 1.6], frame: 'head', touch: 'tip', fingers: [-0.45, 0.88, 0.05], palm: [-0.25, 0.05, -1], shape: 'purse', elbow: 0.2 },
+  kiss: { at: [0.05, -0.46, 1.14], frame: 'head', touch: 'tip', fingers: [-0.45, 0.88, 0.05], palm: [-0.25, 0.05, -1], shape: 'purse', elbow: 0.2 },
   blown: { at: [1.55, 2.55, 2.45], fingers: [0.4, 0.55, 0.75], palm: [-0.1, 0.9, 0.4], shape: 'open', elbow: 0.3 },
   /** Open palms, weighing one thing against another. */
   scaleUp: { at: [1.55, 2.25, 1.85], fingers: [0.45, 0.1, 0.88], palm: [0, 1, 0.1], shape: 'flat', elbow: 0.2 },
@@ -59,18 +57,22 @@ export const BOW = { lean: 20, nod: 17, rise: -0.08, lidL: 0.2, lidR: 0.2 } as c
 export const PROUD = { lean: -7, nod: -7, rise: 0.16, lidL: 0.8, lidR: 0.8, prop2: 1 } as const;
 export const CALM = { lean: 0, nod: 0, turn: 0, tilt: 3, twist: 0, sway: 0, rise: 0, shrugL: 0, shrugR: 0, shake: null, swing: null, wave: null } as const;
 
-/** Hat off, a sweep through the air, a bow behind it, and back on again. `from`: when it starts. */
-export const reverence = (from: number, both: boolean): Clip['keys'] => [
-  { at: from, haste: 1.5, look: 'player', free: TAKE_HAT, ...(both ? { hold: HANDS.heart } : {}), nod: -4, lean: -3, rise: 0.1, prop2: 0.6 },
-  { at: from + 0.42, haste: 1.35, prop: 1, free: withHat([1.3, 4.25, 1.75], [16, 0, -10], 0.6), nod: -9, lean: -6, rise: 0.18 },
-  { at: from + 0.82, haste: 1.15, free: withHat([2.5, 1.95, 1.9], [60, 0, 70], 0.4), ...BOW, sway: -5, twist: -9 },
-  { at: from + 1.68, haste: 1.1, free: withHat([1.4, 4.25, 1.75], [16, 0, -10], 0.6), lean: -2, nod: -3, sway: 0, twist: 0, rise: 0.08, lidL: 0.7, lidR: 0.7 },
-  { at: from + 2.1, haste: 1.4, free: TAKE_HAT },
-  { at: from + 2.42, prop: 0 },
+// Bring the brim down to meet the glove. The elbow stays in front of the cape.
+const AT_BRIM = { free: TAKE_HAT, nod: 8, lean: 4, tilt: 9, turn: -5, shrugR: 0.31, pushR: 0.14 } as const;
+const HAT_UP = { free: withHat([1.54, 4.03, 2.12], [15, 0, -10], 0.12), shrugR: 0.27, pushR: 0.12 } as const;
+
+/** Hat off, a sweep through the air, a bow behind it, and back on again. */
+const reverence = (from: number): Clip['keys'] => [
+  { at: from, haste: 1.5, look: 'player', ...AT_BRIM, hold: HANDS.heart, rise: 0, prop2: 0.6 },
+  { at: from + 0.42, haste: 1.35, prop: 1, ...HAT_UP, nod: -5, lean: 0, rise: 0.11, tilt: 3, turn: 0 },
+  { at: from + 0.82, haste: 1.15, free: withHat([2.72, 1.81, 2.5], [56, 0, 66], 0.12), ...BOW, sway: -5, twist: -9, shrugR: 0.09, pushR: 0 },
+  { at: from + 1.68, haste: 1.1, ...HAT_UP, lean: 2, nod: 4, sway: 0, twist: 0, rise: 0.04, lidL: 0.7, lidR: 0.7 },
+  { at: from + 2.1, haste: 1.4, ...AT_BRIM },
+  { at: from + 2.42, prop: 0, pushR: 0 },
 ];
 
 export const PONDER: readonly Clip[] = [
-  // One finger along the ridge of the mask
+  // One finger at the chin
   {
     length: 6.4,
     keys: [
@@ -135,7 +137,18 @@ export const HABITS: readonly Clip[] = [
 ];
 
 export const CLIPS: Record<Reaction, Clip> = {
-  greet: { length: 3.4, keys: [...reverence(0, true), { at: 2.75, haste: 1, free: null, hold: null, ...CALM, tilt: 6 }] },
+  greet: {
+    length: 3.2,
+    keys: [
+      { at: 0, haste: 1.15, look: 'player', nod: -2, tilt: 1, rise: 0.1, prop2: 0.3, lidL: 0.76, lidR: 0.76, smileL: 0.45, smileR: 0.39 },
+      { at: 0.12, haste: 1.08, free: { at: [1.74, 2.77, 1.58], fingers: [0.115, 0.97, 0.085], palm: [-0.22, -0.05, 1], shape: 'flat', elbow: 0.08 },
+        tilt: -8, sway: -1, lean: 3, shrugR: 0.13, pushR: 0.08, prop2: 0.52 },
+      { at: 0.52, wave: { degrees: 17, hz: 1.65 }, smileL: 0.91, smileR: 0.83, tilt: -5, lidL: 0.71, lidR: 0.71, lidLow: 0.3 },
+      { at: 1.58, wave: null, tilt: 1, nod: 3, lean: 2, shrugR: 0.03, pushR: 0, prop2: 0.24 },
+      { at: 1.78, haste: 0.98, free: null, smileL: 0.62, smileR: 0.55, lean: 7, nod: 7, tilt: 4, lidL: 0.56, lidR: 0.56, rise: 0, prop2: -0.3 },
+      { at: 2.15, haste: 1.05, ...CALM, tilt: -4, smileL: 0.18, smileR: 0.1, lidL: 0.73, lidR: 0.73, lidLow: 0, prop2: 0.15 },
+    ],
+  },
   /** Peers over the cards like a lady over her fan. */
   pickUpCards: {
     length: 2.7,
@@ -293,7 +306,7 @@ export const CLIPS: Record<Reaction, Clip> = {
       { at: 0, haste: 1.6, look: 'player', both: HANDS.crossed, lean: 10, nod: 15, rise: -0.16, lidL: 0.3, lidR: 0.3 },
       { at: 0.32, haste: 1.45, both: HANDS.wide, ...PROUD, lean: -9, nod: -8, rise: 0.26, fan: [0.45, 1.35, -0.2], fanTurn: [0, 0, -18], lidLow: 0.35, swing: { sway: [6, 0.9] } },
       { at: 2.1, swing: null, both: null, fan: [0, 0, 0], fanTurn: [0, 0, 0] },
-      ...reverence(2.15, true),
+      ...reverence(2.15),
       { at: 5.0, haste: 1, free: null, hold: null, ...CALM, tilt: 7, nod: -5, prop2: 0.8 },
     ],
   },

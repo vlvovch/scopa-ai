@@ -1,5 +1,4 @@
-// La Maschera around and below the mask: the black silk hood, the cape with
-// its lining, the coat, lace at the throat and the wrists, white gloves.
+// La Maschera's standing collar, cape, coat, lace and white gloves.
 // Seat space.
 
 import { Quaternion, Vector3 } from 'three';
@@ -8,20 +7,20 @@ import { handShape, type HandSpec } from '../rig/hand';
 import type { BoneDef } from '../rig/skeleton';
 import { alongY, SurfaceProbe } from '../sculpt/place';
 import {
-  blend, box, cylinder, ellipsoid, halfSpace, join, lathe, limb, slab, sphere, tube, type Shape, type Vec3,
+  blend, box, cylinder, ellipsoid, halfSpace, join, lathe, limb, slab, sphere, torus, tube, type Shape, type Vec3,
 } from '../sculpt/sdf';
-import type { BoneMask, SculptPart } from '../sculpt/sculptor';
-import { EYE, FACE_OPENING } from './head';
-import { GOLD, KID, LACE, LINING, MIDNIGHT, RUBY, SILK, VELVET } from './materials';
+import type { SculptPart } from '../sculpt/sculptor';
+import { EYE } from './head';
+import { GOLD, KID, LACE, LINING, MIDNIGHT, RUBY, SILK, SKIN, VELVET } from './materials';
 
 /** Slender, with long fingers: the hands have to do the talking. */
 const GLOVED_HAND: HandSpec = {
   palm: [0.225, 0.27, 0.1],
   fingers: [
-    { base: [0.185, 0.46, 0], direction: [0.13, 1, 0], lengths: [0.31, 0.27], radii: [0.086, 0.066] },
-    { base: [0.062, 0.5, 0], direction: [0.045, 1, 0], lengths: [0.34, 0.29], radii: [0.089, 0.068] },
-    { base: [-0.064, 0.49, 0], direction: [-0.045, 1, 0], lengths: [0.32, 0.27], radii: [0.086, 0.066] },
-    { base: [-0.182, 0.43, 0], direction: [-0.15, 1, 0], lengths: [0.26, 0.22], radii: [0.078, 0.06] },
+    { base: [0.216, 0.46, 0], direction: [0.385, 1, 0], lengths: [0.31, 0.27], radii: [0.079, 0.062] },
+    { base: [0.072, 0.5, 0], direction: [0.123, 1, 0], lengths: [0.34, 0.29], radii: [0.081, 0.064] },
+    { base: [-0.072, 0.49, 0], direction: [-0.125, 1, 0], lengths: [0.32, 0.27], radii: [0.079, 0.062] },
+    { base: [-0.211, 0.43, 0], direction: [-0.398, 1, 0], lengths: [0.26, 0.22], radii: [0.074, 0.057] },
   ],
   thumb: { base: [0.15, 0.11, 0.04], direction: [0.8, 0.58, 0.18], lengths: [0.28, 0.23], radii: [0.1, 0.072] },
 };
@@ -30,8 +29,8 @@ const GLOVED_HAND: HandSpec = {
 export const PLAN: BodyPlan = {
   ...SEATED,
   neck: [0, 1.98, -0.18],
-  skull: [0, 2.44, -0.1],
-  head: [0, 3.24, 0.08],
+  skull: [0, 2.6, -0.1],
+  head: [0, 3.345, 0.08],
   collar: [0.3, 1.78, -0.14],
   shoulder: [0.98, 1.6, -0.12],
   elbow: [1.56, 0.46, 0.22],
@@ -41,115 +40,53 @@ export const PLAN: BodyPlan = {
   eye: EYE,
 };
 
-const [, HEAD_Y, HEAD_Z] = PLAN.head;
+/** The open neck, folded linen and the velvet collar are separate pieces. */
+const neck = () => blend(0.09, limb([0, 1.63, -0.13], [0, 2.84, -0.02], 0.404, 0.341), ellipsoid(0.41, 0.34, 0.43).at(0, 2.77, -0.02)).skin(SKIN);
 
-// -- hood ---------------------------------------------------------------------
-
-/** The covered head; over the brow the silk comes forward over the edge of the mask. */
-const skull = (): Shape[] => [
-  ellipsoid(1.02, 1.04, 1.02).at(0, HEAD_Y + 0.12, HEAD_Z - 0.14),
-  ellipsoid(0.62, 0.3, 0.42).at(0, HEAD_Y + 0.8, HEAD_Z + 0.56),
-];
-
-/** The zendale: drawn close around the mask, falling in folds onto the shoulders. */
-function hood(): Shape {
-  const head = blend(0.25,
-    ...skull(),
-    limb([0, HEAD_Y - 0.6, -0.02], [0, 1.9, -0.12], 0.8, 0.62),
+function cravat(): Shape {
+  const folds = [-12, 12, -10].map((a, i) =>
+    ellipsoid(0.53 - i * 0.04, 0.158, 0.49 - i * 0.035)
+      .rotate(-6, 0, a)
+      .at(0, 1.834 + 0.125 * i, -0.036),
   );
-  // It widens from the cheeks to the shoulders without a neck in between
-  const mantle = blend(0.3,
-    ellipsoid(1.42, 0.62, 0.86).at(0, 1.55, -0.12),
-    ellipsoid(0.86, 0.75, 0.72).at(0, 2.02, -0.1),
-  );
-  // Broad soft folds, uneven, that open towards the shoulders
-  const folds = [[-104, 0.1], [-72, 0.15], [-44, 0.1], [36, 0.12], [62, 0.16], [96, 0.12]].map(([degrees, wide]) => {
-    const a = (degrees * Math.PI) / 180, x = Math.sin(a), z = Math.cos(a);
-    return tube([
-      [x * 0.84, HEAD_Y - 0.35, z * 0.7 - 0.1, 0.05], [x * 0.84, 2.42, z * 0.7 - 0.1, wide], [x * 1.12, 1.9, z * 0.76 - 0.12, wide * 1.3], [x * 1.5, 1.34, z * 0.86 - 0.14, wide * 1.5],
-    ], 3);
-  });
-  const cloth = blend(0.24, blend(0.34, head, mantle), ...folds);
-  // Low on the forehead, with a slight peak: seen when the hat comes off
-  const face = slab(FACE_OPENING, 1, 0.05).at(0, HEAD_Y, HEAD_Z + 0.95);
-  const hem = slab([[-2.4, 1.36], [-1.2, 1.46], [-0.62, 1.42], [-0.16, 1.86], [0.16, 1.86], [0.62, 1.42], [1.2, 1.46], [2.4, 1.36], [2.4, -2], [-2.4, -2]], 3, 0.02);
-  return cloth.skin(SILK)
-    // Hollow only where the mantle hangs free
-    .cut(0.05, face, hem, cloth.grow(-0.15).keep(0.1, halfSpace([0, 1, 0], [0, 1.95, 0])))
-    .noise({ amount: 0.02, size: 0.42, seed: 2 });
+  return blend(
+    0.043,
+    ...folds,
+    tube([[0, 1.68, 0.6, 0.16], [0.225, 1.87, 0.385, 0.117], [0.412, 2.08, 0.089, 0.064]], 5).mirrored(),
+    ellipsoid(0.235, 0.176, 0.225).at(0, 1.78, 0.502),
+  ).skin(LACE);
 }
 
-/** The rolled hem around the mask, and a line of gold thread along the mantle. */
-function hoodHem(): Shape {
-  const probe = new SurfaceProbe(blend(0.25, ...skull()));
-  const roll = [...FACE_OPENING, FACE_OPENING[0]].map(([x, y]) => {
-    const { at } = probe.hit([x * 1.03, HEAD_Y + y * 1.02, 4], [0, 0, -1]);
-    return [at[0], at[1], Math.max(at[2], HEAD_Z + 0.1), 0.06] as const;
-  });
-  return tube(roll, 2).skin(SILK);
+function collar(): Shape {
+  const outer = lathe([[0.4, 1.7], [0.65, 1.73], [0.71, 2.0], [0.79, 2.32], [0.7, 2.33], [0.52, 2.04], [0.39, 1.85]], 0.037, 3)
+    .stretch(1, 1, 0.94)
+    .rotate(-14, 0, 0)
+    .at(0, 0.04, 0.32)
+    .cut(
+      0.045,
+      slab([[-0.1, 1.45], [0.1, 1.45], [0.79, 2.85], [-0.79, 2.85]], 1.3).at(0, 0, 1.38),
+    );
+  const lip = tube([[0.128, 1.69, 0.62, 0.054], [0.391, 1.92, 0.52, 0.051], [0.518, 2.041, 0.42, 0.054], [0.63, 2.18, 0.223, 0.05], [0.731, 2.233, -0.018, 0.04]], 6).mirrored();
+  return join(outer.skin(SILK).paint(ellipsoid(0.8, 1, 0.68).at(0, 2.31, -0.22), LINING, 0.045), lip.skin(GOLD));
 }
 
 // -- cape ---------------------------------------------------------------------
 
-/** Outline of the cape's opening on the figure's left, from the throat down; the other side mirrors it. */
-const FRONT = [[0.1, 1.96], [0.5, 1.5], [0.95, 1.0], [1.34, 0.66], [1.62, 0.36], [1.7, -0.1], [1.72, -1.3]] as const;
-
-function capeForm(): Shape {
-  const arm = armPlan(PLAN, 'L');
-  const trunk = lathe([[0, 2.0], [0.55, 1.9], [1.05, 1.62], [1.45, 1.22], [1.72, 0.6], [1.86, -0.2], [1.98, -1.3], [0, -1.3]], 0.08, 4)
-    .stretch(1, 1, 0.56).at(0, 0, -0.2);
-  const shoulder = blend(0.2,
-    limb([1.0, 1.49, -0.11], arm.elbow.toArray(), 0.4, 0.44),
-    limb([0.5, 1.62, -0.12], [1.0, 1.49, -0.11], 0.3, 0.4),
-  ).mirrored();
-  // Folds fall from the shoulder: deep ones at the side, shallow ones in front
-  const folds = [[0.62, 0.42], [0.92, 0.5], [1.2, 0.5], [1.42, 0.34], [1.55, 0.05], [1.5, -0.35]].map(([x, z], i) =>
-    tube([[x * 0.6, 1.72, z * 0.5 - 0.1, 0.05], [x * 0.92, 1.3, z * 0.75, 0.09], [x * 1.12, 0.5, z * 0.7, 0.13], [x * 1.22, -1.2, z * 0.6 - 0.05 * i, 0.15]], 3)).map((f) => f.mirrored());
-  return blend(0.16, blend(0.28, trunk, shoulder), ...folds);
-}
-
-const openingOf = (outline: readonly (readonly [number, number])[], shift = 0): Shape =>
-  slab([...outline.map(([x, y]) => [x - shift, y] as const), ...[...outline].reverse().map(([x, y]) => [-x + shift, y] as const)], 2, 0.02).at(0, 0, 2.0);
-
+/** The cape hangs from the back of the collar. Keep its front edge behind
+ * both shoulder joints, including when the arms reach across the chest. */
 function cape(): { cloth: Shape; gold: Shape } {
-  const form = capeForm();
-  const opening = openingOf(FRONT);
-  const cloth = form.grow(-0.075).shell(0.15).skin(MIDNIGHT).paint(form.grow(-0.075), LINING, 0.012)
-    .cut(0.02, opening, halfSpace([0, 1, 0], [0, -1.05, 0]), ellipsoid(0.55, 1, 0.5).at(0, 2.4, -0.12),
-      // Behind the coat nobody will ever see it
-      box(0.72, 2, 1, 0.1).at(0, -1.0, -1.1));
-
-  // The border: a cord along the edge, a running scroll beside it, a second cord
-  const probe = new SurfaceProbe(form);
-  const smooth = Array.from({ length: 49 }, (_, i) => {
-    const s = (i / 48) * (FRONT.length - 2.001), n = Math.floor(s), f = s - n;
-    const p = [FRONT[Math.max(0, n - 1)], FRONT[n], FRONT[n + 1], FRONT[Math.min(FRONT.length - 1, n + 2)]];
-    const mix = (d: 0 | 1) => 0.5 * (2 * p[1][d] + (p[2][d] - p[0][d]) * f + (2 * p[0][d] - 5 * p[1][d] + 4 * p[2][d] - p[3][d]) * f * f + (3 * p[1][d] - p[0][d] - 3 * p[2][d] + p[3][d]) * f ** 3);
-    return [mix(0), mix(1)] as const;
-  });
-  const edge = smooth.map(([x, y]) => probe.hit([x, y, 4], [0, 0, -1]));
-  /** On the cloth, `out` beside the edge and `lift` above it. */
-  const beside = (i: number, out: number, lift: number): Vec3 => {
-    const a = edge[Math.max(0, i - 1)].at, b = edge[Math.min(48, i + 1)].at, { at, normal: n } = edge[i];
-    const along = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const across = [n[1] * along[2] - n[2] * along[1], n[2] * along[0] - n[0] * along[2], n[0] * along[1] - n[1] * along[0]];
-    const step = -out / Math.hypot(...across);
-    const beside = probe.hit([0, 1, 2].map((d) => at[d] + across[d] * step + n[d] * 0.3) as unknown as Vec3, [-n[0], -n[1], -n[2]]);
-    return [0, 1, 2].map((d) => beside.at[d] + beside.normal[d] * lift) as unknown as Vec3;
-  };
-  const cord = (out: number, r: number) => tube(smooth.map((_, i) => [...beside(i, out, r * 0.4), r] as const), 1);
-  const wave = tube(smooth.map((_, i) => [...beside(i, 0.15 + 0.052 * Math.sin(i * 0.92), 0.016), 0.019] as const), 2);
-  const leaves = smooth.flatMap((_, i) => {
-    if (i % 3 !== 1 || i > 45) return [];
-    const side = Math.sin(i * 0.92) > 0 ? -1 : 1;
-    const a = beside(i, 0.15 + side * 0.02, 0.016), b = beside(Math.min(48, i + 1), 0.15 + side * 0.062, 0.016);
-    return [limb(a, b, 0.012, 0.03)];
-  });
-  // Both cords end in a crosspiece with tassels, seen when the arms open the cape
-  const corner = [0.02, 0.143, 0.265].map((out) => beside(48, out, 0.02));
-  const tassels = corner.map(([x, y, z]) => limb([x, y - 0.03, z], [x + 0.02, y - 0.17, z], 0.026, 0.044));
-  const gold = join(cord(0.02, 0.04), cord(0.265, 0.02), wave, ...leaves, limb(corner[0], corner[2], 0.034), ...tassels).mirrored().skin(GOLD);
-  return { cloth, gold };
+  const edge = [[0, 1.87], [0.73, 1.79], [1.18, 1.62], [1.49, 1.22], [1.7, 0.65], [1.88, -0.19], [2.0, -1.18]] as const;
+  const hem = [...edge, [0, -1.24] as const, ...edge.slice(1).reverse().map(([x, y]) => [-x, y] as const)];
+  const back = slab(hem, 0.105, 0.065, 4).at(0, 0, -1.03);
+  // Folds from the collar fan out towards the hem.
+  const folds = [0.49, 0.94, 1.39, 1.79].map((x) => tube([
+    [x * 0.26, 1.76, -0.84, 0.09], [x * 0.63, 1.32, -0.86, 0.12],
+    [x * 0.92, 0.36, -0.84, 0.135], [x, -1.1, -0.91, 0.16],
+  ], 4).mirrored());
+  const selvedge = tube(edge.map(([x, y]) => [x, y, -0.94, 0.116] as const), 5).mirrored();
+  const cloth = blend(0.08, back, selvedge, ...folds).skin(MIDNIGHT);
+  const cord = tube(edge.map(([x, y]) => [x, y, -0.815, 0.037] as const), 5);
+  return { cloth, gold: cord.mirrored().skin(GOLD) };
 }
 
 /** A brooch with a chain: it holds the cape together over the lace. */
@@ -173,7 +110,8 @@ function coat(): { cloth: Shape; gold: Shape } {
   const body = blend(0.35,
     ellipsoid(0.86, 0.82, 0.62).at(0, 1.1, -0.18),
     ellipsoid(0.84, 0.85, 0.66).at(0, 0.25, -0.14),
-    limb([-0.6, 1.55, -0.14], [0.6, 1.55, -0.14], 0.33),
+    // The shoulder seam stays inside the gathered sleeve when the arm rises.
+    limb([0.36, 1.64, -0.17], [0.886, 1.54, -0.12], 0.343, 0.305).mirrored(),
     ellipsoid(0.9, 0.8, 0.7).at(0, -0.65, -0.16),
   );
   const probe = new SurfaceProbe(body);
@@ -186,7 +124,17 @@ function coat(): { cloth: Shape; gold: Shape } {
       const { at, normal } = probe.hit([side * (0.05 + 0.075 * i), y + 0.03 * Math.sin((i / 4) * Math.PI), 3], [0, 0, -1]);
       return [at[0] + normal[0] * 0.012, at[1] + normal[1] * 0.012, at[2] + normal[2] * 0.012, 0.02] as const;
     }), 3)));
-  return { cloth: body.skin(VELVET).cut(0.02, box(0.008, 2, 1, 0).at(0, 0, 1.2)), gold: join(...buttons, ...frogs).skin(GOLD) };
+  // The braid goes from the clasp to each armhole along the fitted yoke.
+  const slope = 0.92, height = 1.82;
+  const yoke = halfSpace([-slope, -1, 0], [0, height, 0]).mirrored();
+  const cord = (offset: number, radius: number, wave = 0) => tube(Array.from({ length: 25 }, (_, i) => {
+    const x = 0.14 + 0.028 * i, y = height - slope * x + offset + wave * Math.sin(i * Math.PI / 3);
+    const { at, normal } = probe.hit([x, y, 3], [0, 0, -1]);
+    return [x + normal[0] * 0.014, y + normal[1] * 0.014, at[2] + normal[2] * 0.014, radius] as const;
+  }), 2).mirrored();
+  const cloth = body.skin(VELVET).paint(yoke, MIDNIGHT, 0.042).cut(0.02, box(0.008, 2, 1, 0).at(0, 0, 1.2));
+  const gold = join(...buttons, ...frogs, cord(0, 0.034), cord(0.248, 0.021), cord(0.125, 0.018, 0.066)).skin(GOLD);
+  return { cloth, gold };
 }
 
 /** Three falls of lace under the brooch. */
@@ -216,7 +164,7 @@ function jabot(): Shape {
 
 // -- arms ---------------------------------------------------------------------
 
-interface ArmShapes { sleeve: Shape; gold: Shape; lace: Shape; glove: Shape }
+interface ArmShapes { braid: Shape; sleeve: Shape; gold: Shape; lace: Shape; glove: Shape }
 
 function arms(): ArmShapes {
   const arm = armPlan(PLAN, 'L');
@@ -231,27 +179,34 @@ function arms(): ArmShapes {
   // The cuff is turned back as wide as the fashion wants it
   const CUFF = [0.4, 0.68] as const;
   const cuffForm = lathe([[0.235, CUFF[1] * length], [0.33, CUFF[1] * length + 0.01], [0.375, CUFF[0] * length], [0.27, CUFF[0] * length - 0.02]], 0.03);
+  const upper = arm.elbow.clone().sub(arm.shoulder);
+  const top = (s: Shape) => s.place(alongY(upper.toArray()), shoulder);
+  const gather = top(lathe([[0, -0.25], [0.2, -0.21], [0.32, -0.05], [0.341, 0.25], [0.334, 0.47], [0.35, 0.612], [0.25, 0.64], [0, 0.63]], 0.035, 3));
   const sleeve = blend(0.1,
-    // Its round end stays under the cape however the arm turns
-    limb(shoulder, elbow, 0.26, 0.25),
+    gather,
+    limb(shoulder, elbow, 0.245, 0.25),
     limb(elbow, on(0.6), 0.25, 0.215),
-  ).noise({ amount: 0.035, size: 0.3, seed: 8 });
+  ).noise({ amount: 0.035, size: 0.3, seed: 8, where: top(halfSpace([0, -1, 0], [0, 0.74, 0])) });
   const ring = (radius: number, t: number, r: number) =>
     tube(Array.from({ length: 21 }, (_, i) => {
       const a = (i / 20) * 2 * Math.PI;
       return [Math.cos(a) * radius, t * length, Math.sin(a) * radius, r] as const;
     }), 1);
   const studs = [0, 1, 2].map((i) => sphere(0.05).stretch(1, 1, 0.7).at(0.355, (0.47 + 0.075 * i) * length, 0));
+  // A fitted shoulder cap carries the colour and gold edge of the cape.
+  // It follows the sleeve, leaving the whole arm free of the hanging cloth.
+  const cap = top(halfSpace([0, 1, 0], [0, 0.624, 0]));
+  const trim = top(join(torus(0.38, 0.036).at(0, 0.606, 0), torus(0.379, 0.028).at(0, 0.455, 0)));
   const gold = onFore(join(ring(0.375, CUFF[0], 0.03), ring(0.335, CUFF[1], 0.026), ...[0, 110, 180, 250].flatMap((a) => studs.map((s) => s.rotate(0, a, 0))))).skin(GOLD);
 
-  // Two rows of lace fall over the hand: a flared band each, edged with open loops
-  const frill = (from: number, radius: number, long: number, flare: number, loops: number, turn: number): Shape => {
+  // A single row of scalloped lace keeps the open loops distinct on small screens.
+  const frill = (): Shape => {
+    const loops = 10, long = 0.2, radius = 0.25, y = 0.66 * length, flare = 0.08;
     /** A point of the frill: turns of a loop around the wrist, and the way down it (1 = the edge of the band). */
     const at = (loop: number, down: number, r: number) => {
-      const a = ((loop + turn) / loops) * 2 * Math.PI, out = radius + flare * down + 0.02 * Math.sin(loop * Math.PI);
-      return [Math.sin(a) * out, from * length + long * down, Math.cos(a) * out, r] as const;
+      const a = (loop / loops) * 2 * Math.PI, out = radius + flare * down + 0.02 * Math.sin(loop * Math.PI);
+      return [Math.sin(a) * out, y + long * down, Math.cos(a) * out, r] as const;
     };
-    const y = from * length;
     return blend(0.012,
       lathe([[radius - 0.03, y], [radius + 0.03, y], [radius + flare + 0.028, y + long], [radius + flare - 0.028, y + long]], 0.01),
       ...Array.from({ length: loops }, (_, i) => blend(0.01,
@@ -260,7 +215,7 @@ function arms(): ArmShapes {
       )),
     );
   };
-  const lace = onFore(join(frill(0.66, 0.25, 0.2, 0.08, 10, 0), frill(0.62, 0.3, 0.13, 0.07, 10, 0.5))).skin(LACE);
+  const lace = onFore(frill()).skin(LACE);
 
   // Rows of the hand's frame; the left hand is the mirror image of the modelled one
   const q: Quaternion = arm.hand;
@@ -271,31 +226,18 @@ function arms(): ArmShapes {
     .flipped().place([x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z], arm.wrist.toArray());
   const glove = blend(0.08, limb(on(0.6), arm.wrist.toArray(), 0.17, 0.135), hand).skin(KID);
   return {
-    sleeve: join(sleeve, onFore(cuffForm)).skin(VELVET).mirrored(),
+    sleeve: join(sleeve.skin(VELVET).paint(cap, MIDNIGHT, 0.032), onFore(cuffForm).skin(VELVET)).mirrored(),
+    braid: trim.skin(GOLD).mirrored(),
     gold: gold.mirrored(), lace: lace.mirrored(), glove: glove.mirrored(),
   };
 }
 
 // -- bones --------------------------------------------------------------------
 
-/**
- * The sides of the cape: when an arm goes up, they open like wings; and what
- * lies over the upper arm and goes with it, cape and hem of the hood (loose.ts).
- */
-export const capeBones = (): BoneDef[] => (['L', 'R'] as const).flatMap((side) => {
+/** The two edges can swing out independently behind the shoulders. */
+export const capeBones = (): BoneDef[] => (['L', 'R'] as const).map((side) => {
   const m = side === 'L' ? 1 : -1;
-  return [
-    { name: `wing${side}`, parent: `collar${side}`, at: [1.62 * m, 0.95, 0], to: [1.95 * m, -1, -0.2], r: 0.42 },
-    { name: `drape${side}`, parent: `collar${side}`, at: armPlan(PLAN, side).shoulder.toArray() },
-    { name: `hem${side}`, parent: `collar${side}`, at: armPlan(PLAN, side).shoulder.toArray() },
-  ] satisfies BoneDef[];
-});
-
-/** The cloth around the upper arm, from one part of its length to another. */
-const drapes = (bone: 'drape' | 'hem', from: number, to: number, radius: number, soft: number, forward = 0): BoneMask[] => (['L', 'R'] as const).map((side) => {
-  const { shoulder, elbow } = armPlan(PLAN, side);
-  const on = (t: number) => shoulder.clone().lerp(elbow, t).add(new Vector3(0, 0, forward)).toArray();
-  return { bone: `${bone}${side}`, mask: limb(on(from), on(to), radius), soft };
+  return { name: `wing${side}`, parent: 'chest', at: [0.75 * m, 1.65, -0.96], to: [1.7 * m, -0.8, -0.96], r: 0.55 };
 });
 
 const TRUNK = ['hips', 'spine', 'chest', 'collarL', 'collarR'];
@@ -305,31 +247,33 @@ const digits = (side: 'L' | 'R') => [...GLOVED_HAND.fingers.map((_, i) => i), 'T
 export function bodyParts(): SculptPart[] {
   const { cloth: capeCloth, gold: capeGold } = cape();
   const { cloth: coatCloth, gold: coatGold } = coat();
-  const { sleeve, gold: cuffGold, lace, glove } = arms();
-  // Not the upper arms: the edge would run up along them and fold sharply at the elbow
-  const trailing = [...TRUNK, ...both('wing')], overArms = drapes('drape', 0.38, 0.8, 0.6, 0.3);
+  const { sleeve, braid, gold: cuffGold, lace, glove } = arms();
+  // The collar holds the centre of the cape. Its sides give way independently
+  // to the elbows, and the hem stays down at the seat when the guest leans.
+  const trailing = {
+    bones: 'chest',
+    boneMasks: [
+      { bone: 'wingL', mask: halfSpace([-1, 0, 0], [0.58, 0, 0]), soft: 0.44 },
+      { bone: 'wingR', mask: halfSpace([1, 0, 0], [-0.58, 0, 0]), soft: 0.44 },
+      { bone: 'hips', mask: halfSpace([0, 1, 0], [0, 0.03, 0]), soft: 0.86 },
+    ],
+  };
   return [
-    {
-      name: 'hood', shape: hood(), cell: 0.068, bones: ['head', 'neck', 'chest', ...both('collar')], sharpness: 2.6, occlusionReach: 0.6,
-      // Around the mask it must not lag behind the head, or a gap opens
-      boneMasks: [
-        // The hem rides up on an arm that reaches forward
-        ...drapes('hem', 0, 0.4, 0.66, 0.28, 0.14),
-        { bone: 'head', mask: ellipsoid(1.4, 1.05, 1.5).at(0, HEAD_Y + 0.15, HEAD_Z + 0.1), soft: 0.3 },
-      ],
-    },
-    { name: 'hoodHem', shape: hoodHem(), cell: 0.036, bones: 'head' },
-    { name: 'cape', shape: capeCloth, cell: 0.066, bones: trailing, sharpness: 1.5, boneMasks: overArms, shadedBy: ['hood'] },
-    { name: 'capeGold', shape: capeGold, cell: 0.026, bones: trailing, sharpness: 1.5, boneMasks: overArms, occlusionReach: 0.15 },
-    { name: 'clasp', shape: clasp(), cell: 0.022, bones: 'chest', occlusionReach: 0.15 },
-    { name: 'coat', shape: coatCloth, cell: 0.07, bones: TRUNK, sharpness: 3, shadedBy: ['jabot'] },
+    { name: 'neck', shape: neck(), cell: 0.068, bones: ['head', 'neck', 'chest'], sharpness: 2.2, shadedBy: ['cravat'], occlusionReach: 0.25 },
+    { name: 'cravat', shape: cravat(), cell: 0.047, bones: ['neck', 'chest'], sharpness: 2.4, occlusionReach: 0.2 },
+    { name: 'collar', shape: collar(), cell: 0.05, bones: ['chest', ...both('collar')], sharpness: 2, occlusionReach: 0.24 },
+    { name: 'cape', shape: capeCloth, cell: 0.079, ...trailing, shadedBy: ['collar'] },
+    { name: 'capeGold', shape: capeGold, cell: 0.028, ...trailing, occlusionReach: 0.15 },
+    { name: 'clasp', shape: clasp(), cell: 0.026, bones: 'chest', occlusionReach: 0.15 },
+    { name: 'coat', shape: coatCloth, cell: 0.082, bones: TRUNK, sharpness: 3, shadedBy: ['jabot'] },
     { name: 'coatGold', shape: coatGold, cell: 0.022, bones: TRUNK, sharpness: 3, occlusionReach: 0.15 },
-    { name: 'jabot', shape: jabot(), cell: 0.027, bones: ['chest', 'spine'], sharpness: 3, shadedBy: ['clasp'], occlusionReach: 0.3 },
-    { name: 'sleeves', shape: sleeve, cell: 0.055, bones: both('upper', 'fore') },
-    { name: 'cuffGold', shape: cuffGold, cell: 0.028, bones: both('fore'), occlusionReach: 0.15 },
-    { name: 'lace', shape: lace, cell: 0.031, bones: both('fore', 'twist'), occlusionReach: 0.25 },
+    { name: 'jabot', shape: jabot(), cell: 0.03, bones: ['chest', 'spine'], sharpness: 3, shadedBy: ['clasp'], occlusionReach: 0.3 },
+    { name: 'sleeves', shape: sleeve, cell: 0.063, bones: both('upper', 'fore') },
+    { name: 'shoulderGold', shape: braid, cell: 0.033, bones: both('upper', 'fore'), occlusionReach: 0.08 },
+    { name: 'cuffGold', shape: cuffGold, cell: 0.033, bones: both('fore'), occlusionReach: 0.15 },
+    { name: 'lace', shape: lace, cell: 0.035, bones: both('fore', 'twist'), occlusionReach: 0.25 },
     {
-      name: 'gloves', shape: glove, cell: 0.033, sharpness: 5,
+      name: 'gloves', shape: glove, cell: 0.028, sharpness: 6,
       bones: (['L', 'R'] as const).flatMap((s) => [`fore${s}`, `twist${s}`, `hand${s}`, ...digits(s)]),
     },
   ];

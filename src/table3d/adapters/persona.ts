@@ -2,12 +2,12 @@ import type { ExtendedAIType } from '../../games/scopa/ai';
 import type { PersonaId } from '../contract';
 import type { Company } from '../ui/turnText';
 
-// In development, let the local Medium CPU wear one of the AI players'
-// portraits, bodies and voices. Game logic and scorekeeping keep the CPU's ID.
+// In development the Medium CPU can stand in for an online guest or a
+// model. Game logic and scorekeeping keep the CPU's ID.
 function previewPersona(): PersonaId {
   if (import.meta.env?.DEV && typeof window !== 'undefined') {
     const id = new URLSearchParams(window.location.search).get('preview');
-    if (id === 'gpt' || id === 'claude' || id === 'gemini' || id === 'openrouter') return id;
+    if (id === 'gpt' || id === 'claude' || id === 'gemini' || id === 'openrouter' || id === 'maschera') return id;
   }
   return 'furbo';
 }

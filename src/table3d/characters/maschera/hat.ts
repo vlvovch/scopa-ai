@@ -80,10 +80,10 @@ function hat(): { felt: Shape; trim: Shape } {
 
 /** Where the plume is pinned to the fold on the figure's right, and how it falls. */
 const QUILL: readonly Vec3[] = [
-  [-0.7, 0.3, 0.84], [-1.02, 0.74, 0.62], [-1.45, 0.9, 0.22], [-1.88, 0.72, -0.18], [-2.18, 0.26, -0.42], [-2.26, -0.3, -0.5],
+  [-0.7, 0.3, 0.84], [-1.0, 0.7, 0.64], [-1.36, 0.82, 0.32], [-1.75, 0.64, -0.15], [-2, 0.32, -0.32], [-2.07, -0.23, -0.55],
 ];
 
-const PLUME = { root: 0x1a2148, tip: 0x5462a8 } as const;
+const PLUME = { root: 0x146c78, tip: 0x58c8b9 } as const;
 
 function plume(): Shape {
   const quill = QUILL.map(wornPoint);
@@ -128,9 +128,9 @@ export function hatParts(plan: BodyPlan): SculptPart[] {
   const { felt, trim } = hat();
   const shared = { mesh: 'head', origin: plan.head, bones: 'hat' };
   return [
-    { ...shared, name: 'brim', shape: felt, cell: 0.06 },
-    { ...shared, name: 'trim', shape: join(trim, cockade()), cell: 0.033 },
-    { ...shared, name: 'plume', shape: plume(), cell: 0.039, bones: PLUME_BONES, sharpness: 5 },
+    { ...shared, name: 'brim', shape: felt, cell: 0.066 },
+    { ...shared, name: 'trim', shape: join(trim, cockade()), cell: 0.04 },
+    { ...shared, name: 'plume', shape: plume(), cell: 0.042, bones: PLUME_BONES, sharpness: 5 },
   ];
 }
 
