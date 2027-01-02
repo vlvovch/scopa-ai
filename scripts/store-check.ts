@@ -1,11 +1,14 @@
 // Store check: downloads from Sales and Trends through the App Store Connect API, ratings and
-// written reviews from Apple's public lookup, and the state of the analytics reports. It reads
+// written reviews from Apple's public lookup, and the App Analytics reports (impressions, product
+// page views, conversion, where they come from, deletions, sessions). It reads
 // ios/AppStoreConnect.local.env (git-ignored, see the comments there); the private key stays in
 // the .p8 file that file points to and is never printed. Search positions and the Google Play
-// page are not covered here: docs/app-store.md describes how they are checked.
+// page are not covered here (docs/app-store.md, "Store checks"). The figures are not for the
+// public repository: they go to the git-ignored local/store-checks.md.
 //
-//   npx tsx scripts/store-check.ts            # the last 30 days
+//   npx tsx scripts/store-check.ts            # the last 30 days (analytics by week beyond 14 days)
 //   npx tsx scripts/store-check.ts --days 60
+//   npx tsx scripts/store-check.ts --days 95  # analytics since launch (2026-09-29), by week
 
 import { createPrivateKey, sign } from 'node:crypto';
 import { appendFileSync, readFileSync } from 'node:fs';
@@ -236,39 +239,140 @@ async function switchOnAnalytics(settings: Record<string, string>) {
   console.log('  request ids stored in the settings; the Admin key can be revoked and its two lines removed');
 }
 
-async function analyticsSection(settings: Record<string, string>, token: string) {
-  console.log('\nAnalytics reports');
+/** Every page of a list from the API (ids in an error message are shortened: they are not secrets, but long). */
+async function allPages<T>(url: string, token: string): Promise<T[]> {
+  const items: T[] = [];
+  for (let next: string | undefined = url; next; ) {
+    const response = await fetch(next, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) throw new Error(`${new URL(next).pathname.replace(/[0-9a-f-]{20,}/g, '…')}: HTTP ${response.status} ${describe(await errorsOf(response))}`);
+    const page = (await response.json()) as { data: T[]; links?: { next?: string } };
+    items.push(...page.data);
+    next = page.links?.next;
+  }
+  return items;
+}
+
+type Row = Record<string, string>;
+interface Instance { processingDate: string; rows: Row[] }
+
+/** Every daily instance of one report under the given requests, each as rows of column → value. */
+async function instancesOf(report: { id: string }, token: string): Promise<Instance[]> {
+  const instances = await allPages<{ id: string; attributes: { processingDate: string } }>(`${API}/v1/analyticsReports/${report.id}/instances?filter[granularity]=DAILY&limit=200`, token);
+  const found: Instance[] = [];
+  for (const instance of instances) {
+    const segments = await allPages<{ attributes: { url: string } }>(`${API}/v1/analyticsReportInstances/${instance.id}/segments?limit=200`, token);
+    const rows: Row[] = [];
+    for (const segment of segments) {
+      const response = await fetch(segment.attributes.url); // a signed download link: no token
+      if (!response.ok) throw new Error(`analytics segment (${instance.attributes.processingDate}): HTTP ${response.status}`);
+      const lines = gunzipSync(Buffer.from(await response.arrayBuffer())).toString('utf8').split('\n').filter(Boolean);
+      const header = lines[0].split('\t');
+      for (const line of lines.slice(1)) {
+        const cells = line.split('\t');
+        rows.push(Object.fromEntries(header.map((name, index) => [name, cells[index] ?? ''])));
+      }
+    }
+    found.push({ processingDate: instance.attributes.processingDate, rows });
+  }
+  return found;
+}
+
+/**
+ * The rows of each day. Instances overlap: the snapshot runs up to the day it was made and the
+ * first daily instance repeats its last days with the same numbers (seen 2027-01-01), so each day
+ * is taken from one instance only, the most recently processed one that has it.
+ */
+function rowsByDay(instances: Instance[]): Map<string, Row[]> {
+  const chosen = new Map<string, { processingDate: string; rows: Row[] }>();
+  for (const instance of instances) {
+    const days = new Map<string, Row[]>();
+    for (const row of instance.rows) days.set(row.Date, [...(days.get(row.Date) ?? []), row]);
+    for (const [day, rows] of days) {
+      const current = chosen.get(day);
+      if (!current || instance.processingDate > current.processingDate) chosen.set(day, { processingDate: instance.processingDate, rows });
+    }
+  }
+  return new Map([...chosen].map(([day, { rows }]) => [day, rows]));
+}
+
+async function analyticsSection(settings: Record<string, string>, token: string, days: number) {
   const missing = ANALYTICS_REQUESTS.some((request) => !settings[request.setting]);
   if (missing && settings.ASC_ADMIN_KEY_ID && settings.ASC_ADMIN_KEY_PATH) await switchOnAnalytics(settings);
   if (!settings.ASC_ANALYTICS_REQUEST_ID) {
-    console.log('  not switched on. It needs one request from an Admin key: see the comments in ios/AppStoreConnect.local.env.');
+    console.log('\nAnalytics reports: not switched on. It needs one request from an Admin key: see the comments in ios/AppStoreConnect.local.env.');
     return;
   }
-  for (const request of ANALYTICS_REQUESTS) {
-    const id = settings[request.setting];
-    if (!id) continue;
-    const reports = await fetch(`${API}/v1/analyticsReportRequests/${id}/reports?limit=200`, { headers: { Authorization: `Bearer ${token}` } });
-    if (!reports.ok) {
-      console.log(`  ${request.label}: the reports cannot be listed yet: HTTP ${reports.status} ${describe(await errorsOf(reports))}`);
-      continue;
-    }
-    const list = ((await reports.json()) as { data: Array<{ id: string; attributes: { name: string; category: string } }> }).data;
-    console.log(`  ${request.label}: ${list.length} kinds of report`);
-    // Of those, the few that answer "how many saw the listing, and how many installed": how many days of data each has.
-    for (const name of KEY_REPORTS) {
-      const report = list.find((candidate) => candidate.attributes.name === name);
-      if (!report) {
-        console.log(`    ${name}: not offered`);
-        continue;
-      }
-      const instances = await fetch(`${API}/v1/analyticsReports/${report.id}/instances?filter[granularity]=DAILY&limit=200`, { headers: { Authorization: `Bearer ${token}` } });
-      const days = instances.ok ? ((await instances.json()) as { data: unknown[] }).data.length : -1;
-      console.log(`    ${name}: ${days < 0 ? `HTTP ${instances.status}` : days ? `${days} days of data` : 'no data yet (the first takes one to two days)'}`);
-    }
+  // Both requests (the daily one and the history) offer the same reports; each report's instances from both are merged.
+  const lists = await Promise.all(ANALYTICS_REQUESTS.map((request) => settings[request.setting]).filter(Boolean).map((id) =>
+    allPages<{ id: string; attributes: { name: string } }>(`${API}/v1/analyticsReportRequests/${id}/reports?limit=200`, token)));
+  const data = new Map<string, Map<string, Row[]>>();
+  for (const name of KEY_REPORTS) {
+    const instances = (await Promise.all(lists.map((list) => list.find((report) => report.attributes.name === name)).filter((report) => report !== undefined).map((report) => instancesOf(report, token)))).flat();
+    data.set(name, rowsByDay(instances));
   }
+  const [discovery, downloads, installs, sessions] = KEY_REPORTS.map((name) => data.get(name)!);
+
+  const today = new Date();
+  const dates = Array.from({ length: days }, (_, back) => new Date(today.getTime() - (back + 1) * 86_400_000).toISOString().slice(0, 10)).reverse();
+  const byWeek = days > 14;
+  const bucketOf = (day: string) => {
+    if (!byWeek) return day;
+    const date = new Date(`${day}T00:00:00Z`);
+    return new Date(date.getTime() - ((date.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10); // that week's Monday
+  };
+  /** The days a report covers: from its first to its last day with rows; a day inside with no rows is a zero. */
+  const covers = (report: Map<string, Row[]>, day: string) => {
+    const known = [...report.keys()].sort();
+    return known.length > 0 && day >= known[0] && day <= known[known.length - 1];
+  };
+  const sum = (report: Map<string, Row[]>, inPeriod: string[], column: string, keep: (row: Row) => boolean = () => true) =>
+    inPeriod.some((day) => covers(report, day)) ? inPeriod.flatMap((day) => report.get(day) ?? []).filter(keep).reduce((total, row) => total + Number(row[column] || 0), 0) : undefined;
+
+  const impression = (row: Row) => row.Event === 'Impression';
+  const firstTime = (row: Row) => row['Download Type'] === 'First-time download';
+  const downloaded = (row: Row) => firstTime(row) || row['Download Type'] === 'Redownload';
+  const cell = (value: number | undefined, width: number, format = (n: number) => String(n)) => (value === undefined ? '—' : format(value)).padStart(width);
+  const line = (label: string, period: string[]) => {
+    // Unique devices, summed over the report's rows (Apple's own total can be a little lower: one device can fill two rows).
+    const seen = sum(discovery, period, 'Unique Counts', impression);
+    const views = sum(discovery, period, 'Unique Counts', (row) => row.Event === 'Page view');
+    const fresh = sum(downloads, period, 'Counts', firstTime);
+    // Apple's conversion rate: first-time downloads and redownloads over the devices that saw the app,
+    // over the days both reports have (downloads come a day before impressions).
+    const both = sum(downloads, period.filter((day) => covers(discovery, day)), 'Counts', downloaded);
+    const conversion = seen && both !== undefined ? (100 * both) / seen : undefined;
+    const deleted = sum(installs, period, 'Counts', (row) => row.Event === 'Delete');
+    const opened = sum(sessions, period, 'Sessions');
+    const seconds = sum(sessions, period, 'Total Session Duration');
+    const minutes = opened && seconds !== undefined ? seconds / opened / 60 : undefined;
+    console.log(`${label.padEnd(10)}  ${cell(seen, 11)}  ${cell(views, 10)}  ${cell(fresh, 10)}  ${cell(conversion, 10, (n) => `${n.toFixed(1)}%`)}  ${cell(deleted, 9)}  ${cell(opened, 8)}  ${cell(minutes, 11, (n) => n.toFixed(1))}`);
+  };
+
+  console.log(`\nStore listing and use, ${dates[0]} to ${dates[dates.length - 1]} (App Analytics reports${byWeek ? ', weeks from Monday' : ''})\n`);
+  console.log(`${byWeek ? 'week of' : 'date'}${' '.repeat(byWeek ? 3 : 6)}  impressions  page views  first-time  conversion  deletions  sessions  min/session`);
+  for (const bucket of [...new Set(dates.map(bucketOf))]) line(bucket, dates.filter((day) => bucketOf(day) === bucket));
+  line('total', dates);
+
+  const shares = (report: Map<string, Row[]>, column: string, keep: (row: Row) => boolean, key: (row: Row) => string, limit = 6) => {
+    const counts = new Map<string, number>();
+    for (const row of dates.flatMap((day) => report.get(day) ?? []).filter(keep)) counts.set(key(row), (counts.get(key(row)) ?? 0) + Number(row[column] || 0));
+    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    return total ? [...counts].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([name, count]) => `${name} ${Math.round((100 * count) / total)}%`).join(', ') : 'none';
+  };
+  const source = (row: Row) => row['Source Type'];
+  console.log(`\nImpressions by source:          ${shares(discovery, 'Unique Counts', impression, source)}`);
+  console.log(`Impressions by country:         ${shares(discovery, 'Unique Counts', impression, (row) => row.Territory)}`);
+  console.log(`First-time downloads by source: ${shares(downloads, 'Counts', firstTime, source)}`);
+  console.log(`First-time downloads from:      ${shares(downloads, 'Counts', firstTime, (row) => row['Page Type'] === 'No page' ? 'the search or browse list' : row['Page Type'].toLowerCase())}`);
+  console.log('Deletions and sessions count only the people who share analytics with developers.');
+  const reach = KEY_REPORTS.map((name) => {
+    const known = [...data.get(name)!.keys()].sort();
+    return `${name.replace(/ Standard$/, '').replace(/^App Store /, '')} ${known.length ? `${known[0]} to ${known[known.length - 1]}` : 'none yet'}`;
+  });
+  console.log(`Data held: ${reach.join('; ')}`);
 }
 
-/** The analytics reports the store check is going to read: listing views and impressions, downloads, installs and deletions, sessions. */
+/** The analytics reports the store check reads: listing impressions and views, downloads, installs and deletions, sessions. */
 const KEY_REPORTS = [
   'App Store Discovery and Engagement Standard',
   'App Downloads Standard',
@@ -287,7 +391,7 @@ async function main() {
   const token = tokenFor(settings.ASC_REPORTS_KEY_ID, settings.ASC_REPORTS_KEY_PATH, settings.ASC_ISSUER_ID);
   const countries = await salesSection(days, token, settings.ASC_VENDOR_NUMBER);
   await ratingsSection(countries);
-  await analyticsSection(settings, token);
+  await analyticsSection(settings, token, days);
 }
 
 main().catch((error: unknown) => {

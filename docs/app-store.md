@@ -818,206 +818,31 @@ both languages (Asset Library not needed).
 
 Released 2026-11-09 17:15 UTC (automatic release after approval).
 
-**Store check, 2026-11-11** (public data only: Apple's lookup and search
-APIs and the US and Italian product pages; 14 storefronts looked up).
-
-- Ratings: Italy 2 × 5 (one new since 2026-10-28), United States 1 × 5,
-  Australia 1 × 3, none elsewhere; no written reviews. The counts in the
-  lookup API and in the product pages agree.
-- Live pages: the eight new screenshots, the preview video and the 1.0.4
-  notes in both languages; the Italian name and the subtitle "Offline e
-  senza pubblicità".
-- Search (Apple's search API, a proxy for store search; the new metadata
-  had been live for a few days): the Italian keywords took effect. Italian
-  store: `primiera` #7 of 11, `piacentine` #15 of 21, `sarde` #31 of 61,
-  "scopa primiera" #6 of 11 (the first three returned no app of ours on
-  2026-11-07); "scopa claude" #1 of 2 and "scopa trick" #6 of 14 as
-  before. Head terms: Italy "scopa" #129 of 172, "briscola" #51 of 153;
-  US "scopa" #31 of 160, "briscola" #27 of 151.
-- Google Play: 500+ downloads, no rating displayed yet (the ratings on
-  that page belong to the developer's other apps).
-- Not checked: downloads (no App Store Connect API key on the machine,
-  `ios/AppStoreConnect.local.env`; App Analytics has them) and the header
-  asset (shown on iOS 27 and later only, not on the web page).
-
-**Store check, 2026-11-13** (same public sources, 16 storefronts).
-
-- Ratings unchanged: Italy 2 × 5, United States 1 × 5, Australia 1 × 3;
-  no written reviews. 1.0.4 in every storefront.
-- Search (Apple's search API), against 2026-11-11. Italian store:
-  "briscola" #43 of 156 (was #51), "scopa" #128 of 170 (#129), `primiera`
-  #6 of 11 (#7), "scopa primiera" #5 of 11 (#6), `settebello` #7 of 19
-  (#8), `piacentine` #14 of 21 (#15), `sarde` #32 of 61 (#31), "scopa
-  multigiocatore" #18 of 177 (#17). US: "scopa" #33 of 161 (#31),
-  "briscola" #27 of 152 (#27); absent for "italian card games" (188
-  results) and "scopa card game" (185), checked for the first time.
-- Google Play: 500+ downloads, no rating displayed, last update still
-  Aug 21, 2026.
-- Web: the rules pages published on 2026-11-11 are not in the web search
-  index that could be queried (only the home page); the sitemap had not
-  been submitted in a search console.
-- Not checked: downloads (no App Store Connect API key on the machine).
-
-**Store check, 2026-12-30** (`scripts/store-check.ts --days 28`, public
-search API, Google Play page, Search Console read in the user's browser).
-
-- Downloads: the Christmas rise. 72 new from Dec 22 to 29 (6, 5, 7, 9, 15,
-  8, 6, 16), about 296 since launch; the week Dec 22-28 ended at 56, the
-  busiest since launch (Dec 15-21: 31, Dec 8-14: 25). Last 28 days (Dec 2
-  to 29): 152 new, Italy 106, Canada 16, US 8, Australia 8, Switzerland
-  4, Germany 3. iPhone 128, iPad 22, Mac 2. No new version, so it is
-  most likely the season (cards at Christmas in Italy).
-- Ratings: 18, average 4.61 (Dec 22: 15, 4.67). New: Italy one (now 11,
-  average 4.5, so the new one was about 3 stars), Canada one (now 3), US
-  one (now 2). Still no written reviews.
-- Search (API), against 2026-12-22. Italy: "scopa" #84 (returned again,
-  last time #102 on Nov 30), "briscola" #115 (not returned), "briscola
-  carte" #15 (#27), "briscola online" #20 (#35), `primiera` #5 (#5),
-  "scopa primiera" #5, `settebello` #8, `piacentine` #13, `sarde` #25
-  (#37), "scopa multigiocatore" #9 (#10). US: "scopa" #58 (#42),
-  "briscola" #34 (#25), "italian card games" #40 (#19), "scopa briscola"
-  #34 (#17), "scopa card game" #156 (not returned).
-- Lookup API: still 1.0.4 and the six October iPhone screenshots.
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
-- Analytics reports: still not switched on (no Admin key yet), so where
-  the Christmas downloads came from (search or browsing) is not known.
-- Search Console, last 28 days (Dec 1 to 28). playscopa.net: 63 clicks,
-  1,470 impressions (Dec 22: 48 / 1,170), CTR 4.3%, average position 15.1
-  (19.1); "scopa ai" 18 clicks of 40, "scopa online" 438 impressions / 5
-  clicks, "play scopa online" 91 / 4, "scopa" 18 / 3, "briscola ai" 82 /
-  1. Pages: home 1,110 / 60; English `primiera-scoring.html` 238 / 2;
-  `/briscola` 100 / 1; Italian `primiera.html` 20 / 0 (from 2). 10 pages
-  indexed (8); `regole-scopa.html` and `regole-briscola.html` still
-  "Crawled - currently not indexed" (last crawled Nov 30).
-  playbriscola.com: 9 clicks, 1,400 impressions (Dec 22: 20 / 1,860), CTR
-  0.6%, average position 62; "briscola online" 120 / 2, "briscola ai" 52
-  / 1, "briscola a carte scoperte" 83 / 0, "briscola on line gratis" 73 /
-  0, "giocare a briscola online" 72 / 0, "briscola online gratis senza
-  registrazione" 63 / 0.
-
-**Store check, 2026-12-22** (`scripts/store-check.ts --days 28`, public
-search API, Google Play page, Search Console read in the user's browser).
-
-- Downloads: 28 new from Dec 16 to 21, about 224 since launch; the week
-  Dec 15-21 ended at 31 (Dec 8-14: 25, Dec 1-7: 31). Last 28 days (Nov 25
-  to Dec 21): 112 new, Italy 72, Australia 10, US 9, Canada 9,
-  Switzerland 5, Germany 3. iPhone 95, iPad 15, Mac 2.
-- Ratings: 15, average 4.67 (Dec 16: 10). All five new ones from Italy
-  (now 10, average 4.7); no new version since 1.0.4. Still no written
-  reviews.
-- Search (API), against 2026-12-16. Italy: "scopa" and now "briscola" not
-  returned (#128), "briscola carte" #27 (#23), "briscola online" #35
-  (#57), `primiera` #5 (#9), "scopa primiera" #5, `settebello` #8 (#8),
-  `piacentine` #13, `sarde` #37, "scopa multigiocatore" #10 (#10). US:
-  "scopa" #42 (#47), "briscola" #25 (#27), "italian card games" #19
-  (#24), "scopa briscola" #17 (#19), "scopa card game" not returned.
-- Lookup API: still 1.0.4 and the six October iPhone screenshots.
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
-- Analytics reports: still not switched on (no Admin key yet).
-- Search Console, last 28 days (Nov 23 to Dec 20). playscopa.net: 48
-  clicks, 1,170 impressions (Dec 16: 42 / 917), CTR 4.1%, average
-  position 19.1; "scopa ai" 17 clicks of 35; "scopa online" 357
-  impressions, 2 clicks; "play scopa online" 70 / 2; "briscola ai" 49 / 0;
-  "primiera scopa valore carte" 49 / 0. Pages: home 918 impressions, 47
-  clicks; English `primiera-scoring.html` 187 / 1; `/briscola` 64 / 0;
-  the Italian `primiera.html` shows up for the first time (2 impressions).
-  Still "Crawled - currently not indexed": `regole-scopa.html` and
-  `regole-briscola.html` (last crawled Nov 30). 8 pages indexed.
-  playbriscola.com: 20 clicks, 1,860 impressions (1,630), CTR 1.1%,
-  average position 64; "briscola online" 156 / 2, "briscola a carte
-  scoperte" 109 / 0, "giocare a briscola online" 103 / 0, "briscola on
-  line gratis" 91 / 0, "gioco briscola online" 89 / 0.
-
-**Store check, 2026-12-16** (`scripts/store-check.ts --days 21`, public
-search API, Google Play page, Search Console read in the user's browser).
-
-- Downloads: 28 new from Dec 8 to 15, about 196 since launch; the week
-  Dec 8-14 ended at 25 (Dec 1-7: 31, Nov 24-30: 28). Last 21 days: Italy
-  51 of 81, Australia 9, Canada 7, US 6, Switzerland 4. iPhone 67, iPad
-  13, Mac 1.
-- Ratings: 10, average 4.60. New since Dec 8: Italy one more (now 5,
-  average 4.6) and a first from Switzerland (5). Still no written reviews.
-- Search (API), against 2026-12-08. Italy: "scopa" not returned again,
-  "briscola" #128 (#126), "briscola carte" #23 (#41), "briscola online"
-  #57 (#98), "scopa multigiocatore" #10 (#15), `settebello` #8 (#11),
-  `primiera` #9 (#8). US: "scopa" #47 (#109), "briscola" #27 (#32),
-  "italian card games" #24 (#17), "scopa briscola" #19 (#21).
-- Lookup API: still 1.0.4 and the six October iPhone screenshots (6.9"
-  slot), US and Italy.
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026; the
-  listing is in Italian and English.
-- Search Console, last 28 days (Nov 17 to Dec 14). playscopa.net: 42
-  clicks, 917 impressions, CTR 4.6%, average position 21 (Nov 30 check, 28
-  days: 25 clicks, 503 impressions); clicks mostly "scopa ai" (15);
-  "scopa online" 261 impressions, 2 clicks; "primiera scopa valore carte"
-  40 impressions, all on the English `primiera-scoring.html` (154
-  impressions, 0 clicks). Pages: 8 indexed; still 2 "Crawled - currently
-  not indexed" (the Italian rules pages had no impressions), plus 3
-  redirects, 1 duplicate, 1 alternate with canonical. playbriscola.com: 21
-  clicks, 1,630 impressions (Nov 30: 773), CTR 1.3%, average position 63,
-  mostly Italian queries ("briscola online" 137, "briscola a carte
-  scoperte" 90, "giocare a briscola online" 81, "giochi gratis briscola"
-  71, "gioco briscola online" 67).
-
-**Store check, 2026-12-08** (`scripts/store-check.ts --days 14`, public
-search API, Google Play page).
-
-- Downloads: 20 new in the five days Dec 3 to 7 (5, 4, 5, 1, 5), about 168
-  since launch; the week Dec 1-7 ended at 31 (Nov 24-30: 28, Nov 17-23:
-  32). Last 14 days: Italy 38 of 59, Canada 6, Australia 5, US 4,
-  Switzerland 3. iPhone 50, iPad 8, Mac 1.
-- Ratings: 8, average 4.63. New since Dec 3: one more from Italy (Italy
-  now 4, average 4.8). Still no written reviews.
-- Search (API), against 2026-11-30. The API's answers swing widely between
-  checks: Italy "scopa" not returned (#102), "briscola" #126 (#138),
-  "briscola carte" #41 (#20), "scopa multigiocatore" #15 (#9), `primiera`
-  #8 (#6), `settebello` #11 (#7). US: "italian card games" #17 of 190
-  (#59), "scopa briscola" #21 (#26), "briscola" #32 (#22), "scopa" #109
-  (#47), "scopa card game" #113 (first time returned).
-- Lookup API: still 1.0.4, still the six October iPhone screenshots (the
-  6.9" slot, needs the next version).
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
-
-**Store check, 2026-12-03** (`scripts/store-check.ts --days 14`).
-
-- Downloads: 17 new in the three days Nov 30 to Dec 2 (6, 7, 4), about 148
-  since launch; the week Nov 24-30 ended at 28 (Nov 17-23: 32). Last 14
-  days: Italy 39 of 68, Australia 10. iPhone 59, iPad 8, Mac 1.
-- Ratings: 7, average 4.57. New since Nov 30: one from Italy at 4 stars
-  (Italy now 3, average 4.7). Still no written reviews.
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
-- The two Italian rules pages (indexing requested Nov 30) not found by a
-  site search yet.
-
-**Store check, 2026-11-30** (`scripts/store-check.ts --days 70`, public
-search API, Google Play page).
-
-- Downloads since launch (to 2026-11-29; Nov 30 not reported yet): 131 new,
-  9 redownloads, 79 updates. By week from the launch: 23, 8, 4, 2, 3, 11,
-  26, 32 (Nov 17-23, the best so far), 22 in the six days from Nov 24.
-  Italy 52 of 131 (25 of the 46 since Nov 20), France 15, US 13, Canada 13,
-  Australia 13. iPhone 100, iPad 19, Mac 12.
-- Ratings unchanged since 2026-11-20: 6, average 4.67; no written reviews.
-  None in the ten days that brought 46 downloads: the prompt asks only
-  after a won game once three games are finished (`src/platform/review.ts`).
-- Search (API), against 2026-11-20. Italy: "briscola" #138 of 160 (not
-  returned on Nov 20), "briscola carte" #20 (#43), "scopa multigiocatore"
-  #9 (#17), `settebello` #7 (#11), `primiera` #6 (#7), "scopa" #102 (#98),
-  others within a few places. US: "briscola" #22 (#38), "scopa" #47 (#53),
-  "italian card games" #59 of 191 (not returned before), "scopa briscola"
-  #26 of 164 (first check), "scopa card game" still not returned.
-- Lookup API: still 1.0.4 and the six October iPhone screenshots (6.9"
-  slot, needs the next version). The header asset in use cannot be seen
-  from outside (Apple's web search answered 429).
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
-- Web: Google lists the home page with the new title and description
-  (deployed 2026-11-21); the rules pages are still not in the index.
+**Store checks.** Downloads, ratings, search positions, App Analytics and
+Search Console figures are kept out of this public repository (since
+2027-01-02). `npx tsx scripts/store-check.ts --days N` prints downloads
+(Sales and Trends), ratings and written reviews (Apple's public lookup, for
+fixed storefronts and every country with downloads) and the App Analytics
+reports (impressions, product page views, conversion, sources, deletions,
+sessions; by week beyond 14 days, `--days 95` covers everything since
+launch). It reads the App Store Connect API with a team key of the "Sales
+and Reports" role (read only). Settings in the git-ignored
+`ios/AppStoreConnect.local.env` under names of their own (`ASC_ISSUER_ID`,
+`ASC_REPORTS_KEY_ID`, `ASC_REPORTS_KEY_PATH`, `ASC_VENDOR_NUMBER`, and the
+ids of the two analytics report requests), so `ios/release.sh` keeps
+uploading through Xcode's account; the `.p8` is in
+`~/.appstoreconnect/private_keys/`. The analytics reports were switched on
+once with an Admin key: the script sends the requests when
+`ASC_ADMIN_KEY_ID` and `ASC_ADMIN_KEY_PATH` are set and stores their ids,
+and the Admin key can then be revoked. Search positions (Apple's public
+search API) and the Google Play page are looked at by hand. The results
+and the terms looked up are in the maintainer's git-ignored
+`local/store-checks.md`.
 
 **Product page test still running, 2026-11-15.** The Product Page
 Optimization test "Add videos" (set up in late October to get the preview
 videos onto the 1.0.2 page, see Version 1.0.2, step 4) was never applied
-or stopped: App Store Connect shows the original page as baseline at
-8.91% and Treatment A at 11.03% (+23.81%), "Collecting Data". The default
+or stopped: App Store Connect shows it still "Collecting Data". The default
 page has carried the videos itself since 1.0.3, so the test has no purpose
 left. Stop it (Product Page Optimization → the test → Stop Test); do not
 apply the treatment, which would replace the default page's screenshots
@@ -1030,45 +855,6 @@ the six October iPhone screenshots afterwards (US, Italy, UK; full size
 1320 × 2868, the 6.9" size; iPad has the new eight), so the test was not
 the cause: the October set sits in the iPhone 6.9" slot, as item 2 below
 says, and needs the next version.
-
-**Downloads and ratings, from 2026-11-15 on.** `npx tsx scripts/store-check.ts --days N`
-prints ratings and written reviews from Apple's public lookup for every
-country with downloads (2026-11-15: 5 ratings, average 4.60: Italy 2 × 5,
-United States 1 × 5, Canada 1 × 5, new since 2026-11-13, Australia 1 × 3;
-no written reviews) and reads Sales and Trends through the App Store Connect API with a team key
-of the "Sales and Reports" role (read only). Settings in the git-ignored
-`ios/AppStoreConnect.local.env` under names of their own (`ASC_ISSUER_ID`,
-`ASC_REPORTS_KEY_ID`, `ASC_REPORTS_KEY_PATH`, `ASC_VENDOR_NUMBER`), so
-`ios/release.sh` keeps uploading through Xcode's account; the `.p8` is in
-`~/.appstoreconnect/private_keys/`. First run, 2026-09-29 (launch) to
-2026-11-14: 67 new downloads, 5 redownloads, 72 updates; Italy 16, United
-States 11, France 11, Canada 6, Australia 6, United Kingdom 5, seven more
-countries 12; iPhone 45, iPad 12, Mac 10. By week from the launch: 23, 8,
-4, 2, 3, 11, and 16 in the five days from 2026-11-10: the rise starts on
-2026-11-07/08, when the store badges went on the sites and 1.0.3 put the
-new listing live. Impressions, page views and conversion are not
-available yet: the analytics reports need one request from an Admin key
-(the script sends it when `ASC_ADMIN_KEY_ID` and `ASC_ADMIN_KEY_PATH` are
-set, stores the request id, and the Admin key can then be revoked).
-
-**Store check, 2026-11-20** (`scripts/store-check.ts --days 60` plus the
-public search API and Google Play page).
-
-- Downloads since launch (to 2026-11-19): 85 new, 8 redownloads, 75
-  updates. By week from the launch: 23, 8, 4, 2, 3, 11, 26 (Nov 10-16, the
-  best week so far), and 8 in the three days from Nov 17. Italy drives the
-  rise: 27 of 85, 11 of the 18 since Nov 15. iPhone 58, iPad 16, Mac 11.
-- Ratings: 6, average 4.67 (Italy 2 × 5, Canada 2 × 5, United States 1 × 5,
-  Australia 1 × 3); no written reviews.
-- Search (API), against 2026-11-13. Italy: "scopa" #98 of 171 (was #128),
-  "briscola" not returned at all in two tries (was #43 of 156), while
-  "briscola carte" is #43 of 172 and "briscola online" #84 of 119; niche
-  terms within a few places (`primiera` #7, "scopa primiera" #7,
-  `settebello` #11, `piacentine` #15, `sarde` #35, "scopa multigiocatore"
-  #17). US: "scopa" #53 of 168 (#33), "briscola" #38 of 153 (#27).
-- The lookup API still lists the six October iPhone screenshots
-  (`02-scopa-start.png` first) in the US and Italy; iPad has the new eight.
-- Google Play unchanged: 500+, no rating, last update Aug 21, 2026.
 
 **Header and Search Results asset, second version (2026-11-22).** In the
 search grid every rival shows its game, while ours showed three cards under
